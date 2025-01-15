@@ -105,6 +105,32 @@ function copy_kuscia_api_client_certs() {
 	log "Copy kuscia api client certs to web server container done"
 }
 
+function copy_secretpad_gozero_conf() {
+	local log_sysconf="/etc/log-system.yaml"
+	if [ -f ${log_sysconf} ]; then
+		log "${log_sysconf} exit, not apply"
+		return
+	fi
+
+	docker create --name temp_container "$SECRETPAD_IMAGE"
+	docker cp temp_container:/app/config/go-zero/log-system/log-system.yaml /etc/
+	docker cp temp_container:/app/config/go-zero/log-system/bin/log-system /usr/local/bin/log-system
+	docker cp temp_container:/app/config/go-zero/log-system/systemd/log-system.service /etc/systemd/system/
+	docker cp temp_container:/app/cron/. /etc/
+	docker rm temp_container
+
+	sed -i.bak -E \
+    	-e "s/(mysql:\n[[:space:]]*host: ).*/\1\"$NEW_IP\"/" \
+    	-e "s/(rest:\n[[:space:]]*host: ).*/\1\"$NEW_IP\"/" \
+    	"${log_sysconf}"
+
+	systemctl enable log-service
+	systemctl start log-service
+	systemctl restart crond.service
+
+	return
+}
+
 function render_secretpad_config() {
 	local volume_path=$1
 	local store_key_password=$2
@@ -325,6 +351,7 @@ function start() {
 		# copy alice/bob lite certs
 		copy_kuscia_api_lite_client_certs alice "${volume_path}"
 		copy_kuscia_api_lite_client_certs bob "${volume_path}"
+		copy_secretpad_gozero_conf
 		if need_tee; then
 			copy_kuscia_api_lite_client_certs tee "${volume_path}"
 		fi

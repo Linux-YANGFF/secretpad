@@ -24,6 +24,7 @@ import org.secretflow.secretpad.persistence.repository.ProjectJobTaskLogReposito
 import org.secretflow.secretpad.service.ComponentService;
 import org.secretflow.secretpad.service.graph.GraphContext;
 import org.secretflow.secretpad.service.model.graph.ProjectJob;
+import org.secretflow.secretpad.service.JobTaskLogService;
 
 import com.google.common.collect.Lists;
 import org.slf4j.Logger;
@@ -48,6 +49,8 @@ public class JobPersistentHandler extends AbstractJobHandler<ProjectJob> {
     private ProjectJobRepository projectJobRepository;
     @Autowired
     private ProjectJobTaskLogRepository projectJobTaskLogRepository;
+    @Autowired
+    private JobTaskLogService jobTaskLogService;
 
     @Override
     public int getOrder() {
@@ -79,6 +82,8 @@ public class JobPersistentHandler extends AbstractJobHandler<ProjectJob> {
                     }
                 }
         );
+
+        jobTaskLogService.handleInitialTasks(jobDO);
         if (!GraphContext.isScheduled()) {
             projectJobRepository.save(jobDO);
         } else {

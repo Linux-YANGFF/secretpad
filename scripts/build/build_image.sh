@@ -46,7 +46,7 @@ fi
 if [[ "$github_flag" == "true" ]]; then
 	echo "github_flag is true"
 	docker buildx build \
-		--platform linux/arm64,linux/amd64 \
+		--platform linux/amd64 \
 		--tag "${local_image}" \
 		-f ./build/Dockerfiles/anolis.Dockerfile . \
 		--load

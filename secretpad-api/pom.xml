@@ -31,5 +31,6 @@
     <modules>
         <module>client-java-kusciaapi</module>
         <module>client-java-secretpad</module>
+        <module>client-java-go-zero</module>
     </modules>
 </project>
