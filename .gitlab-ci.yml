@@ -1,0 +1,54 @@
+stages:
+  - build
+  - test
+  - code_check
+  - docker_image
+
+# 编译任务
+build_job:
+  stage: build
+  script:
+    - echo "Building the project..."
+    - make build
+    - ls -lh target/
+  artifacts:
+    paths:
+      - target/secretpad.jar
+    expire_in: 1 week  # 保存制品的有效期
+  only:
+    - main  # 仅在主分支运行
+
+# 测试任务
+test_job:
+  stage: test
+  script:
+    - echo "Running tests..."
+    - make test
+  artifacts:
+    paths:
+      - test_results/  # 假设测试结果输出到 test_results 文件夹
+    when: always       # 即使测试失败也保存日志
+  only:
+    - main
+
+# 代码合规检查任务
+code_check_job:
+  stage: code_check
+  script:
+    - echo "Running static code analysis..."
+    - sonar-scanner -Dsonar.projectKey=secretpad -Dsonar.sources=. -Dsonar.host.url=http://sonarqube:9000 -Dsonar.login=$SONAR_TOKEN
+  only:
+    - merge_requests  # 在合并请求时运行
+  allow_failure: true  # 允许失败，不阻断流水线
+
+# Docker 镜像构建任务
+docker_image_job:
+  stage: docker_image
+  script:
+    - echo "Building Docker image..."
+    - make image
+    - docker images | grep secretpad
+  only:
+    - main
+  dependencies:
+    - build_job  # 依赖构建阶段的输出
