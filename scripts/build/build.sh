@@ -24,11 +24,13 @@ fi
 
 if [[ $WITH_FRONTEND_FLAG == true ]]; then
 	ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../" && pwd -P)
-	FRONTEND_LATEST_TAG=$(git ls-remote --sort='version:refname' --refs --tags https://github.com/secretflow/secretpad-frontend.git | tail -n1 | sed 's/.*\///')
+	# FRONTEND_LATEST_TAG=$(git ls-remote --sort='version:refname' --refs --tags https://github.com/secretflow/secretpad-frontend.git | tail -n1 | sed 's/.*\///')
 	WORK_DIR="./tmp/frontend"
 	mkdir -p $WORK_DIR
-	wget -O $WORK_DIR/frontend.tar https://secretflow-public.oss-cn-hangzhou.aliyuncs.com/secretpad-frontend/"${FRONTEND_LATEST_TAG}".tar
-	tar -xvf $WORK_DIR/frontend.tar -C ${WORK_DIR} --strip-components=1
+	# wget -O $WORK_DIR/frontend.tar https://secretflow-public.oss-cn-hangzhou.aliyuncs.com/secretpad-frontend/"${FRONTEND_LATEST_TAG}".tar
+	cp web/frontend.tar $WORK_DIR
+	tar -xvf $WORK_DIR/frontend.tar -C ${WORK_DIR} 
+	# tar -xvf $WORK_DIR/frontend.tar -C ${WORK_DIR} --strip-components=1
 	DIST_DIR="$WORK_DIR/apps/platform/dist"
 	TARGET_DIR="${ROOT}/secretpad-web/src/main/resources/static"
 	mkdir -p "${TARGET_DIR}"
@@ -40,3 +42,8 @@ mvn -version
 java -version
 
 mvn clean package -DskipTests -Dfile.encoding=UTF-8
+cd third-service/log-system
+make
+cp etc/systemd/log-system.service /etc/systemd/system/
+cp etc/log-system.yaml /etc/
+cd ../../

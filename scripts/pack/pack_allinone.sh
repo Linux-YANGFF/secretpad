@@ -17,7 +17,8 @@
 
 # shellcheck disable=SC2223
 : ${KUSCIA_IMAGE:="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/kuscia:0.13.0b0"}
-: ${SECRETPAD_IMAGE:="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/secretpad:0.12.0b0"}
+# : ${SECRETPAD_IMAGE:="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/secretpad:0.12.0b0"}
+: ${SECRETPAD_IMAGE:="172.16.20.240:8003/secretpad/secretpad:0.12.0b0"}
 : ${SECRETFLOW_IMAGE:="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/secretflow-lite-anolis8:1.11.0b1"}
 : ${SECRETFLOW_SERVING_IMAGE:="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/serving-anolis8:0.8.0b0"}
 : ${TEE_APP_IMAGE:="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/teeapps-sim-ubuntu20.04:0.1.2b0"}
@@ -78,7 +79,8 @@ if [ "${KUSCIA_IMAGE}" == "" ]; then
 fi
 
 if [ "${SECRETPAD_IMAGE}" == "" ]; then
-	SECRETPAD_IMAGE=secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/secretpad:latest
+	# SECRETPAD_IMAGE=secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/secretpad:latest
+	SECRETPAD_IMAGE="172.16.20.240:8003/secretpad/secretpad:0.12.0b0"
 fi
 
 if [ "${SECRETFLOW_IMAGE}" == "" ]; then

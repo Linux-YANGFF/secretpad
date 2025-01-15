@@ -48,11 +48,16 @@ public enum JobErrorCode implements ErrorCode {
      * permission denied to get the project job cloud log
      */
     PROJECT_JOB_NODE_PERMISSION_ERROR(202011906),
+
+    /**
+     * The project job name does not exist
+     */
+    PROJECT_JOB_NAME_NOT_EXISTS(202011907),
     ;
 
     private final int code;
 
-    JobErrorCode(int code) {
+    JobErrorCode(final int code) {
         this.code = code;
     }
 

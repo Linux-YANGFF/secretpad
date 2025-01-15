@@ -16,16 +16,26 @@
 
 package org.secretflow.secretpad.persistence.entity;
 
-import org.secretflow.secretpad.common.util.DateTimes;
-
-import jakarta.persistence.*;
-import lombok.*;
-import org.springframework.data.annotation.CreatedDate;
-
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.Objects;
+
+import org.secretflow.secretpad.common.util.DateTimes;
+import org.springframework.data.annotation.CreatedDate;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 
 /**
  * Project job task data object
@@ -159,6 +169,21 @@ public class ProjectJobTaskLogDO implements Serializable {
                 .build();
     }
 
+    /**
+     * Build project job task log if task is success
+     *
+     * @param task
+     * @return project job task log DO class
+     */
+    public static ProjectJobTaskLogDO taskFailedLogWithStatus(ProjectTaskDO task) {
+        return ProjectJobTaskLogDO.builder()
+                .projectId(task.getUpk().getProjectId())
+                .jobId(task.getUpk().getJobId())
+                .taskId(task.getUpk().getTaskId())
+                .log(ProjectJobTaskLogDO.makeLog(String.format("the jobId=%s, taskId=%s failed", task.getUpk().getJobId(), task.getUpk().getTaskId())))
+                .build();
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -174,4 +199,8 @@ public class ProjectJobTaskLogDO implements Serializable {
     public int hashCode() {
         return Objects.hash(id, projectId, jobId, taskId);
     }
+
+	public static long getSerialversionuid() {
+		return serialVersionUID;
+	}
 }

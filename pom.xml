@@ -123,6 +123,11 @@
                 <version>${project.version}</version>
             </dependency>
             <dependency>
+                <groupId>org.secretflow</groupId>
+                <artifactId>client-java-go-zero</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
                 <groupId>org.projectlombok</groupId>
                 <artifactId>lombok</artifactId>
                 <version>${lombok.version}</version>

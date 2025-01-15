@@ -267,3 +267,10 @@ ip:
       - 172.16.0.0/12
       - 192.168.0.0/16
       - 33.0.0.0/8
+go:
+  apis:
+    services:
+      log-service:
+        base-url: http://127.0.0.1:50052
+      other-service:
+        base-url: http://127.0.0.1:9002

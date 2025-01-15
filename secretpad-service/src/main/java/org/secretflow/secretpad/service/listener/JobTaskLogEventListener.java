@@ -1,109 +1,92 @@
 /*
- * Copyright 2023 Ant Group Co., Ltd.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *   http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
+* Copyright 2023 Ant Group Co., Ltd.
+*
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
+*
+*   http://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
+*/
 
 package org.secretflow.secretpad.service.listener;
 
-import org.secretflow.secretpad.persistence.entity.ProjectJobDO;
-import org.secretflow.secretpad.persistence.entity.ProjectJobTaskLogDO;
-import org.secretflow.secretpad.persistence.entity.ProjectTaskDO;
-import org.secretflow.secretpad.persistence.repository.ProjectJobTaskLogRepository;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
-import com.google.common.collect.Lists;
-import lombok.extern.slf4j.Slf4j;
+import org.secretflow.secretpad.persistence.entity.ProjectJobDO;
+import org.secretflow.secretpad.service.configuration.TaskLogConfig;
+import org.secretflow.secretpad.service.JobTaskLogService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Job task log event listener
- *
- * @author yansi
- * @date 2023/6/12
- */
+*
+* @author yansi
+* @date 2023/6/12
+*/
 @Slf4j
+@Service
 @Component
 public class JobTaskLogEventListener {
+    @Autowired
+    private JobTaskLogService jobTaskLogService;
+    @Autowired
+    private TaskLogConfig taskLogConfig;
+
+    private ScheduledExecutorService executorService;
 
     @Autowired
-    private ProjectJobTaskLogRepository logRepository;
-
-    /**
-     * Add task logs via task status transform event
-     *
-     * @param event task status transform event
-     */
-    @EventListener
-    public void onApplicationEvent(ProjectJobDO.TaskStatusTransformEvent event) {
-        addTaskLog(event);
+    public JobTaskLogEventListener(JobTaskLogService jobTaskLogService, TaskLogConfig taskLogConfig) {
+        this.jobTaskLogService = jobTaskLogService;
+        this.taskLogConfig = taskLogConfig;
     }
 
-    private void addTaskLog(ProjectJobDO.TaskStatusTransformEvent event) {
-        log.info("*** JobTaskLogEventListener {} {} {}", event.getTaskId(), event.getFromStatus(), event.getToStatus());
-        List<ProjectJobTaskLogDO> logs = Lists.newArrayList();
-        ProjectTaskDO task = event.getSource().getTasks().get(event.getTaskId());
-        switch (event.getFromStatus()) {
-            case STAGING:
-            case INITIALIZED:
-                switch (event.getToStatus()) {
-                    case RUNNING:
-                        logs.add(ProjectJobTaskLogDO.taskStartLog(task));
-                        break;
-                    case SUCCEED:
-                        logs.add(ProjectJobTaskLogDO.taskStartLog(task));
-                        logs.add(ProjectJobTaskLogDO.taskSucceedLog(task));
-                        break;
-                    case STOPPED:
-                        logs.add(ProjectJobTaskLogDO.taskStoppedLog(task));
-                        break;
-                    case FAILED:
-                        logs.add(ProjectJobTaskLogDO.taskStartLog(task));
-                        // when failed: we catch the party error msg to logs
-                        logs.addAll(event.getReasons().stream().map(r -> ProjectJobTaskLogDO.taskFailedLog(task, r)).toList());
-                        break;
-                    default:
-                        // do nothing
-                }
+    @PostConstruct
+    public void init() {
+        executorService = Executors.newScheduledThreadPool(1,
+            new ThreadFactoryBuilder()
+                .setNameFormat("job-log-checker-%d")
+                .setDaemon(true)
+                .build());
 
-            case RUNNING:
-                switch (event.getToStatus()) {
-                    case STOPPED:
-                        logs.add(ProjectJobTaskLogDO.taskStoppedLog(task));
-                        break;
-                    case SUCCEED:
-                        logs.add(ProjectJobTaskLogDO.taskSucceedLog(task));
-                        break;
-                    case FAILED:
-                        // when failed: we catch the party error msg to logs
-                        logs.addAll(event.getReasons().stream().map(r -> ProjectJobTaskLogDO.taskFailedLog(task, r)).collect(Collectors.toList()));
-                        break;
-                    default:
-                        // do nothing
-                }
-            default:
-                // do nothing
+        executorService.scheduleAtFixedRate(
+            () -> jobTaskLogService.checkAndProcessCompletedJobs(),
+            taskLogConfig.getInitialDelay(),
+            taskLogConfig.getCheckInterval(),
+            TimeUnit.MILLISECONDS
+        );
+    }
+
+    @PreDestroy
+    public void destroy() {
+        try {
+            executorService.shutdown();
+            if (!executorService.awaitTermination(60, TimeUnit.SECONDS)) {
+                executorService.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            executorService.shutdownNow();
+            Thread.currentThread().interrupt();
         }
-        // remove duplicated logs
-        Set<ProjectJobTaskLogDO> setWithoutDuplicates = new HashSet<>(logs);
-        logs = new ArrayList<>(setWithoutDuplicates);
-        logRepository.saveAll(logs);
+    }
+
+    @EventListener
+    public void onApplicationEvent(ProjectJobDO.TaskStatusTransformEvent event) {
+        jobTaskLogService.processTaskStatusEvent(event);
     }
 }

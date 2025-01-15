@@ -16,15 +16,14 @@
 
 package org.secretflow.secretpad.persistence.repository;
 
-import org.secretflow.secretpad.persistence.entity.ProjectDO;
+import java.util.List;
 
+import org.secretflow.secretpad.persistence.entity.ProjectDO;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 /**
  * Project repository
@@ -43,6 +42,15 @@ public interface ProjectRepository extends BaseRepository<ProjectDO, String> {
      */
     @Query("from ProjectDO pj where pj.status=:status")
     List<ProjectDO> findByStatus(@Param("status") Integer status);
+
+    /**
+     * Query project list by status for p2p mode
+     *
+     * @param name target status
+     * @return project list
+     */
+    @Query("select pj.name from ProjectDO pj where pj.projectId=:project_id")
+    List<String> findProjectName(@Param("project_id") String project_id);
 
     @Query(nativeQuery = true, value = "delete from project")
     @Modifying
