@@ -118,20 +118,18 @@ public class EntityChangeListener {
         private List<String> nodeIds;
 
         private T source;
+    
 
         private DbChangeEvent(T source) {
             this.source = source;
         }
 
         public static <T extends ProjectNodesInfo> DbChangeEvent<T> of(DbChangeAction action, T source) {
-            if (ObjectUtils.isEmpty(source)) {
-                throw new IllegalArgumentException("source can't be empty!");
-            }
             DbChangeEvent<T> event = new DbChangeEvent<>(source);
             event.action = action.getVal();
             event.dType = source.getClass().getTypeName();
             event.projectId = source.getProjectId();
-            event.nodeIds = source.getNodeIds();
+            // nodeIds 将在后续设置
             return event;
         }
     }

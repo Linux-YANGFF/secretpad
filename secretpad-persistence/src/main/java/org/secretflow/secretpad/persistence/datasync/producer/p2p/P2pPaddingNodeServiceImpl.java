@@ -61,11 +61,19 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
 
     @Override
     public void paddingNodes(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-        String projectId = event.getProjectId();
         List<String> nodeIds = new ArrayList<>();
+        
+        // 处理特殊情况
         if (event.getSource() instanceof VoteRequestDO || event.getSource() instanceof VoteInviteDO) {
             nodeIds = event.getNodeIds();
         }
+
+        if (event.getSource() instanceof PsiDatatableDO || event.getSource() instanceof PsiFeatureDatatableDO) {
+            nodeIds.addAll(nodeRepository.findInstIdsByNodeIds(event.getNodeIds()));
+        }
+
+        // 处理有 projectId 的情况
+        String projectId = event.getProjectId();
         if (StringUtils.isNotEmpty(projectId)) {
             List<ProjectInstDO> pis = projectInstRepository.findByUpkProjectId(projectId);
             if (!CollectionUtils.isEmpty(pis)) {
@@ -74,7 +82,8 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
                 }
             }
 
-            Optional<ProjectApprovalConfigDO> projectApprovalConfigDOOptional = projectApprovalConfigRepository.findByProjectIdAndType(projectId, "PROJECT_CREATE");
+            Optional<ProjectApprovalConfigDO> projectApprovalConfigDOOptional = 
+                projectApprovalConfigRepository.findByProjectIdAndType(projectId, "PROJECT_CREATE");
             if (projectApprovalConfigDOOptional.isPresent()) {
                 nodeIds.addAll(projectApprovalConfigDOOptional.get().getNodeIds());
             } else {
@@ -88,12 +97,18 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
                 }
             }
         }
+        
+        // 去重并设置回 event
         List<String> collect = nodeIds.stream().distinct().collect(Collectors.toList());
         event.setNodeIds(collect);
+        
+        // 更新节点映射
         List<NodeInstDTO> nodeDOList = nodeRepository.findInstMasterNodeId();
         for (NodeInstDTO nodeInstDto : nodeDOList) {
             inst_Node.put(nodeInstDto.getInstId(), nodeInstDto.getMasterNodeId());
         }
+        
+        log.debug("After paddingNodes, final nodeIds: {}", collect);
     }
 
     @Override

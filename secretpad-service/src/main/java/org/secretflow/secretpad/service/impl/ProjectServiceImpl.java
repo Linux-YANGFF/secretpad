@@ -61,6 +61,9 @@ import org.secretflow.secretpad.service.model.message.PartyVoteStatus;
 import org.secretflow.secretpad.service.model.node.NodeSimpleInfo;
 import org.secretflow.secretpad.service.model.project.*;
 import org.secretflow.secretpad.service.util.DbSyncUtil;
+import org.secretflow.secretpad.service.model.datatable.AddPsiDatatableGrantRequest;
+import org.secretflow.secretpad.service.model.datatable.DeletePsiDatatableRequest;
+import org.secretflow.secretpad.service.DatatableAuthService;
 
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
@@ -70,6 +73,8 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import lombok.extern.slf4j.Slf4j;
+
+import org.apache.arrow.flatbuf.Null;
 import org.apache.commons.compress.utils.Sets;
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.sql.Update;
@@ -169,21 +174,27 @@ public class ProjectServiceImpl implements ProjectService {
     private ProjectGraphNodeRepository projectGraphNodeRepository;
     @Autowired
     private ProjectScheduleJobRepository projectScheduleJobRepository;
+    @Autowired
+    private PsiDatatableRepository psiDatatableRepository;
+    @Autowired
+    private PsiFeatureDatatableRepository psiFeatureDatatableRepository;
+    @Autowired
+    private DatatableAuthService datatableAuthService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public String createProject(CreateProjectRequest request) {
+    public String createProject(final CreateProjectRequest request) {
         if (ProjectConstants.ComputeModeEnum.TEE.name().equals(request.getComputeMode())) {
-            Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
-            Set<ConstraintViolation<Object>> set = validator.validate(CreateProjectRequest.class, Update.class);
+            final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+            final Set<ConstraintViolation<Object>> set = validator.validate(CreateProjectRequest.class, Update.class);
             if (!CollectionUtils.isEmpty(set)) {
                 throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, set.iterator().next().getMessage());
             }
         }
-        ProjectDO projectDO =
+        final ProjectDO projectDO =
                 ProjectDO.Factory.newProject(request.getName(), request.getDescription(), request.getComputeMode(), ProjectInfoDO.builder().teeDomainId(request.getTeeNodeId()).build(), UserContext.getUser().getOwnerId());
         projectRepository.save(projectDO);
-        String projectId = projectDO.getProjectId();
+        final String projectId = projectDO.getProjectId();
         addInstToProject(new AddInstToProjectRequest(projectId, DemoConstants.DEMO_ALICE_INST_ID));
         addInstToProject(new AddInstToProjectRequest(projectId, DemoConstants.DEMO_BOB_INST_ID));
         // add the current user node to the project
@@ -199,7 +210,7 @@ public class ProjectServiceImpl implements ProjectService {
 
         // filter edge user list project
         if (UserOwnerTypeEnum.EDGE.equals(UserContext.getUser().getOwnerType())) {
-            List<ProjectNodeDO> projectNodeDOList = projectNodeRepository.findByNodeId(UserContext.getUser().getOwnerId());
+            final List<ProjectNodeDO> projectNodeDOList = projectNodeRepository.findByNodeId(UserContext.getUser().getOwnerId());
             if (CollectionUtils.isEmpty(projectNodeDOList)) {
                 return Collections.emptyList();
             }
@@ -209,10 +220,10 @@ public class ProjectServiceImpl implements ProjectService {
         }
         // TODO: merge find.
         return projects.stream().map(projectDO -> {
-            List<ProjectNodeProjection> pnps =
+            final List<ProjectNodeProjection> pnps =
                     projectNodeRepository.findProjectionByProjectId(projectDO.getProjectId());
-            Integer graphCount = projectGraphDORepository.countByProjectId(projectDO.getProjectId());
-            Integer jobCount = projectJobRepository.countByProjectId(projectDO.getProjectId());
+            final Integer graphCount = projectGraphDORepository.countByProjectId(projectDO.getProjectId());
+            final Integer jobCount = projectJobRepository.countByProjectId(projectDO.getProjectId());
             return ProjectVO.builder().projectId(projectDO.getProjectId()).projectName(projectDO.getName())
                     .description(projectDO.getDescription()).computeMode(projectDO.getComputeMode())
                     .teeNodeId(ObjectUtils.isEmpty(projectDO.getProjectInfo()) ? null : projectDO.getProjectInfo().getTeeDomainId())
@@ -223,21 +234,21 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public ProjectVO getProject(String projectId) {
-        ProjectDO project = openProject(projectId);
-        List<ProjectNodeProjection> pnps = projectNodeRepository.findProjectionByProjectId(project.getProjectId());
+    public ProjectVO getProject(final String projectId) {
+        final ProjectDO project = openProject(projectId);
+        final List<ProjectNodeProjection> pnps = projectNodeRepository.findProjectionByProjectId(project.getProjectId());
         // autonomy project nodes may be deleted when project is archived, need to query
         if (CollectionUtils.isEmpty(pnps) && UserContext.getUser().getPlatformType().equals(PlatformTypeEnum.AUTONOMY)) {
-            List<ProjectNodeDO> deletedProjectNodes = projectNodeRepository.findDeletedProjectNodesByProjectId(project.getProjectId());
+            final List<ProjectNodeDO> deletedProjectNodes = projectNodeRepository.findDeletedProjectNodesByProjectId(project.getProjectId());
             if (!CollectionUtils.isEmpty(deletedProjectNodes)) {
-                List<NodeDO> nodes = nodeRepository.findByNodeIdIn(deletedProjectNodes.stream().map(ProjectNodeDO::getNodeId).toList());
+                final List<NodeDO> nodes = nodeRepository.findByNodeIdIn(deletedProjectNodes.stream().map(ProjectNodeDO::getNodeId).toList());
                 pnps.addAll(deletedProjectNodes.stream().map(t -> new ProjectNodeProjection(ProjectNodeDO.builder().upk(t.getUpk()).build(),
                         nodes.stream().filter(node -> StringUtils.equals(node.getNodeId(), t.getNodeId())).toList().get(0).getName(),
                         nodes.stream().filter(node -> StringUtils.equals(node.getNodeId(), t.getNodeId())).toList().get(0).getType())).toList());
             }
         }
-        Map<DatatableDTO.NodeDatatableId, DatatableDTO> dtoMap = getProjectDatatableDtos(projectId);
-        Map<String, List<DatatableDTO>> nodeDtos =
+        final Map<DatatableDTO.NodeDatatableId, DatatableDTO> dtoMap = getProjectDatatableDtos(projectId);
+        final Map<String, List<DatatableDTO>> nodeDtos =
                 dtoMap.values().stream().collect(Collectors.groupingBy(DatatableDTO::getNodeId));
         return ProjectVO.builder().projectId(project.getProjectId()).projectName(project.getName())
                 .description(project.getDescription()).computeMode(project.getComputeMode())
@@ -251,8 +262,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void updateProject(UpdateProjectRequest request) {
-        ProjectDO project = openProject(request.getProjectId());
+    public void updateProject(final UpdateProjectRequest request) {
+        final ProjectDO project = openProject(request.getProjectId());
         if (!Strings.isNullOrEmpty(request.getName())) {
             project.setName(request.getName());
         }
@@ -264,8 +275,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void updateP2PProject(UpdateProjectRequest request) {
-        ProjectDO project = openProject(request.getProjectId());
+    public void updateP2PProject(final UpdateProjectRequest request) {
+        final ProjectDO project = openProject(request.getProjectId());
         if (!StringUtils.equals(UserContext.getUser().getOwnerId(), project.getOwnerId())) {
             throw SecretpadException.of(ProjectErrorCode.PROJECT_UPDATE_FAIL);
         }
@@ -280,7 +291,7 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void deleteProject(String projectId) {
+    public void deleteProject(final String projectId) {
         openProject(projectId);
         if (graphRepository.countByProjectId(projectId) != 0) {
             throw SecretpadException.of(ProjectErrorCode.PROJECT_GRAPH_NOT_EMPTY);
@@ -290,26 +301,9 @@ public class ProjectServiceImpl implements ProjectService {
         projectNodeRepository.deleteByUpkProjectId(projectId);
     }
 
-    /**
-     * Query project datatable data transfer object list by projectId then collect to a map
-     *
-     * @param projectId target projectId
-     * @return Map of node datatableId and datatable data transfer object
-     */
-    private Map<DatatableDTO.NodeDatatableId, DatatableDTO> getProjectDatatableDtos(String projectId) {
-        List<ProjectDatatableDO.UPK> pdUpks = projectDatatableRepository.findUpkByProjectId(projectId,
-                ProjectDatatableDO.ProjectDatatableSource.IMPORTED);
-        log.info("getProjectDatatableDtos pdUpks {}", pdUpks);
-        List<DatatableDTO.NodeDatatableId> nodeDatatableIds = pdUpks.stream()
-                .map(upk -> DatatableDTO.NodeDatatableId.from(upk.getNodeId(), upk.getDatatableId()))
-                .collect(Collectors.toList());
-        log.info("getProjectDatatableDtos nodeDatatableIds {}", nodeDatatableIds);
-        return datatableManager.findByIdsFromProjectConfig(nodeDatatableIds, (currentNodeId, extra) -> nodeManager.getTargetNodeId(currentNodeId, projectId));
-    }
-
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void addInstToProject(AddInstToProjectRequest request) {
+    public void addInstToProject(final AddInstToProjectRequest request) {
         openProject(request.getProjectId());
         openInst(request.getInstId());
         // Note: we don't check whether inst is in project, so this operation is idempotent.
@@ -318,8 +312,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void addNodeToProject(AddNodeToProjectRequest request) {
-        ProjectDO projectDO = openProject(request.getProjectId());
+    public void addNodeToProject(final AddNodeToProjectRequest request) {
+        final ProjectDO projectDO = openProject(request.getProjectId());
         // openProjectInst(request.getProjectId(), xxx)  // TODO: check inst id
         openNode(request.getNodeId());
         // Note: we don't check whether node is in project, so this operation is idempotent.
@@ -330,19 +324,19 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void addDatatableToProject(AddProjectDatatableRequest request) {
-        ProjectDO project = openProject(request.getProjectId());
+    public void addDatatableToProject(final AddProjectDatatableRequest request) {
+        final ProjectDO project = openProject(request.getProjectId());
         openProjectNode(request.getProjectId(), request.getNodeId());
-        String datasourceId = StringUtils.isBlank(request.getDatasourceId()) ? DEFAULT_DATASOURCE : request.getDatasourceId();
-        Map<String, TableColumnConfigParam> configs = Maps.newHashMap();
+        final String datasourceId = StringUtils.isBlank(request.getDatasourceId()) ? DEFAULT_DATASOURCE : request.getDatasourceId();
+        final Map<String, TableColumnConfigParam> configs = Maps.newHashMap();
         if (!CollectionUtils.isEmpty(request.getConfigs())) {
             request.getConfigs().forEach(
                     it -> configs.put(it.getColName(), it)
             );
         }
         if (DataTableTypeEnum.HTTP.name().equals(request.getType())) {
-            FeatureTableDO featureTableDO = openFeatureTable(request.getNodeId(), request.getDatatableId());
-            ProjectFeatureTableDO projectFeatureTableDO = ProjectFeatureTableDO.Factory.newProjectFeatureTable(
+            final FeatureTableDO featureTableDO = openFeatureTable(request.getNodeId(), request.getDatatableId());
+            final ProjectFeatureTableDO projectFeatureTableDO = ProjectFeatureTableDO.Factory.newProjectFeatureTable(
                     request.getProjectId(), request.getNodeId(), request.getDatatableId(),
                     featureTableDO.getColumns().stream().map(c ->
                                     ProjectDatatableDO.TableColumnConfig.from(
@@ -358,10 +352,10 @@ public class ProjectServiceImpl implements ProjectService {
             return;
         }
         // Note: we don't check whether datatable is in project, so this operation is idempotent.
-        DatatableDTO datatable = openDatatable(request.getNodeId(), request.getDatatableId());
+        final DatatableDTO datatable = openDatatable(request.getNodeId(), request.getDatatableId());
         // create grant to other nodes
         List<String> nodeIdList;
-        List<ProjectNodeDO> projectNodeDOList = projectNodeRepository.findByProjectId(request.getProjectId());
+        final List<ProjectNodeDO> projectNodeDOList = projectNodeRepository.findByProjectId(request.getProjectId());
         if (!CollectionUtils.isEmpty(projectNodeDOList)) {
             nodeIdList = projectNodeDOList.stream().map(ProjectNodeDO::getUpk)
                     .map(ProjectNodeDO.UPK::getNodeId).filter(nodeId -> !StringUtils.equalsIgnoreCase(nodeId, request.getNodeId())).toList();
@@ -375,14 +369,14 @@ public class ProjectServiceImpl implements ProjectService {
         // TODO: add when need test
         if (StringUtils.endsWithIgnoreCase(project.getComputeMode(), TEE_PROJECT_MODE)) {
             // teeNodeId and datasourceId maybe blank
-            String teeDomainId = StringUtils.isBlank(request.getTeeNodeId()) ? teeNodeId : request.getTeeNodeId();
+            final String teeDomainId = StringUtils.isBlank(request.getTeeNodeId()) ? teeNodeId : request.getTeeNodeId();
             // check node route
             nodeRouteManager.checkRouteNotExistInDB(request.getNodeId(), teeDomainId);
             nodeRouteManager.checkRouteNotExistInDB(teeDomainId, request.getNodeId());
-            String datatableId = teeJobConverter.buildTeeDatatableId(teeDomainId, request.getDatatableId());
+            final String datatableId = teeJobConverter.buildTeeDatatableId(teeDomainId, request.getDatatableId());
             // check if the file is pushed to tee
             // query last push to tee job
-            Optional<TeeNodeDatatableManagementDO> pushOptional = teeNodeDatatableManagementRepository
+            final Optional<TeeNodeDatatableManagementDO> pushOptional = teeNodeDatatableManagementRepository
                     .findFirstByNodeIdAndTeeNodeIdAndDatatableIdAndKind(request.getNodeId(), teeDomainId, datatableId, TeeJobKind.Push);
             // if push to tee job is empty or failed, create push to tee job
             if (pushOptional.isEmpty() || pushOptional.get().getStatus().equals(TeeJobStatus.FAILED)) {
@@ -390,10 +384,10 @@ public class ProjectServiceImpl implements ProjectService {
                         .nodeId(request.getNodeId())
                         .datatableId(request.getDatatableId()).build());
             }
-            Map<String, String> authToTeeMap = new HashMap<>(1);
+            final Map<String, String> authToTeeMap = new HashMap<>(1);
             authToTeeMap.put(TeeJob.PROJECT_ID, request.getProjectId());
             // save push datatable to Tee node job
-            TeeNodeDatatableManagementDO authToTeeDO = TeeNodeDatatableManagementDO.builder()
+            final TeeNodeDatatableManagementDO authToTeeDO = TeeNodeDatatableManagementDO.builder()
                     .upk(TeeNodeDatatableManagementDO.UPK.builder().nodeId(request.getNodeId()).datatableId(datatableId)
                             .teeNodeId(teeDomainId).jobId(UUIDUtils.random(4)).build())
                     .datasourceId(datasourceId)
@@ -403,30 +397,30 @@ public class ProjectServiceImpl implements ProjectService {
             if (PlatformTypeEnum.EDGE.equals(PlatformTypeEnum.valueOf(plaformType))) {
                 LOGGER.info("this is edge , tee datatable push to center");
                 // is the edge, do not drop the library, send HTTP requests to the center, synchronize data
-                TeeNodeDatatableManagementSyncRequest syncRequest = TeeNodeDatatableManagementSyncRequest.parse2VO(authToTeeDO);
-                DbSyncRequest dbSyncRequest = DbSyncRequest.builder().syncDataType(VoteSyncTypeEnum.TEE_NODE_DATATABLE_MANAGEMENT.name()).projectNodesInfo(syncRequest).build();
+                final TeeNodeDatatableManagementSyncRequest syncRequest = TeeNodeDatatableManagementSyncRequest.parse2VO(authToTeeDO);
+                final DbSyncRequest dbSyncRequest = DbSyncRequest.builder().syncDataType(VoteSyncTypeEnum.TEE_NODE_DATATABLE_MANAGEMENT.name()).projectNodesInfo(syncRequest).build();
                 DbSyncUtil.dbDataSyncToCenter(dbSyncRequest);
             } else {
                 teeNodeDatatableManagementRepository.save(authToTeeDO);
             }
             // node cert of datatable owner
-            String nodeCert = "";
-            List<String> authNodeIds = Lists.newArrayList(SYSTEM_DOMAIN_ID);
+            final String nodeCert = "";
+            final List<String> authNodeIds = Lists.newArrayList(SYSTEM_DOMAIN_ID);
             // system node cert
-            String systemNodeCert = nodeManager.getCert(SYSTEM_DOMAIN_ID);
+            final String systemNodeCert = nodeManager.getCert(SYSTEM_DOMAIN_ID);
             LOGGER.info("masterNodeId = {}, masterCert = {}", SYSTEM_DOMAIN_ID, systemNodeCert);
-            List<String> authNodeCerts = Lists.newArrayList(systemNodeCert);
+            final List<String> authNodeCerts = Lists.newArrayList(systemNodeCert);
             // build tee job model, auth party is one party
-            TeeJob teeJob = TeeJob.genTeeJob(authToTeeDO, List.of(request.getNodeId()), nodeCert, authNodeIds, authNodeCerts);
+            final TeeJob teeJob = TeeJob.genTeeJob(authToTeeDO, List.of(request.getNodeId()), nodeCert, authNodeIds, authNodeCerts);
             // build push datatable to Tee node input config
-            Job.CreateJobRequest createJobRequest = teeJobConverter.converter(teeJob);
+            final Job.CreateJobRequest createJobRequest = teeJobConverter.converter(teeJob);
             // create job
             jobManager.createJob(createJobRequest);
         }
 
         // for column that not exist in table, just ignore
         // TODO: LOGGER.info("add datatable, configs={}, datatable={}", JsonUtils.toJSONString(configs), JsonUtils.toJSONString(datatable));
-        ProjectDatatableDO projectDatatable = ProjectDatatableDO.Factory.newProjectDatatable(
+        final ProjectDatatableDO projectDatatable = ProjectDatatableDO.Factory.newProjectDatatable(
                 request.getProjectId(), request.getNodeId(), request.getDatatableId(),
                 datatable.getSchema().stream().map(c ->
                                 ProjectDatatableDO.TableColumnConfig.from(
@@ -440,44 +434,24 @@ public class ProjectServiceImpl implements ProjectService {
         projectDatatableRepository.save(projectDatatable);
     }
 
-    /**
-     * Check domain data grant, if not exists then create
-     *
-     * @param nodeId       domain id
-     * @param grantNodeId  grant domain id
-     * @param domainDataId domain data id
-     */
-    private void checkOrCreateDomainDataGrant(String nodeId, String grantNodeId, String domainDataId) {
-        String domainDataGrantId = domainDataId + "-" + grantNodeId;
-        try {
-            datatableGrantManager.queryDomainGrant(nodeId, domainDataGrantId);
-            // domain data grant exists
-            return;
-        } catch (Exception e) {
-            LOGGER.info("domain data grant not exists, nodeId = {}, domainDataGrantId = {}", nodeId, domainDataGrantId);
-        }
-        // create domain data grant
-        datatableGrantManager.createDomainGrant(nodeId, grantNodeId, domainDataId, domainDataGrantId);
-    }
-
     @Override
-    public ProjectDatatableVO getProjectDatatable(GetProjectDatatableRequest request) {
+    public ProjectDatatableVO getProjectDatatable(final GetProjectDatatableRequest request) {
         openProject(request.getProjectId());
         if (DataTableTypeEnum.HTTP.name().equals(request.getType())) {
-            ProjectFeatureTableDO projectFeatureTableDO = openProjectFeatureTable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
-            FeatureTableDO featureTableDO = openFeatureTable(request.getNodeId(), request.getDatatableId());
+            final ProjectFeatureTableDO projectFeatureTableDO = openProjectFeatureTable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
+            final FeatureTableDO featureTableDO = openFeatureTable(request.getNodeId(), request.getDatatableId());
             return new ProjectDatatableVO(projectFeatureTableDO.getUpk().getFeatureTableId(), featureTableDO.getFeatureTableName(),
                     projectFeatureTableDO.getTableConfig().stream().map(TableColumnConfigVO::from).collect(Collectors.toList()));
         }
-        ProjectDatatableDO projectDatatable = openProjectDatatable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
-        DatatableDTO datatableDto = openDatatable(request.getNodeId(), request.getDatatableId(), request.getProjectId());
+        final ProjectDatatableDO projectDatatable = openProjectDatatable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
+        final DatatableDTO datatableDto = openDatatable(request.getNodeId(), request.getDatatableId(), request.getProjectId());
         return new ProjectDatatableVO(datatableDto.getDatatableId(), datatableDto.getDatatableName(),
                 projectDatatable.getTableConfig().stream().map(TableColumnConfigVO::from).collect(Collectors.toList()));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void deleteDatatableToProject(DeleteProjectDatatableRequest request) {
+    public void deleteDatatableToProject(final DeleteProjectDatatableRequest request) {
         if (DataTableTypeEnum.HTTP.name().equals(request.getType())) {
             openProjectFeatureTable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
             projectFeatureTableRepository.deleteById(new ProjectFeatureTableDO.UPK(request.getProjectId(), request.getNodeId(), request.getDatatableId(), DomainDatasourceConstants.DEFAULT_HTTP_DATASOURCE_ID));
@@ -488,8 +462,8 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public PageResponse<ProjectJobSummaryVO> listProjectJob(ListProjectJobRequest request) {
-        Page<ProjectJobDO> page = Strings.isNullOrEmpty(request.getGraphId()) ?
+    public PageResponse<ProjectJobSummaryVO> listProjectJob(final ListProjectJobRequest request) {
+        final Page<ProjectJobDO> page = Strings.isNullOrEmpty(request.getGraphId()) ?
                 projectJobRepository.pageByProjectId(request.getProjectId(),
                         PageRequest.of(request.getPageNum() - 1, request.getPageSize(), Sort.Direction.DESC, DatabaseConstants.GMT_CREATE))
                 : projectJobRepository.pageByProjectIdAndGraphId(request.getProjectId(), request.getGraphId(),
@@ -497,14 +471,14 @@ public class ProjectServiceImpl implements ProjectService {
         if (Objects.isNull(page) || page.getSize() == 0) {
             return PageResponse.of(1, request.getPageSize(), Collections.emptyList());
         }
-        List<String> jobIds = page.get().map(it -> it.getUpk().getJobId()).collect(Collectors.toList());
-        Map<String, Long> jobFedTableCounts = CountProjection.toMap(projectResultRepository.countByJobIds(request.getProjectId(), jobIds, ResultKind.FedTable));
-        Map<String, Long> jobModelCounts = CountProjection.toMap(projectResultRepository.countByJobIds(request.getProjectId(), jobIds, ResultKind.Model));
-        Map<String, Long> jobRuleCounts = CountProjection.toMap(projectResultRepository.countByJobIds(request.getProjectId(), jobIds, ResultKind.Rule));
-        Map<String, Long> reportRuleCounts = CountProjection.toMap(projectResultRepository.countByJobIds(request.getProjectId(), jobIds, ResultKind.Report));
-        Map<String, Long> finishedTaskCounts = CountProjection.toMap(projectJobRepository.countTasksByJobIds(request.getProjectId(), jobIds, GraphNodeTaskStatus.SUCCEED));
-        Map<String, Long> taskCounts = CountProjection.toMap(projectJobRepository.countTasksByJobIds(request.getProjectId(), jobIds));
-        List<ProjectJobSummaryVO> data = page.get().map(it ->
+        final List<String> jobIds = page.get().map(it -> it.getUpk().getJobId()).collect(Collectors.toList());
+        final Map<String, Long> jobFedTableCounts = CountProjection.toMap(projectResultRepository.countByJobIds(request.getProjectId(), jobIds, ResultKind.FedTable));
+        final Map<String, Long> jobModelCounts = CountProjection.toMap(projectResultRepository.countByJobIds(request.getProjectId(), jobIds, ResultKind.Model));
+        final Map<String, Long> jobRuleCounts = CountProjection.toMap(projectResultRepository.countByJobIds(request.getProjectId(), jobIds, ResultKind.Rule));
+        final Map<String, Long> reportRuleCounts = CountProjection.toMap(projectResultRepository.countByJobIds(request.getProjectId(), jobIds, ResultKind.Report));
+        final Map<String, Long> finishedTaskCounts = CountProjection.toMap(projectJobRepository.countTasksByJobIds(request.getProjectId(), jobIds, GraphNodeTaskStatus.SUCCEED));
+        final Map<String, Long> taskCounts = CountProjection.toMap(projectJobRepository.countTasksByJobIds(request.getProjectId(), jobIds));
+        final List<ProjectJobSummaryVO> data = page.get().map(it ->
                 ProjectJobSummaryVO.of(it,
                         jobFedTableCounts.getOrDefault(it.getUpk().getJobId(), 0L),
                         jobModelCounts.getOrDefault(it.getUpk().getJobId(), 0L),
@@ -518,14 +492,14 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public ProjectJobVO getProjectJob(String projectId, String jobId) {
+    public ProjectJobVO getProjectJob(final String projectId, final String jobId) {
         openProject(projectId);
-        ProjectJobDO job = openProjectJob(projectId, jobId);
-        List<ProjectResultDO> projectResultDOS = projectResultRepository.findByProjectJobId(projectId, jobId);
+        final ProjectJobDO job = openProjectJob(projectId, jobId);
+        final List<ProjectResultDO> projectResultDOS = projectResultRepository.findByProjectJobId(projectId, jobId);
         LOGGER.info("getProjectJob projectResultDOS ={}", projectResultDOS);
-        List<MergedProjectResult> results = MergedProjectResult.of(projectResultDOS);
-        Map<String, List<MergedProjectResult>> taskResults = results.stream().collect(Collectors.groupingBy(MergedProjectResult::getTaskId));
-        GraphDetailVO detailVO = GraphDetailVO.builder()
+        final List<MergedProjectResult> results = MergedProjectResult.of(projectResultDOS);
+        final Map<String, List<MergedProjectResult>> taskResults = results.stream().collect(Collectors.groupingBy(MergedProjectResult::getTaskId));
+        final GraphDetailVO detailVO = GraphDetailVO.builder()
                 .projectId(job.getUpk().getProjectId())
                 .graphId(job.getGraphId())
                 .name(job.getName())
@@ -541,26 +515,18 @@ public class ProjectServiceImpl implements ProjectService {
         return ProjectJobVO.from(job, detailVO);
     }
 
-    private List<NodeSimpleInfo> getParties(List<String> parties, NodeRepository nodeRepository) {
-        return nodeRepository.findByNodeIdIn(parties).stream().map(e -> {
-            NodeSimpleInfo build = NodeSimpleInfo.builder().nodeName(e.getName()).nodeId(e.getNodeId()).build();
-            return build;
-        }).collect(Collectors.toList());
-    }
-
-
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void stopProjectJob(StopProjectJobTaskRequest request) {
+    public void stopProjectJob(final StopProjectJobTaskRequest request) {
         openProject(request.getProjectId());
-        ProjectJobDO job = openProjectJob(request.getProjectId(), request.getJobId());
+        final ProjectJobDO job = openProjectJob(request.getProjectId(), request.getJobId());
         // check project graph owner
-        Optional<ProjectGraphDO> graphOptional = graphRepository.findById(new ProjectGraphDO.UPK(request.getProjectId(), job.getGraphId()));
+        final Optional<ProjectGraphDO> graphOptional = graphRepository.findById(new ProjectGraphDO.UPK(request.getProjectId(), job.getGraphId()));
         if (graphOptional.isEmpty()) {
             throw SecretpadException.of(GraphErrorCode.GRAPH_NOT_EXISTS);
         }
-        ProjectGraphDO graphDO = graphOptional.get();
-        String ownerId = UserContext.getUser().getOwnerId();
+        final ProjectGraphDO graphDO = graphOptional.get();
+        final String ownerId = UserContext.getUser().getOwnerId();
         if (!StringUtils.equals(ownerId, graphDO.getOwnerId())) {
             throw SecretpadException.of(GraphErrorCode.NON_OUR_CREATION_CAN_VIEWED);
         }
@@ -571,13 +537,13 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public GraphNodeTaskLogsVO getProjectJobTaskLogs(GetProjectJobTaskLogRequest request) {
+    public GraphNodeTaskLogsVO getProjectJobTaskLogs(final GetProjectJobTaskLogRequest request) {
         openProject(request.getProjectId());
-        ProjectJobDO job = openProjectJob(request.getProjectId(), request.getJobId());
-        GraphNodeTaskLogsVO graphNodeTaskLogsVO = new GraphNodeTaskLogsVO(job.getTasks().get(request.getTaskId()).getStatus(),
+        final ProjectJobDO job = openProjectJob(request.getProjectId(), request.getJobId());
+        final GraphNodeTaskLogsVO graphNodeTaskLogsVO = new GraphNodeTaskLogsVO(job.getTasks().get(request.getTaskId()).getStatus(),
                 jobTaskLogRepository.findAllByJobTaskId(request.getJobId(), request.getTaskId())
                         .stream().map(ProjectJobTaskLogDO::getLog).collect(Collectors.toList()));
-        String logPrefix = String.format("INFO the jobId=%s, taskId=%s", request.getJobId(), request.getTaskId());
+        final String logPrefix = String.format("INFO the jobId=%s, taskId=%s", request.getJobId(), request.getTaskId());
         LOGGER.info("log de duplication matching， {}", logPrefix);
         distinctLogs(graphNodeTaskLogsVO, logPrefix + " start");
         distinctLogs(graphNodeTaskLogsVO, logPrefix + " succeed");
@@ -585,7 +551,7 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public boolean checkOwnerInProject(String projectId, String ownerId) {
+    public boolean checkOwnerInProject(final String projectId, final String ownerId) {
         if (PlatformTypeEnum.AUTONOMY.name().equals(plaformType)) {
             return projectInstRepository.findById(new ProjectInstDO.UPK(projectId, ownerId)).isPresent();
         } else {
@@ -593,16 +559,17 @@ public class ProjectServiceImpl implements ProjectService {
         }
     }
 
+
     @Override
-    public boolean checkNodeArchive(String projectId) {
-        List<String> nodeIds = projectNodeRepository.findProjectNodesByProjectId(projectId);
+    public boolean checkNodeArchive(final String projectId) {
+        final List<String> nodeIds = projectNodeRepository.findProjectNodesByProjectId(projectId);
         return !CollectionUtils.isEmpty(nodeIds);
     }
 
     @Override
-    public String createP2PProject(CreateProjectRequest request) {
-        String ownerId = UserContext.getUser().getOwnerId();
-        ProjectDO projectDO =
+    public String createP2PProject(final CreateProjectRequest request) {
+        final String ownerId = UserContext.getUser().getOwnerId();
+        final ProjectDO projectDO =
                 ProjectDO.Factory.newP2PProject(request.getName(), request.getDescription(), request.getComputeMode(), request.getComputeFunc(), ProjectInfoDO.builder().teeDomainId(request.getTeeNodeId()).build(), ownerId);
         projectRepository.save(projectDO);
         return projectDO.getProjectId();
@@ -611,36 +578,36 @@ public class ProjectServiceImpl implements ProjectService {
     @Override
     public List<ProjectVO> listP2PProject() {
         //approved project
-        List<ProjectInstDO> projectInstDOList = projectInstRepository.findByInstId(UserContext.getUser().getOwnerId());
-        Set<String> approvedProjectIds = new HashSet<>();
+        final List<ProjectInstDO> projectInstDOList = projectInstRepository.findByInstId(UserContext.getUser().getOwnerId());
+        final Set<String> approvedProjectIds = new HashSet<>();
         if (!CollectionUtils.isEmpty(projectInstDOList)) {
             approvedProjectIds.addAll(projectInstDOList.stream().map(pi -> pi.getUpk().getProjectId()).collect(Collectors.toSet()));
         }
         //archived and reviewing project
-        List<ProjectApprovalConfigDO> projectApprovalConfigDOS = projectApprovalConfigRepository.listProjectApprovalConfigByType(VoteTypeEnum.PROJECT_CREATE.name());
-        Set<String> notApprovedProjectIds = projectApprovalConfigDOS.stream().map(ProjectApprovalConfigDO::getProjectId).collect(Collectors.toSet());
+        final List<ProjectApprovalConfigDO> projectApprovalConfigDOS = projectApprovalConfigRepository.listProjectApprovalConfigByType(VoteTypeEnum.PROJECT_CREATE.name());
+        final Set<String> notApprovedProjectIds = projectApprovalConfigDOS.stream().map(ProjectApprovalConfigDO::getProjectId).collect(Collectors.toSet());
         approvedProjectIds.addAll(notApprovedProjectIds);
-        List<ProjectDO> projects = projectRepository.findAllById(approvedProjectIds);
-        List<ProjectApprovalConfigDO> allProjectVote = projectApprovalConfigRepository.findByType(VoteTypeEnum.PROJECT_CREATE.name());
-        Map<String, String> projectIdVoteId = allProjectVote.stream().collect(Collectors.toMap(ProjectApprovalConfigDO::getProjectId, ProjectApprovalConfigDO::getVoteID));
-        List<VoteRequestDO> voteRequestDOS = voteRequestRepository.findAllById(projectIdVoteId.values());
-        Map<String, Set<VoteRequestDO.PartyVoteInfo>> voteIdPartyInfoMap = voteRequestDOS.stream().collect(Collectors.toMap(VoteRequestDO::getVoteID, VoteRequestDO::getPartyVoteInfos));
+        final List<ProjectDO> projects = projectRepository.findAllById(approvedProjectIds);
+        final List<ProjectApprovalConfigDO> allProjectVote = projectApprovalConfigRepository.findByType(VoteTypeEnum.PROJECT_CREATE.name());
+        final Map<String, String> projectIdVoteId = allProjectVote.stream().collect(Collectors.toMap(ProjectApprovalConfigDO::getProjectId, ProjectApprovalConfigDO::getVoteID));
+        final List<VoteRequestDO> voteRequestDOS = voteRequestRepository.findAllById(projectIdVoteId.values());
+        final Map<String, Set<VoteRequestDO.PartyVoteInfo>> voteIdPartyInfoMap = voteRequestDOS.stream().collect(Collectors.toMap(VoteRequestDO::getVoteID, VoteRequestDO::getPartyVoteInfos));
         // TODO: merge find.
         return projects.stream().map(projectDO -> {
-            String projectId = projectDO.getProjectId();
-            List<ProjectNodeProjection> pnps =
+            final String projectId = projectDO.getProjectId();
+            final List<ProjectNodeProjection> pnps =
                     projectNodeRepository.findProjectionByProjectId(projectId);
-            List<ProjectInstProjection> pips =
+            final List<ProjectInstProjection> pips =
                     projectInstRepository.findProjectionByProjectId(projectDO.getProjectId());
-            Integer graphCount = projectGraphDORepository.countByProjectId(projectId);
-            Integer jobCount = projectJobRepository.countByProjectId(projectId);
+            final Integer graphCount = projectGraphDORepository.countByProjectId(projectId);
+            final Integer jobCount = projectJobRepository.countByProjectId(projectId);
             if (!projectIdVoteId.containsKey(projectId)) {
                 throw SecretpadException.of(VoteErrorCode.PROJECT_VOTE_NOT_EXISTS, projectDO.getName());
             }
-            Set<VoteRequestDO.PartyVoteInfo> partyVoteInfos = voteIdPartyInfoMap.get(projectIdVoteId.get(projectId));
+            final Set<VoteRequestDO.PartyVoteInfo> partyVoteInfos = voteIdPartyInfoMap.get(projectIdVoteId.get(projectId));
             Set<PartyVoteInfoVO> partyVoteInfoVOS = JsonUtils.toJavaSet(partyVoteInfos, PartyVoteInfoVO.class);
-            List<String> instIds = partyVoteInfoVOS.stream().map(PartyVoteInfoVO::getPartyId).collect(Collectors.toList());
-            Map<String, String> instMap = instRepository.findByInstIdIn(instIds).stream().collect(Collectors.toMap(InstDO::getInstId, InstDO::getName));
+            final List<String> instIds = partyVoteInfoVOS.stream().map(PartyVoteInfoVO::getPartyId).collect(Collectors.toList());
+            final Map<String, String> instMap = instRepository.findByInstIdIn(instIds).stream().collect(Collectors.toMap(InstDO::getInstId, InstDO::getName));
             partyVoteInfoVOS = partyVoteInfoVOS.stream().filter(e -> !StringUtils.equals(e.getPartyId(), projectDO.getOwnerId())).collect(Collectors.toSet());
             partyVoteInfoVOS.forEach(e -> e.setPartyName(instMap.get(e.getPartyId())));
             return ProjectVO.builder().projectId(projectId).projectName(projectDO.getName())
@@ -661,12 +628,12 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Transactional(rollbackFor = Exception.class)
     @Override
-    public void archiveProject(ArchiveProjectRequest archiveProjectRequest) {
-        Optional<ProjectDO> projectDOOptional = projectRepository.findById(archiveProjectRequest.getProjectId());
+    public void archiveProject(final ArchiveProjectRequest archiveProjectRequest) {
+        final Optional<ProjectDO> projectDOOptional = projectRepository.findById(archiveProjectRequest.getProjectId());
         if (projectDOOptional.isEmpty()) {
             throw SecretpadException.of(ProjectErrorCode.PROJECT_NOT_EXISTS);
         }
-        String ownerId = projectDOOptional.get().getOwnerId();
+        final String ownerId = projectDOOptional.get().getOwnerId();
         if (!StringUtils.equals(ownerId, UserContext.getUser().getOwnerId())) {
             throw SecretpadException.of(ProjectErrorCode.PROJECT_ARCHIVE_FAIL);
         }
@@ -675,11 +642,10 @@ public class ProjectServiceImpl implements ProjectService {
         }
         projectInstRepository.deleteByUpkProjectId(archiveProjectRequest.getProjectId());
         projectNodeRepository.deleteByUpkProjectId(archiveProjectRequest.getProjectId());
-        ProjectDO projectDO = projectDOOptional.get();
+        final ProjectDO projectDO = projectDOOptional.get();
         projectDO.setStatus(ProjectStatusEnum.ARCHIVED.getCode());
         projectRepository.save(projectDO);
     }
-
 
     /**
      * Open the project information by projectId
@@ -687,12 +653,230 @@ public class ProjectServiceImpl implements ProjectService {
      * @param projectId target projectId
      * @return project data object
      */
-    public ProjectDO openProject(String projectId) {
-        Optional<ProjectDO> projectOpt = projectRepository.findById(projectId);
+    public ProjectDO openProject(final String projectId) {
+        final Optional<ProjectDO> projectOpt = projectRepository.findById(projectId);
         if (projectOpt.isEmpty()) {
             throw SecretpadException.of(ProjectErrorCode.PROJECT_NOT_EXISTS);
         }
         return projectOpt.get();
+    }
+
+    /**
+     * project_graph_node  outputs fix derived fields for chexian
+     *
+     * @param projectId project resource ID
+     * @param graphId   project graphId
+     * @return ProjectOutputVO
+     */
+    @Override
+    public ProjectOutputVO getProjectAllOutTable(final String projectId, final String graphId) {
+        final ProjectDO project = openProject(projectId);
+        final List<ProjectGraphNodeDO> projectGraphNodeDOS = projectGraphNodeRepository.findByProjectIdAndGraphId(projectId, graphId);
+        return ProjectOutputVO.builder().projectId(project.getProjectId()).projectName(project.getName())
+                .description(project.getDescription()).computeMode(project.getComputeMode())
+                .nodes(projectGraphNodeDOS.stream().map(ProjectGraphOutputVO::from).collect(Collectors.toList()))
+                .build();
+    }
+
+    @Override
+    public void updateProjectTableConfig(final AddProjectDatatableRequest request) {
+        final Map<String, TableColumnConfigParam> configs = Maps.newHashMap();
+        if (!CollectionUtils.isEmpty(request.getConfigs())) {
+            request.getConfigs().forEach(
+                    it -> configs.put(it.getColName(), it)
+            );
+        }
+        if (DataTableTypeEnum.HTTP.name().equals(request.getType())) {
+            final ProjectFeatureTableDO projectFeatureTableDO = openProjectFeatureTable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
+            projectFeatureTableDO.setTableConfig(
+                    projectFeatureTableDO.getTableConfig().stream().map(c ->
+                                    ProjectDatatableDO.TableColumnConfig.from(
+                                            new ProjectDatatableDO.TableColumn(c.getColName(), c.getColType(), c.getColComment()),
+                                            configs.containsKey(c.getColName()) && configs.get(c.getColName()).isAssociateKey(),
+                                            configs.containsKey(c.getColName()) && configs.get(c.getColName()).isGroupKey(),
+                                            configs.containsKey(c.getColName()) && configs.get(c.getColName()).isLabelKey(),
+                                            configs.containsKey(c.getColName()) && configs.get(c.getColName()).isProtection()
+                                    ))
+                            .collect(Collectors.toList())
+            );
+            projectFeatureTableRepository.save(projectFeatureTableDO);
+            return;
+        }
+        final List<ProjectDatatableDO> datatableDOS = projectDatatableRepository.findByDatableId(request.getProjectId(), request.getDatatableId());
+        if (CollectionUtils.isEmpty(datatableDOS)) {
+            throw SecretpadException.of(ProjectErrorCode.PROJECT_DATATABLE_NOT_EXISTS);
+        }
+
+        final ProjectDatatableDO projectDatatableDO = datatableDOS.get(0);
+        // for column that not exist in table, just ignore
+        projectDatatableDO.setTableConfig(
+                projectDatatableDO.getTableConfig().stream().map(c ->
+                                ProjectDatatableDO.TableColumnConfig.from(
+                                        new ProjectDatatableDO.TableColumn(c.getColName(), c.getColType(), c.getColComment()),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isAssociateKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isGroupKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isLabelKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isProtection()
+                                ))
+                        .collect(Collectors.toList())
+        );
+        projectDatatableRepository.save(projectDatatableDO);
+    }
+
+
+    @Override
+    public Set<ProjectGraphDomainDataSourceVO> getProjectGraphDomainDataSource(final GetProjectGraphDomainDataSourceRequest request) {
+        openProject(request.getProjectId());
+        final Set<ProjectGraphDomainDataSourceVO> result = Sets.newHashSet();
+        final Set<String> controlNodeIds = projectGraphDomainDatasourceService.getControlNodeIds(request.getProjectId());
+        if (!CollectionUtils.isEmpty(controlNodeIds)) {
+            controlNodeIds.forEach(n -> {
+                final NodeDO nodeDO = nodeRepository.findByNodeId(n);
+                result.add(ProjectGraphDomainDataSourceVO.builder()
+                        .nodeId(n)
+                        .nodeName(ObjectUtils.isEmpty(nodeDO) ? n : nodeDO.getName())
+                        .dataSources(projectGraphDomainDatasourceService.getDomainDataSourcesByProjectAndComputeMode(request.getProjectId(), n))
+                        .build());
+            });
+        }
+        return result;
+    }
+
+    @Override
+    public ProjectParticipantsDetailVO getProjectParticipants(final ProjectParticipantsRequest request) {
+        final String voteId = request.getVoteId();
+        final Optional<VoteRequestDO> voteRequestDOOptional = voteRequestRepository.findById(voteId);
+        if (voteRequestDOOptional.isEmpty()) {
+            throw SecretpadException.of(VoteErrorCode.VOTE_NOT_EXISTS);
+        }
+        final VoteRequestDO voteRequestDO = voteRequestDOOptional.get();
+        final String requestMsg = voteRequestDO.getRequestMsg();
+        final VoteRequestMessage voteRequestMessage = JsonUtils.toJavaObject(requestMsg, VoteRequestMessage.class);
+        final String voteRequestMessageBodyBase64 = voteRequestMessage.getBody();
+        final VoteRequestBody voteRequestBody = JsonUtils.toJavaObject(new String(Base64Utils.decode(voteRequestMessageBodyBase64)), VoteRequestBody.class);
+        final Set<VoteRequestDO.PartyVoteInfo> partyVoteInfos = voteRequestDO.getPartyVoteInfos();
+        final List<PartyVoteStatus> partyVoteStatusList = new ArrayList<>();
+        final List<InstDO> instDOS = instRepository.findByInstIdIn(partyVoteInfos.stream().map(VoteRequestDO.PartyVoteInfo::getPartyId).collect(Collectors.toList()));
+        final Map<String, String> instMap = instDOS.stream().collect(Collectors.toMap(InstDO::getInstId, InstDO::getName));
+        for (final VoteRequestDO.PartyVoteInfo partyVoteInfo : partyVoteInfos) {
+            final PartyVoteStatus partyVoteStatus = PartyVoteStatus.builder()
+                    .reason(partyVoteInfo.getReason())
+                    .action(partyVoteInfo.getAction())
+                    .participantID(partyVoteInfo.getPartyId())
+                    .participantName(instMap.get(partyVoteInfo.getPartyId()))
+                    .build();
+            partyVoteStatusList.add(partyVoteStatus);
+        }
+        final Optional<ProjectApprovalConfigDO> projectApprovalConfigDOOptional = projectApprovalConfigRepository.findById(voteId);
+        if (projectApprovalConfigDOOptional.isEmpty()) {
+            throw SecretpadException.of(VoteErrorCode.VOTE_NOT_EXISTS);
+        }
+        final ProjectApprovalConfigDO projectApprovalConfigDO = projectApprovalConfigDOOptional.get();
+        //Obtain the corresponding relationship between each node of the created project
+        final List<ParticipantNodeInstVO> participantNodeInstVOS = projectApprovalConfigDO.getParticipantNodeInfo();
+        for (final ParticipantNodeInstVO participantNodeInstVO : participantNodeInstVOS) {
+            participantNodeInstVO.setInitiatorNodeName(nodeRepository.findByNodeId(participantNodeInstVO.getInitiatorNodeId()).getName());
+            for (final ParticipantNodeInstVO.NodeInstVO invitee : participantNodeInstVO.getInvitees()) {
+                final NodeDO nodeDO = nodeRepository.findByNodeId(invitee.getInviteeId());
+                final InstDO instDO = instRepository.findByInstId(nodeDO.getInstId());
+                invitee.setInstId(instDO.getInstId());
+                invitee.setInstName(instDO.getName());
+                invitee.setInviteeName(nodeDO.getName());
+            }
+        }
+        final String projectId = projectApprovalConfigDO.getProjectId();
+        final Optional<ProjectDO> projectDOOptional = projectRepository.findById(projectId);
+        if (projectDOOptional.isEmpty()) {
+            throw SecretpadException.of(ProjectErrorCode.PROJECT_NOT_EXISTS);
+        }
+        final ProjectDO projectDO = projectDOOptional.get();
+        final String projectName = projectDO.getName();
+        return ProjectParticipantsDetailVO.builder()
+                .initiatorId(voteRequestBody.getInitiator())
+                .initiatorName(instRepository.findByInstId(voteRequestBody.getInitiator()).getName())
+                .projectName(projectName)
+                .partyVoteStatuses(partyVoteStatusList)
+                .participantNodeInstVOS(participantNodeInstVOS)
+                .computeFunc(projectDO.getComputeFunc())
+                .computeMode(projectDO.getComputeMode())
+                .projectDesc(projectDO.getDescription())
+                .gmtCreated(DateTimes.toRfc3339(projectDO.getGmtCreate()))
+                .build();
+    }
+
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void addDatatablePsiToProject(final AddPsiDatatableGrantRequest request) {
+        // 验证数据表是否存在
+        if (request == null || CollectionUtils.isEmpty(request.getGrantNodeIds())) {
+            throw SecretpadException.of(DatatableErrorCode.QUERY_DATATABLE_GRANT_FAILED, "Invalid request parameters");
+        }
+        
+        // 处理列配置
+        final Map<String, TableColumnConfigParam> configs = Maps.newHashMap();
+        if (!CollectionUtils.isEmpty(request.getConfigs())) {
+            request.getConfigs().forEach(
+                    it -> configs.put(it.getColName(), it)
+            );
+        }
+    
+        handleDatatableGrant(request, configs);
+    }
+
+    private void handleDatatableGrant(AddPsiDatatableGrantRequest request, Map<String, TableColumnConfigParam> configs) {
+        // 获取所有要授权的节点ID
+        // Set<String> grantNodeIds = new HashSet<>(request.getGrantNodeIds());
+        
+        if (DataTableTypeEnum.HTTP.name().equals(request.getType())) {
+            handlePsiHttpDatatableGrant(request, configs);
+        } else {
+            handleNormalDatatableGrant(request, configs);
+        }
+    }
+
+    /**
+     * Query project datatable data transfer object list by projectId then collect to a map
+     *
+     * @param projectId target projectId
+     * @return Map of node datatableId and datatable data transfer object
+     */
+    private Map<DatatableDTO.NodeDatatableId, DatatableDTO> getProjectDatatableDtos(final String projectId) {
+        final List<ProjectDatatableDO.UPK> pdUpks = projectDatatableRepository.findUpkByProjectId(projectId,
+                ProjectDatatableDO.ProjectDatatableSource.IMPORTED);
+        log.info("getProjectDatatableDtos pdUpks {}", pdUpks);
+        final List<DatatableDTO.NodeDatatableId> nodeDatatableIds = pdUpks.stream()
+                .map(upk -> DatatableDTO.NodeDatatableId.from(upk.getNodeId(), upk.getDatatableId()))
+                .collect(Collectors.toList());
+        log.info("getProjectDatatableDtos nodeDatatableIds {}", nodeDatatableIds);
+        return datatableManager.findByIdsFromProjectConfig(nodeDatatableIds, (currentNodeId, extra) -> nodeManager.getTargetNodeId(currentNodeId, projectId));
+    }
+
+    /**
+     * Check domain data grant, if not exists then create
+     *
+     * @param nodeId       domain id
+     * @param grantNodeId  grant domain id
+     * @param domainDataId domain data id
+     */
+    private void checkOrCreateDomainDataGrant(final String nodeId, final String grantNodeId, final String domainDataId) {
+        final String domainDataGrantId = domainDataId + "-" + grantNodeId;
+        try {
+            datatableGrantManager.queryDomainGrant(nodeId, domainDataGrantId);
+            // domain data grant exists
+            return;
+        } catch (final Exception e) {
+            LOGGER.info("domain data grant not exists, nodeId = {}, domainDataGrantId = {}", nodeId, domainDataGrantId);
+        }
+        // create domain data grant
+        datatableGrantManager.createDomainGrant(nodeId, grantNodeId, domainDataId, domainDataGrantId);
+    }
+
+    private List<NodeSimpleInfo> getParties(final List<String> parties, final NodeRepository nodeRepository) {
+        return nodeRepository.findByNodeIdIn(parties).stream().map(e -> {
+            final NodeSimpleInfo build = NodeSimpleInfo.builder().nodeName(e.getName()).nodeId(e.getNodeId()).build();
+            return build;
+        }).collect(Collectors.toList());
     }
 
     /**
@@ -701,8 +885,8 @@ public class ProjectServiceImpl implements ProjectService {
      * @param instId target institutionId
      * @return institution data object
      */
-    private InstDO openInst(String instId) {
-        Optional<InstDO> instOpt = instRepository.findById(instId);
+    private InstDO openInst(final String instId) {
+        final Optional<InstDO> instOpt = instRepository.findById(instId);
         if (instOpt.isEmpty()) {
             throw SecretpadException.of(InstErrorCode.INST_NOT_EXISTS);
         }
@@ -715,8 +899,8 @@ public class ProjectServiceImpl implements ProjectService {
      * @param nodeId target nodeId
      * @return node data object
      */
-    private NodeDO openNode(String nodeId) {
-        Optional<NodeDO> nodeOpt = nodeRepository.findById(nodeId);
+    private NodeDO openNode(final String nodeId) {
+        final Optional<NodeDO> nodeOpt = nodeRepository.findById(nodeId);
         if (nodeOpt.isEmpty()) {
             throw SecretpadException.of(NodeErrorCode.NODE_NOT_EXIST_ERROR);
         }
@@ -730,13 +914,14 @@ public class ProjectServiceImpl implements ProjectService {
      * @param nodeId    target nodeId
      * @return project node data object
      */
-    private ProjectNodeDO openProjectNode(String projectId, String nodeId) {
-        Optional<ProjectNodeDO> projectNodeDOopt = projectNodeRepository.findById(new ProjectNodeDO.UPK(projectId, nodeId));
+    private ProjectNodeDO openProjectNode(final String projectId, final String nodeId) {
+        final Optional<ProjectNodeDO> projectNodeDOopt = projectNodeRepository.findById(new ProjectNodeDO.UPK(projectId, nodeId));
         if (projectNodeDOopt.isEmpty()) {
             throw SecretpadException.of(ProjectErrorCode.PROJECT_NODE_NOT_EXISTS);
         }
         return projectNodeDOopt.get();
     }
+
 
     /**
      * Open the project datatable information by projectId, nodeId and datatableId
@@ -746,8 +931,8 @@ public class ProjectServiceImpl implements ProjectService {
      * @param datatableId target datatableId
      * @return project datatable data object
      */
-    private ProjectDatatableDO openProjectDatatable(String projectId, String nodeId, String datatableId) {
-        Optional<ProjectDatatableDO> projectDatatableOpt = projectDatatableRepository.findById(
+    private ProjectDatatableDO openProjectDatatable(final String projectId, final String nodeId, final String datatableId) {
+        final Optional<ProjectDatatableDO> projectDatatableOpt = projectDatatableRepository.findById(
                 new ProjectDatatableDO.UPK(projectId, nodeId, datatableId));
         if (projectDatatableOpt.isEmpty()) {
             throw SecretpadException.of(ProjectErrorCode.PROJECT_DATATABLE_NOT_EXISTS);
@@ -763,8 +948,8 @@ public class ProjectServiceImpl implements ProjectService {
      * @param featureTableId target featureTableId
      * @return project datatable data object
      */
-    private ProjectFeatureTableDO openProjectFeatureTable(String projectId, String nodeId, String featureTableId) {
-        Optional<ProjectFeatureTableDO> projectFeatureTableDOOptional = projectFeatureTableRepository.findById(
+    private ProjectFeatureTableDO openProjectFeatureTable(final String projectId, final String nodeId, final String featureTableId) {
+        final Optional<ProjectFeatureTableDO> projectFeatureTableDOOptional = projectFeatureTableRepository.findById(
                 new ProjectFeatureTableDO.UPK(projectId, nodeId, featureTableId, DomainDatasourceConstants.DEFAULT_HTTP_DATASOURCE_ID));
         if (projectFeatureTableDOOptional.isEmpty()) {
             throw SecretpadException.of(ProjectErrorCode.PROJECT_FEATURE_TABLE_NOT_EXISTS);
@@ -779,8 +964,8 @@ public class ProjectServiceImpl implements ProjectService {
      * @param featureTableId target featureTableId
      * @return project datatable data object
      */
-    private FeatureTableDO openFeatureTable(String nodeId, String featureTableId) {
-        Optional<FeatureTableDO> featureTableDOOptional = featureTableRepository.findById(new FeatureTableDO.UPK(featureTableId, nodeId, DomainDatasourceConstants.DEFAULT_HTTP_DATASOURCE_ID));
+    private FeatureTableDO openFeatureTable(final String nodeId, final String featureTableId) {
+        final Optional<FeatureTableDO> featureTableDOOptional = featureTableRepository.findById(new FeatureTableDO.UPK(featureTableId, nodeId, DomainDatasourceConstants.DEFAULT_HTTP_DATASOURCE_ID));
         if (featureTableDOOptional.isEmpty()) {
             throw SecretpadException.of(ProjectErrorCode.PROJECT_FEATURE_TABLE_NOT_EXISTS);
         }
@@ -794,10 +979,10 @@ public class ProjectServiceImpl implements ProjectService {
      * @param jobId     target jobId
      * @return project job data object
      */
-    private ProjectJobDO openProjectJob(String projectId, String jobId) {
+    private ProjectJobDO openProjectJob(final String projectId, final String jobId) {
         Optional<ProjectJobDO> jobOpt = projectJobRepository.findById(new ProjectJobDO.UPK(projectId, jobId));
         if (jobOpt.isEmpty()) {
-            Optional<ProjectScheduleJobDO> projectScheduleJobDOOptional = projectScheduleJobRepository.findById(new ProjectScheduleJobDO.UPK(projectId, jobId));
+            final Optional<ProjectScheduleJobDO> projectScheduleJobDOOptional = projectScheduleJobRepository.findById(new ProjectScheduleJobDO.UPK(projectId, jobId));
             if (projectScheduleJobDOOptional.isEmpty()) {
                 throw SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS);
             } else {
@@ -815,8 +1000,8 @@ public class ProjectServiceImpl implements ProjectService {
      * @param datatableId target datatableId
      * @return datatable data transfer object
      */
-    private DatatableDTO openDatatable(String nodeId, String datatableId) {
-        Optional<DatatableDTO> datatableOpt = datatableManager.findById(DatatableDTO.NodeDatatableId.from(nodeId, datatableId));
+    private DatatableDTO openDatatable(final String nodeId, final String datatableId) {
+        final Optional<DatatableDTO> datatableOpt = datatableManager.findById(DatatableDTO.NodeDatatableId.from(nodeId, datatableId));
         if (datatableOpt.isEmpty()) {
             throw SecretpadException.of(DatatableErrorCode.DATATABLE_NOT_EXISTS);
         }
@@ -826,83 +1011,20 @@ public class ProjectServiceImpl implements ProjectService {
     /**
      * if input node is not local inst , find a related local node
      */
-    private DatatableDTO openDatatable(String nodeId, String datatableId, String projectId) {
-        DatatableDTO.NodeDatatableId query = DatatableDTO.NodeDatatableId.from(nodeManager.getTargetNodeId(nodeId, projectId), datatableId);
-        Optional<DatatableDTO> datatableOpt = datatableManager.findById(query);
+    private DatatableDTO openDatatable(final String nodeId, final String datatableId, final String projectId) {
+        final DatatableDTO.NodeDatatableId query = DatatableDTO.NodeDatatableId.from(nodeManager.getTargetNodeId(nodeId, projectId), datatableId);
+        final Optional<DatatableDTO> datatableOpt = datatableManager.findById(query);
         if (datatableOpt.isEmpty()) {
             throw SecretpadException.of(DatatableErrorCode.DATATABLE_NOT_EXISTS);
         }
         return datatableOpt.get();
     }
 
-
-    /**
-     * project_graph_node  outputs fix derived fields for chexian
-     *
-     * @param projectId project resource ID
-     * @param graphId   project graphId
-     * @return ProjectOutputVO
-     */
-    @Override
-    public ProjectOutputVO getProjectAllOutTable(String projectId, String graphId) {
-        ProjectDO project = openProject(projectId);
-        List<ProjectGraphNodeDO> projectGraphNodeDOS = projectGraphNodeRepository.findByProjectIdAndGraphId(projectId, graphId);
-        return ProjectOutputVO.builder().projectId(project.getProjectId()).projectName(project.getName())
-                .description(project.getDescription()).computeMode(project.getComputeMode())
-                .nodes(projectGraphNodeDOS.stream().map(ProjectGraphOutputVO::from).collect(Collectors.toList()))
-                .build();
-    }
-
-    @Override
-    public void updateProjectTableConfig(AddProjectDatatableRequest request) {
-        Map<String, TableColumnConfigParam> configs = Maps.newHashMap();
-        if (!CollectionUtils.isEmpty(request.getConfigs())) {
-            request.getConfigs().forEach(
-                    it -> configs.put(it.getColName(), it)
-            );
-        }
-        if (DataTableTypeEnum.HTTP.name().equals(request.getType())) {
-            ProjectFeatureTableDO projectFeatureTableDO = openProjectFeatureTable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
-            projectFeatureTableDO.setTableConfig(
-                    projectFeatureTableDO.getTableConfig().stream().map(c ->
-                                    ProjectDatatableDO.TableColumnConfig.from(
-                                            new ProjectDatatableDO.TableColumn(c.getColName(), c.getColType(), c.getColComment()),
-                                            configs.containsKey(c.getColName()) && configs.get(c.getColName()).isAssociateKey(),
-                                            configs.containsKey(c.getColName()) && configs.get(c.getColName()).isGroupKey(),
-                                            configs.containsKey(c.getColName()) && configs.get(c.getColName()).isLabelKey(),
-                                            configs.containsKey(c.getColName()) && configs.get(c.getColName()).isProtection()
-                                    ))
-                            .collect(Collectors.toList())
-            );
-            projectFeatureTableRepository.save(projectFeatureTableDO);
-            return;
-        }
-        List<ProjectDatatableDO> datatableDOS = projectDatatableRepository.findByDatableId(request.getProjectId(), request.getDatatableId());
-        if (CollectionUtils.isEmpty(datatableDOS)) {
-            throw SecretpadException.of(ProjectErrorCode.PROJECT_DATATABLE_NOT_EXISTS);
-        }
-
-        ProjectDatatableDO projectDatatableDO = datatableDOS.get(0);
-        // for column that not exist in table, just ignore
-        projectDatatableDO.setTableConfig(
-                projectDatatableDO.getTableConfig().stream().map(c ->
-                                ProjectDatatableDO.TableColumnConfig.from(
-                                        new ProjectDatatableDO.TableColumn(c.getColName(), c.getColType(), c.getColComment()),
-                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isAssociateKey(),
-                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isGroupKey(),
-                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isLabelKey(),
-                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isProtection()
-                                ))
-                        .collect(Collectors.toList())
-        );
-        projectDatatableRepository.save(projectDatatableDO);
-    }
-
-    private List<String> distinctLogs(GraphNodeTaskLogsVO graphNodeTaskLogsVO, String index) {
-        List<String> logs = graphNodeTaskLogsVO.getLogs();
-        List<String> uniqueList = new ArrayList<>();
+    private List<String> distinctLogs(final GraphNodeTaskLogsVO graphNodeTaskLogsVO, final String index) {
+        final List<String> logs = graphNodeTaskLogsVO.getLogs();
+        final List<String> uniqueList = new ArrayList<>();
         boolean flag = false;
-        for (String str : logs) {
+        for (final String str : logs) {
             if (str.contains(index) && !str.contains("failed")) {
                 if (!flag) {
                     uniqueList.add(str);
@@ -917,88 +1039,98 @@ public class ProjectServiceImpl implements ProjectService {
         graphNodeTaskLogsVO.setLogs(uniqueList);
         return uniqueList;
     }
+    
+    private void handlePsiHttpDatatableGrant(AddPsiDatatableGrantRequest request, 
+        Map<String, TableColumnConfigParam> configs) {
+        
+        final List<String> psiGrantNodeIds = request.getGrantNodeIds();
+        final FeatureTableDO featureTableDO = openFeatureTable(request.getNodeId(), request.getDatatableId());
+        List<PsiDatatableDO.TableColumnConfig> columnConfigs = featureTableDO.getColumns().stream().map(c ->
+                                        PsiDatatableDO.TableColumnConfig.from(
+                                        new PsiDatatableDO.TableColumn(c.getColName(), c.getColType(), c.getColComment()),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isAssociateKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isGroupKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isLabelKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isProtection()
+                                ))
+                        .collect(Collectors.toList());
+        
+        datatableAuthService.updatePsiFeatureDatatableGrant(
+            request.getDatatableId(), 
+            request.getNodeId(), 
+            psiGrantNodeIds,
+            columnConfigs,
+            request.getDatasourceId()
+        );
+    }
+    
+    private void handleNormalDatatableGrant(AddPsiDatatableGrantRequest request,
+        Map<String, TableColumnConfigParam> configs) {
 
-    @Override
-    public Set<ProjectGraphDomainDataSourceVO> getProjectGraphDomainDataSource(GetProjectGraphDomainDataSourceRequest request) {
-        openProject(request.getProjectId());
-        Set<ProjectGraphDomainDataSourceVO> result = Sets.newHashSet();
-        Set<String> controlNodeIds = projectGraphDomainDatasourceService.getControlNodeIds(request.getProjectId());
-        if (!CollectionUtils.isEmpty(controlNodeIds)) {
-            controlNodeIds.forEach(n -> {
-                NodeDO nodeDO = nodeRepository.findByNodeId(n);
-                result.add(ProjectGraphDomainDataSourceVO.builder()
-                        .nodeId(n)
-                        .nodeName(ObjectUtils.isEmpty(nodeDO) ? n : nodeDO.getName())
-                        .dataSources(projectGraphDomainDatasourceService.getDomainDataSourcesByProjectAndComputeMode(request.getProjectId(), n))
-                        .build());
-            });
+        final List<String> grantNodeIds = new ArrayList<>();
+        grantNodeIds = request.getGrantNodeIds();
+        
+        final DatatableDTO datatable = openDatatable(request.getNodeId(), request.getDatatableId());
+        
+        // 为所有被授权节点创建数据授权
+        if (!grantNodeIds.isEmpty()) {
+            grantNodeIds.forEach(nodeId -> 
+            checkOrCreateDomainDataGrant(request.getNodeId(), nodeId, datatable.getDatatableId()));
         }
-        return result;
+
+        List<PsiDatatableDO.TableColumnConfig> columnConfigs = datatable.getSchema().stream().map(c ->
+                                        PsiDatatableDO.TableColumnConfig.from(
+                                        new PsiDatatableDO.TableColumn(c.getColName(), c.getColType(), c.getColComment()),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isAssociateKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isGroupKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isLabelKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isProtection()
+                                ))
+                        .collect(Collectors.toList());
+        
+        datatableAuthService.updateDatatableGrant(
+            request.getDatatableId(),
+            request.getNodeId(),
+            grantNodeIds,
+            columnConfigs
+        );
     }
 
     @Override
-    public ProjectParticipantsDetailVO getProjectParticipants(ProjectParticipantsRequest request) {
-        String voteId = request.getVoteId();
-        Optional<VoteRequestDO> voteRequestDOOptional = voteRequestRepository.findById(voteId);
-        if (voteRequestDOOptional.isEmpty()) {
-            throw SecretpadException.of(VoteErrorCode.VOTE_NOT_EXISTS);
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteDatatableFromPsiProject(final DeletePsiDatatableRequest request) {
+        if (DataTableTypeEnum.HTTP.name().equals(request.getType())) {
+            datatableAuthService.openPsiFeatureDatatable(request.getNodeId(), request.getDatatableId());
+            psiFeatureDatatableRepository.deleteById(new PsiFeatureDatatableDO.UPK(request.getNodeId(), 
+                                                    request.getDatatableId(), DomainDatasourceConstants.DEFAULT_HTTP_DATASOURCE_ID));
+            return;
         }
-        VoteRequestDO voteRequestDO = voteRequestDOOptional.get();
-        String requestMsg = voteRequestDO.getRequestMsg();
-        VoteRequestMessage voteRequestMessage = JsonUtils.toJavaObject(requestMsg, VoteRequestMessage.class);
-        String voteRequestMessageBodyBase64 = voteRequestMessage.getBody();
-        VoteRequestBody voteRequestBody = JsonUtils.toJavaObject(new String(Base64Utils.decode(voteRequestMessageBodyBase64)), VoteRequestBody.class);
-        Set<VoteRequestDO.PartyVoteInfo> partyVoteInfos = voteRequestDO.getPartyVoteInfos();
-        List<PartyVoteStatus> partyVoteStatusList = new ArrayList<>();
-        List<InstDO> instDOS = instRepository.findByInstIdIn(partyVoteInfos.stream().map(VoteRequestDO.PartyVoteInfo::getPartyId).collect(Collectors.toList()));
-        Map<String, String> instMap = instDOS.stream().collect(Collectors.toMap(InstDO::getInstId, InstDO::getName));
-        for (VoteRequestDO.PartyVoteInfo partyVoteInfo : partyVoteInfos) {
-            PartyVoteStatus partyVoteStatus = PartyVoteStatus.builder()
-                    .reason(partyVoteInfo.getReason())
-                    .action(partyVoteInfo.getAction())
-                    .participantID(partyVoteInfo.getPartyId())
-                    .participantName(instMap.get(partyVoteInfo.getPartyId()))
-                    .build();
-            partyVoteStatusList.add(partyVoteStatus);
+        datatableAuthService.openPsiDatatable(request.getNodeId(), request.getDatatableId());
+        psiDatatableRepository.deleteById(new PsiDatatableDO.UPK(request.getDatatableId(),request.getNodeId()));
+    }
+
+    /**
+     * 更新PSI数据表配置
+     *
+     * @param request PSI数据表配置请求
+     */
+    public void updatePsiDatatableConfig(final AddPsiDatatableGrantRequest request) {
+        // 解析配置参数
+        final Map<String, TableColumnConfigParam> configs = Maps.newHashMap();
+        if (!CollectionUtils.isEmpty(request.getConfigs())) {
+            request.getConfigs().forEach(
+                    it -> configs.put(it.getColName(), it)
+            );
         }
-        Optional<ProjectApprovalConfigDO> projectApprovalConfigDOOptional = projectApprovalConfigRepository.findById(voteId);
-        if (projectApprovalConfigDOOptional.isEmpty()) {
-            throw SecretpadException.of(VoteErrorCode.VOTE_NOT_EXISTS);
+        
+        // 获取授权节点列表
+        // Set<String> grantNodeIds = new HashSet<>(request.getGrantNodeIds());
+        
+        if (DataTableTypeEnum.HTTP.name().equals(request.getType())) {
+            handlePsiHttpDatatableGrant(request, configs);
+        } else {
+            handleNormalDatatableGrant(request, configs);
         }
-        ProjectApprovalConfigDO projectApprovalConfigDO = projectApprovalConfigDOOptional.get();
-        //Obtain the corresponding relationship between each node of the created project
-        List<ParticipantNodeInstVO> participantNodeInstVOS = projectApprovalConfigDO.getParticipantNodeInfo();
-        for (ParticipantNodeInstVO participantNodeInstVO : participantNodeInstVOS) {
-            participantNodeInstVO.setInitiatorNodeName(nodeRepository.findByNodeId(participantNodeInstVO.getInitiatorNodeId()).getName());
-            for (ParticipantNodeInstVO.NodeInstVO invitee : participantNodeInstVO.getInvitees()) {
-                NodeDO nodeDO = nodeRepository.findByNodeId(invitee.getInviteeId());
-                InstDO instDO = instRepository.findByInstId(nodeDO.getInstId());
-                invitee.setInstId(instDO.getInstId());
-                invitee.setInstName(instDO.getName());
-                invitee.setInviteeName(nodeDO.getName());
-            }
-        }
-        String projectId = projectApprovalConfigDO.getProjectId();
-        Optional<ProjectDO> projectDOOptional = projectRepository.findById(projectId);
-        if (projectDOOptional.isEmpty()) {
-            throw SecretpadException.of(ProjectErrorCode.PROJECT_NOT_EXISTS);
-        }
-        ProjectDO projectDO = projectDOOptional.get();
-        String projectName = projectDO.getName();
-        return ProjectParticipantsDetailVO.builder()
-                .initiatorId(voteRequestBody.getInitiator())
-                .initiatorName(instRepository.findByInstId(voteRequestBody.getInitiator()).getName())
-                .projectName(projectName)
-                .partyVoteStatuses(partyVoteStatusList)
-                .participantNodeInstVOS(participantNodeInstVOS)
-                .computeFunc(projectDO.getComputeFunc())
-                .computeMode(projectDO.getComputeMode())
-                .projectDesc(projectDO.getDescription())
-                .gmtCreated(DateTimes.toRfc3339(projectDO.getGmtCreate()))
-                .build();
     }
 
 }
-
-
-

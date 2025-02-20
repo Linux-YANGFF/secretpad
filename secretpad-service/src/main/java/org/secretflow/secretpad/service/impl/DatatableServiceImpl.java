@@ -127,6 +127,8 @@ public class DatatableServiceImpl implements DatatableService {
     @Autowired
     private Map<DataSourceTypeEnum, DatatableHandler> datatableHandlerMap;
 
+    @Autowired
+    private PsiDatatableRepository psiDatatableRepository;
 
     private List<String> getNodeIds(String instId, List<String> nodeNameFilter) {
         List<NodeDTO> nodeDTOS = nodeManager.listReadyNodeByNames(instId, nodeNameFilter);
@@ -164,6 +166,8 @@ public class DatatableServiceImpl implements DatatableService {
 
             totalDatatableNum.addAndGet(datatableListVO.getTotalDatatableNums());
             datatableListVO.getDatatableVOList().forEach(datatableVO -> {
+                // 添加PSI项目数据表信息
+                addPsiTableInfo(datatableVO, nodeId);
                 datatableNodeVOList.add(DatatableNodeVO.builder()
                         .datatableVO(datatableVO)
                         .nodeId(nodeId)
@@ -418,5 +422,26 @@ public class DatatableServiceImpl implements DatatableService {
         return ListDatatableRequest.builder().statusFilter(request.getStatusFilter()).datatableNameFilter(request.getDatatableNameFilter()).types(request.getTypes()).ownerId(nodeId).teeNodeId(request.getTeeNodeId()).build();
     }
 
-
+    /**
+     * 添加PSI项目数据表信息
+     */
+    private void addPsiTableInfo(DatatableVO datatableVO, String nodeId) {
+        Optional<PsiDatatableDO> psiDatatableDO = PsiDatatableRepository
+                .findByDatatableIdAndNodeId(datatableVO.getDatatableId(), nodeId);
+        
+        if (psiDatatableDO.isPresent()) {
+            PsiDatatableDO psiDatatable = psiDatatableDO.get();
+            
+            ProjectTableVO projectTableVO = ProjectTableVO.builder()
+                    .projectType("PSI")
+                    .grantNodeIds(psiDatatable.getGrantNodeIds())
+                    .gmtCreate(psiDatatable.getGmtCreate())
+                    .tableConfigs(psiDatatable.getTableConfigs().stream()
+                            .map(ProjectTableColumnVO::from)
+                            .collect(Collectors.toList()))
+                    .build();
+            
+            datatableVO.getProjectTables().add(projectTableVO);
+        }
+    }
 }

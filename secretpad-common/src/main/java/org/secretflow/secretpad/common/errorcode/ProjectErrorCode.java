@@ -67,6 +67,21 @@ public enum ProjectErrorCode implements ErrorCode {
     NON_OUR_CREATION_CAN_VIEWED(202011517),
 
     PROJECT_CREATE_FAILED(202011518),
+
+    /**
+     * PSI project not exist
+     */
+    PSI_PROJECT_NOT_EXISTS(202011519),
+    
+    /**
+     * PSI project node not exist
+     */
+    PSI_PROJECT_NODE_NOT_EXISTS(202011520),
+    
+    /**
+     * PSI project datatable already exists
+     */
+    PSI_PROJECT_DATATABLE_EXISTS(202011521),
     ;
 
 

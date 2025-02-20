@@ -120,6 +120,13 @@ public class ApiResourceCodeConstants {
     public static final String SCHEDULED_CREATE = "SCHEDULED_CREATE";
     public static final String SCHEDULED_PAGE = "SCHEDULED_PAGE";
     public static final String SCHEDULED_OFFLINE = "SCHEDULED_OFFLINE";
+
+    /**
+     * PSI项目添加数据表
+     */
+    public static final String PRJ_PSI_ADD_TABLE = "PRJ_PSI_ADD_TABLE";
+    public static final String PRJ_PSI_DELETE_TABLE = "PRJ_PSI_DELETE_TABLE";
+    public static final String PRJ_PSI_UPDATE_TABLE = "PRJ_PSI_UPDATE_TABLE";
 }
 
 
