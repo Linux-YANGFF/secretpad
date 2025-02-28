@@ -155,6 +155,7 @@ public class ProjectDatatableDO extends BaseAggregationRoot<ProjectDatatableDO> 
     @AllArgsConstructor
     @NoArgsConstructor
     @EqualsAndHashCode
+    @Embeddable
     @ToString
     public static class UPK implements Serializable {
         @Serial

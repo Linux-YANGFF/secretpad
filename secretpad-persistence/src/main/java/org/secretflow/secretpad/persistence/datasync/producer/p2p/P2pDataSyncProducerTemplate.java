@@ -69,6 +69,8 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             case "ProjectScheduleDO" -> filterProjectScheduleDO(event);
             case "ProjectScheduleJobDO" -> filterProjectScheduleJobDO(event);
             case "ProjectScheduleTaskDO" -> filterProjectScheduleTaskDO(event);
+            case "PsiDatatableDO" -> filterPsiDatatableDO(event);
+            case "PsiFeatureDatatableDO" -> filterPsiFeatureDatatableDO(event);
             default -> false;
         };
     }
@@ -80,13 +82,16 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             List<String> sync = dataSyncConfig.getSync();
             String dType = event.getDType();
             if (!sync.contains(dType)) {
+                log.debug("exiting data:{} action:{} nodeIds: {} dType: {}", event.getDType(), event.getAction(), event.getNodeIds(), dType);
                 return;
             }
+
             log.debug("before paddingNodes data:{} action:{} projectId: {} nodeIds: {}", event.getDType(), event.getAction(), event.getProjectId(), event.getNodeIds());
             p2pPaddingNodeServiceImpl.paddingNodes(event);
             log.debug("after paddingNodes data:{} action:{} projectId: {} nodeIds: {}", event.getDType(), event.getAction(), event.getProjectId(), event.getNodeIds());
             if (PlatformTypeEnum.valueOf(platformType).equals(PlatformTypeEnum.AUTONOMY) && !filter(event)) {
                 log.debug("start to push");
+                log.debug("Pushing event to buffer: {}", event);
                 dataSyncDataBufferTemplate.push(event);
             }
         } catch (Exception e) {
@@ -250,6 +255,17 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
         return !StringUtils.equals(owner, instId);
     }
 
+    private boolean filterPsiDatatableDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        PsiDatatableDO source = (PsiDatatableDO) event.getSource();
+        String nodeId = source.getNodeId();
+        return !nodeIds.contains(nodeId);
+    }
+
+    private boolean filterPsiFeatureDatatableDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        PsiFeatureDatatableDO source = (PsiFeatureDatatableDO) event.getSource();
+        String nodeId = source.getNodeId();
+        return !nodeIds.contains(nodeId);
+    }
 
     @Override
     public void pushIgnoreFilter(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {

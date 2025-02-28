@@ -27,6 +27,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.CollectionUtils;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -124,6 +125,12 @@ public class DatatableVO {
 
     @Schema(description = "Null value defined at data table registration")
     private List<String> nullStrs;
+
+    /**
+     * 项目数据表信息列表
+     */
+    @Builder.Default
+    private List<ProjectTableVO> projectTables = new ArrayList<>();
 
     /**
      * Convert datatable view object from datatable data transfer object and authorized project list

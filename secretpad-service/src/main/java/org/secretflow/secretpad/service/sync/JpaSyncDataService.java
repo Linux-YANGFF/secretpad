@@ -99,6 +99,9 @@ public class JpaSyncDataService {
     private final ProjectScheduleRepository projectScheduleRepository;
     private final ProjectScheduleJobRepository projectScheduleJobRepository;
     private final ProjectScheduleTaskRepository projectScheduleTaskRepository;
+
+    private final PsiDatatableRepository psiDatatableRepository;
+    private final PsiFeatureDatatableRepository psiFeatureDatatableRepository;
     @PersistenceContext
     private final EntityManager entityManager;
 
@@ -139,6 +142,8 @@ public class JpaSyncDataService {
         doAndRepository.put(ProjectScheduleDO.class.getTypeName(), projectScheduleRepository);
         doAndRepository.put(ProjectScheduleJobDO.class.getTypeName(), projectScheduleJobRepository);
         doAndRepository.put(ProjectScheduleTaskDO.class.getTypeName(), projectScheduleTaskRepository);
+        doAndRepository.put(PsiDatatableDO.class.getTypeName(), psiDatatableRepository);
+        doAndRepository.put(PsiFeatureDatatableDO.class.getTypeName(), psiFeatureDatatableRepository);
     }
 
     @SuppressWarnings(value = {"rawtypes"})
@@ -234,6 +239,19 @@ public class JpaSyncDataService {
                                 log.warn("featureTableDOOptional is empty");
                             }
                             ((ProjectFeatureTableDO) r).setFeatureTable(featureTableDOOptional.get());
+                        }
+                        if (r instanceof PsiFeatureDatatableDO) {
+                            Optional<FeatureTableDO> featureTableDOOptional = featureTableRepository.findById(
+                                new FeatureTableDO.UPK(
+                                    ((PsiFeatureDatatableDO) r).getFeatureTableId(),
+                                    ((PsiFeatureDatatableDO) r).getNodeId(),
+                                    ((PsiFeatureDatatableDO) r).getUpk().getDatasourceId()
+                                )
+                            );
+                            if (featureTableDOOptional.isEmpty()) {
+                                log.warn("psi featureTableDOOptional is empty");
+                            }
+                            ((PsiFeatureDatatableDO) r).setFeatureTable(featureTableDOOptional.get());
                         }
                         if (SseSendFlag(r, nodeId)) {
                             SseSession.send(nodeId, SyncDataDTO.builder()

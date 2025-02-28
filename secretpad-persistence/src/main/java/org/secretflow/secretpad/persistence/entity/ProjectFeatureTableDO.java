@@ -94,6 +94,7 @@ public class ProjectFeatureTableDO extends BaseAggregationRoot<ProjectFeatureTab
     @AllArgsConstructor
     @NoArgsConstructor
     @EqualsAndHashCode
+    @Embeddable
     @ToString
     public static class UPK implements Serializable {
         @Serial

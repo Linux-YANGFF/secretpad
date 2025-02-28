@@ -45,3 +45,5 @@ data:
     - org.secretflow.secretpad.persistence.entity.ProjectScheduleDO
     - org.secretflow.secretpad.persistence.entity.ProjectScheduleJobDO
     - org.secretflow.secretpad.persistence.entity.ProjectScheduleTaskDO
+    - org.secretflow.secretpad.persistence.entity.PsiFeatureDatatableDO
+    - org.secretflow.secretpad.persistence.entity.PsiDatatableDO

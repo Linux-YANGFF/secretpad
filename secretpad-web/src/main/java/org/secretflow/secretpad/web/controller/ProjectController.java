@@ -24,6 +24,7 @@ import org.secretflow.secretpad.service.GraphService;
 import org.secretflow.secretpad.service.NodeService;
 import org.secretflow.secretpad.service.ProjectService;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
+import org.secretflow.secretpad.service.model.datatable.*;
 import org.secretflow.secretpad.service.model.graph.GraphNodeOutputVO;
 import org.secretflow.secretpad.service.model.graph.GraphNodeTaskLogsVO;
 import org.secretflow.secretpad.service.model.node.NodeVO;
@@ -336,6 +337,33 @@ public class ProjectController {
     @ApiResource(code = ApiResourceCodeConstants.PRJ_GET)
     public SecretPadResponse<Set<ProjectGraphDomainDataSourceVO>> projectGraphDomainDataSourceList(@Valid @RequestBody GetProjectGraphDomainDataSourceRequest request) {
         return SecretPadResponse.success(projectService.getProjectGraphDomainDataSource(request));
+    }
+
+    @PostMapping("/datatable/add_psi_auth")
+    @Operation(summary = "添加授权数据表到PSI项目类型")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.PRJ_PSI_ADD_TABLE)
+    public SecretPadResponse<Void> addDatatablePsiToProject(@Valid @RequestBody AddPsiDatatableGrantRequest request) {
+        projectService.addDatatablePsiToProject(request);
+        return SecretPadResponse.success();
+    }
+
+    @PostMapping("/datatable/delete_psi_auth")
+    @Operation(summary = "从PSI项目类型中删除授权数据表")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.PRJ_PSI_DELETE_TABLE)
+    public SecretPadResponse<Void> deleteDatatableFromPsiProject(@Valid @RequestBody DeletePsiDatatableRequest request) {
+        projectService.deleteDatatableFromPsiProject(request);
+        return SecretPadResponse.success();
+    }
+
+    @PostMapping("/datatable/update_psi_auth")
+    @Operation(summary = "更新PSI项目类型授权的数据表配置")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.PRJ_PSI_UPDATE_TABLE)
+    public SecretPadResponse<Void> updatePsiDatatableConfig(@Valid @RequestBody AddPsiDatatableGrantRequest request) {
+        projectService.updatePsiDatatableConfig(request);
+        return SecretPadResponse.success();
     }
 
 }

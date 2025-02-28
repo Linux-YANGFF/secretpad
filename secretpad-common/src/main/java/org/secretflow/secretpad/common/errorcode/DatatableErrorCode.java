@@ -58,7 +58,12 @@ public enum DatatableErrorCode implements ErrorCode {
     /**
      * Failed to create the data table
      */
-    DATATABLE_CREATE_FAILED(202011309);
+    DATATABLE_CREATE_FAILED(202011309),
+
+    /**
+     * Failed to create the psi data table
+     */
+    PSI_DATATABLE_NOT_EXISTS(202011310);
 
 
     private final int code;

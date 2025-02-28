@@ -22,7 +22,9 @@ import org.secretflow.secretpad.persistence.datasync.listener.EntityChangeListen
 import org.secretflow.secretpad.persistence.entity.FeatureTableDO;
 import org.secretflow.secretpad.persistence.entity.NodeDO;
 import org.secretflow.secretpad.persistence.entity.ProjectFeatureTableDO;
+import org.secretflow.secretpad.persistence.entity.PsiDatatableDO;
 import org.secretflow.secretpad.persistence.entity.ProjectNodesInfo;
+import org.secretflow.secretpad.persistence.entity.PsiFeatureDatatableDO;
 import org.secretflow.secretpad.persistence.repository.FeatureTableRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectNodeRepository;
 import org.secretflow.secretpad.service.sync.center.SseSession;
@@ -35,8 +37,11 @@ import org.springframework.util.CollectionUtils;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Database change event listener
@@ -53,6 +58,7 @@ public class DbChangeEventListener {
     private final DataSyncDataBufferTemplate dataSyncDataBufferTemplate;
 
     private void sync(EntityChangeListener.DbChangeEvent event) {
+        log.warn("in DbChangeEventListener === 1");
         if (event.getSource() instanceof ProjectFeatureTableDO) {
             ProjectNodesInfo r = event.getSource();
             Optional<FeatureTableDO> featureTableDOOptional = featureTableRepository.findById(new FeatureTableDO.UPK(((ProjectFeatureTableDO) r).getUpk().getFeatureTableId(), ((ProjectFeatureTableDO) r).getUpk().getNodeId(), ((ProjectFeatureTableDO) r).getUpk().getDatasourceId()));
@@ -60,6 +66,41 @@ public class DbChangeEventListener {
                 log.warn("featureTableDOOptional is empty");
             }
             ((ProjectFeatureTableDO) r).setFeatureTable(featureTableDOOptional.get());
+        }
+        if (event.getSource() instanceof PsiFeatureDatatableDO) {
+            PsiFeatureDatatableDO psiFeatureTable = (PsiFeatureDatatableDO) event.getSource();
+            Optional<FeatureTableDO> featureTableDOOptional = featureTableRepository.findById(
+                new FeatureTableDO.UPK(
+                    psiFeatureTable.getFeatureTableId(),
+                    psiFeatureTable.getNodeId(),
+                    psiFeatureTable.getUpk().getDatasourceId()
+                )
+            );
+            if (featureTableDOOptional.isEmpty()) {
+                log.warn("psi featureTableDOOptional is empty");
+                return;
+            }
+            // 设置特征表信息
+            psiFeatureTable.setFeatureTable(featureTableDOOptional.get());
+            // 设置需要同步的节点ID
+            List<String> grantNodeIds = psiFeatureTable.getGrantNodeIds();
+            if (CollectionUtils.isEmpty(grantNodeIds)) {  // 使用 CollectionUtils.isEmpty 判断集合是否为空
+                log.warn("grantNodeId is empty");
+                return;
+            }
+            event.setNodeIds(grantNodeIds);
+        }
+        if (event.getSource() instanceof PsiDatatableDO) {
+            log.warn("in DbChangeEventListener PsiDatatableDO === 2");
+            PsiDatatableDO Datatable = (PsiDatatableDO) event.getSource();
+            // 设置需要同步的节点ID
+            List<String> grantNodeIds = Datatable.getGrantNodeIds();
+            if (CollectionUtils.isEmpty(grantNodeIds)) {  // 使用 CollectionUtils.isEmpty 判断集合是否为空
+                log.warn("grantNodeId is empty");
+                return;
+            }
+            event.setNodeIds(grantNodeIds);
+            log.warn("in DbChangeEventListener PsiDatatableDO NodeIds {}", event.getNodeIds());
         }
         if (event.getSource() instanceof NodeDO) {
             log.info("*** get data sync , filter {} will be send", SseSession.sessionMap.keySet());
