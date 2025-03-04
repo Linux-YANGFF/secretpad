@@ -107,7 +107,10 @@ flyway:
 
 springdoc:
   api-docs:
-    enabled: false
+    enabled: true
+swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
 management:
   endpoint:
     shutdown:
@@ -247,6 +250,8 @@ data:
     - org.secretflow.secretpad.persistence.entity.ProjectScheduleTaskDO
     - org.secretflow.secretpad.persistence.entity.PsiFeatureDatatableDO
     - org.secretflow.secretpad.persistence.entity.PsiDatatableDO
+    - org.secretflow.secretpad.persistence.entity.CommonDatatableConfigDO
+    - org.secretflow.secretpad.persistence.entity.CommonFeatureDatatableConfigDO
 
 
 inner-port:

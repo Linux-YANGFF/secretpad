@@ -94,4 +94,12 @@ public interface DatatableService {
 
 
     List<DatatableVO> findDatatableByNodeId(String nodeId);
+
+    /**
+     * 查询被授权的数据表列表
+     *
+     * @param request 查询请求
+     * @return 数据表列表
+     */
+    GrantedDatatableListVO listGrantedDatatables(ListGrantedDatatableRequest request);
 }

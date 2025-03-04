@@ -624,6 +624,8 @@ values ('API', 'DATATABLE_GET', 'DATATABLE_GET');
 insert or ignore into sys_resource(resource_type, resource_code, resource_name)
 values ('API', 'DATATABLE_DELETE', 'DATATABLE_DELETE');
 insert or ignore into sys_resource(resource_type, resource_code, resource_name)
+values ('API', 'DATATABLE_GRANTED_LIST', 'DATATABLE_GRANTED_LIST');
+insert or ignore into sys_resource(resource_type, resource_code, resource_name)
 values ('API', 'GRAPH_COMM_I18N', 'GRAPH_COMM_I18N');
 insert or ignore into sys_resource(resource_type, resource_code, resource_name)
 values ('API', 'GRAPH_COMM_LIST', 'GRAPH_COMM_LIST');
@@ -790,6 +792,8 @@ insert or ignore into sys_role_resource_rel(role_code, resource_code)
 values ('EDGE_NODE', 'NODE_ROUTE_DELETE');
 insert or ignore into sys_role_resource_rel(role_code, resource_code)
 values ('EDGE_NODE', 'DATATABLE_DELETE');
+insert or ignore into sys_role_resource_rel(role_code, resource_code)
+values ('EDGE_NODE', 'DATATABLE_GRANTED_LIST');
 insert or ignore into sys_role_resource_rel(role_code, resource_code)
 values ('EDGE_NODE', 'PRJ_DATATABLE_DELETE');
 insert or ignore into sys_role_resource_rel(role_code, resource_code)

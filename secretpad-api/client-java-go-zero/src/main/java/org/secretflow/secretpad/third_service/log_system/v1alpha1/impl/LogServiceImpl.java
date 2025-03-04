@@ -93,23 +93,23 @@ public class LogServiceImpl implements LogService {
     public void writeLogs(final WriteLogsRequest request) {
         goApiClient.callGrpc(GoServiceEnum.LOG_SERVICE, channel -> {
             final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel);
-
-            // 构造 gRPC 请求
             final WriteLogRequest.Builder grpcRequestBuilder = WriteLogRequest.newBuilder();
-            request.getLogEntries().forEach(entry -> grpcRequestBuilder.addLogEntries(
-                    LogEntry.newBuilder()
-                            .setThread(entry.getThread())
-                            .setLevel(entry.getLevel())
-                            .setLogger(entry.getLogger())
-                            .setMessage(entry.getMessage())
-                            .setTableId(entry.getTableId())
-                            .build()
-            ));
+            
+            // 在这里处理 LogEntry
+            request.getLogEntries().forEach(entry -> {
+                LogEntry logEntry = LogEntry.newBuilder()
+                    .setThread(entry.getThread())
+                    .setLevel(entry.getLevel())
+                    .setLogger(entry.getLogger())
+                    .setMessage(entry.getMessage())
+                    .setTableId(entry.getTableId())
+                    .build();
+                grpcRequestBuilder.addLogEntries(logEntry);
+            });
 
-            // 调用 gRPC 服务
             final WriteLogResponse grpcResponse = stub.writeLog(grpcRequestBuilder.build());
             logger.info("Logs written successfully: {}", grpcResponse.getMessage());
-            return null; // 无需返回值
+            return null;
         });
     }
 

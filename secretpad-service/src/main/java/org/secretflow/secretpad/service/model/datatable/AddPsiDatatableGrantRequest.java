@@ -25,8 +25,8 @@ public class AddPsiDatatableGrantRequest {
     @NotBlank
     private String datatableId;
 
-    @Schema(description = "grant node ids")
-    private List<String> grantNodeIds;
+    @Schema(description = "grant node id")
+    private String grantNodeId;
 
     @Schema(description = "column configs")
     private List<TableColumnConfigParam> configs;

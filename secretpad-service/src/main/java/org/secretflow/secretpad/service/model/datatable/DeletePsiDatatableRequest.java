@@ -41,6 +41,18 @@ public class DeletePsiDatatableRequest {
     @Schema(description = "node id")
     @NotBlank
     private String nodeId;
+
+    /**
+     * Grant node id, it can not be blank
+     */
+    @Schema(description = "grant node id")
+    @NotBlank
+    private String grantNodeId;
+
+    @Schema(description = "datasource id")
+    @NotBlank
+    private String datasourceId;
+
     /**
      * Datatable id, it can not be blank
      */

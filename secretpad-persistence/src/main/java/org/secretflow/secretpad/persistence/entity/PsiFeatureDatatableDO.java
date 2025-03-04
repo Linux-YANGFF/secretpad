@@ -1,8 +1,6 @@
 package org.secretflow.secretpad.persistence.entity;
 
 import org.secretflow.secretpad.common.constant.DomainConstants;
-import org.secretflow.secretpad.common.constant.DomainDatasourceConstants;
-import org.secretflow.secretpad.persistence.converter.StringListJsonConverter;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
@@ -15,52 +13,34 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Builder
-@AllArgsConstructor
-@NoArgsConstructor
-@Setter
-@Getter
 @Table(name = "psi_feature_datatable")
-public class PsiFeatureDatatableDO  extends BaseAggregationRoot<PsiFeatureDatatableDO> {
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class PsiFeatureDatatableDO extends BaseAggregationRoot<PsiFeatureDatatableDO> {
 
     @EmbeddedId
     private PsiFeatureDatatableDO.UPK upk;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumns({
+            @JoinColumn(name = "feature_table_id", referencedColumnName = "feature_table_id", 
+                    insertable = false, updatable = false),
+            @JoinColumn(name = "node_id", referencedColumnName = "node_id", 
+                    insertable = false, updatable = false),
+            @JoinColumn(name = "datasource_id", referencedColumnName = "datasource_id", 
+                    insertable = false, updatable = false)
+    })
+    @JsonIgnore
+    private FeatureTableDO featureTable;
+
     @Override
     @JsonIgnore
     public String getProjectId() {
-        // PSI数据表不属于特定项目，返回null
         return null;
     }
-
-    @Column(name = "grant_node_ids")
-    @Convert(converter = StringListJsonConverter.class)
-    private List<String> grantNodeIds;
-
-    @Column(name = "table_configs", nullable = false, columnDefinition = "text")
-    @Convert(converter = PsiDatatableDO.TableConfigConverter.class)
-    @Builder.Default
-    private List<PsiDatatableDO.TableColumnConfig> tableConfigs = new ArrayList<>();
-
-    /**
-     * Psi datatable source
-     * IMPORTED or CREATED
-     */
-    @Column(name = "source", nullable = false)
-    @Enumerated(EnumType.STRING)
-    private PsiDatatableDO.DatatableSource source;
-
-
-    @ManyToOne(fetch = FetchType.LAZY, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
-    @JoinColumns({
-            @JoinColumn(name = "feature_table_id", referencedColumnName = "feature_table_id",
-                    insertable = false, updatable = false),
-            @JoinColumn(name = "node_id", referencedColumnName = "node_id",
-                    insertable = false, updatable = false),
-            @JoinColumn(name = "datasource_id", referencedColumnName = "datasource_id",
-                    insertable = false, updatable = false)
-    })
-    private FeatureTableDO featureTable;
 
     @Override
     @JsonIgnore
@@ -73,30 +53,38 @@ public class PsiFeatureDatatableDO  extends BaseAggregationRoot<PsiFeatureDatata
 
     @JsonIgnore
     public String getFeatureTableId() {
-        return this.upk.featureTableId;
+        return this.upk != null ? this.upk.featureTableId : null;
+    }
+
+    @JsonIgnore
+    public String getDatasourceId() {
+        return this.upk != null ? this.upk.datasourceId : null;
     }
 
     @Override
     @JsonIgnore
     public List<String> getNodeIds() {
         List<String> nodeIds = new ArrayList<>();
-        // 添加当前节点
         if (upk != null && upk.nodeId != null) {
             nodeIds.add(upk.nodeId);
         }
-        // 添加授权节点
-        if (grantNodeIds != null) {
-            nodeIds.addAll(grantNodeIds);
+        if (upk != null && upk.grantNodeId != null) {
+            nodeIds.add(upk.grantNodeId);
         }
-
         return nodeIds;
+    }
+
+    @JsonIgnore
+    public String getGrantNodeId() {
+        return upk != null ? upk.grantNodeId : null;
     }
 
     @Getter
     @Setter
     @AllArgsConstructor
     @NoArgsConstructor
-    @Builder
+    @EqualsAndHashCode
+    @Embeddable
     @ToString
     public static class UPK implements Serializable {
         @Serial
@@ -108,6 +96,9 @@ public class PsiFeatureDatatableDO  extends BaseAggregationRoot<PsiFeatureDatata
         @Column(name = "node_id", nullable = false, length = 64)
         private String nodeId;
 
+        @Column(name = "grant_node_id", nullable = false, length = 64)
+        private String grantNodeId;
+
         @Column(name = "datasource_id", nullable = false, length = 64)
         private String datasourceId;
     }
@@ -117,13 +108,9 @@ public class PsiFeatureDatatableDO  extends BaseAggregationRoot<PsiFeatureDatata
      */
     public static class Factory {
         public static PsiFeatureDatatableDO newPsiFeatureDatatable(String featureTableId, String nodeId, 
-                List<String> grantNodeIds, List<PsiDatatableDO.TableColumnConfig> configs, String datasourceId) {
+                String grantNodeId, String datasourceId) {
             return PsiFeatureDatatableDO.builder()
-                    .upk(new PsiFeatureDatatableDO.UPK(featureTableId, nodeId, 
-                        StringUtils.isBlank(datasourceId) ? DomainDatasourceConstants.DEFAULT_HTTP_DATASOURCE_ID : datasourceId))
-                    .grantNodeIds(grantNodeIds != null ? grantNodeIds : new ArrayList<>())
-                    .tableConfigs(configs)
-                    .source(PsiDatatableDO.DatatableSource.IMPORTED)
+                    .upk(new UPK(featureTableId, nodeId, grantNodeId, datasourceId))
                     .build();
         }
     }

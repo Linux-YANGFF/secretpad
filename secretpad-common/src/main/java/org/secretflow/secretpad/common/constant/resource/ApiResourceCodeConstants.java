@@ -49,6 +49,8 @@ public class ApiResourceCodeConstants {
     public static final String DATATABLE_LIST = "DATATABLE_LIST";
     public static final String DATATABLE_GET = "DATATABLE_GET";
     public static final String DATATABLE_DELETE = "DATATABLE_DELETE";
+    public static final String DATATABLE_GRANTED_LIST = "DATATABLE_GRANTED_LIST";
+    
     public static final String GRAPH_COMM_I18N = "GRAPH_COMM_I18N";
     public static final String GRAPH_COMM_LIST = "GRAPH_COMM_LIST";
     public static final String GRAPH_COMM_GET = "GRAPH_COMM_GET";

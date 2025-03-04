@@ -1,12 +1,8 @@
 package org.secretflow.secretpad.persistence.entity;
 
 import org.secretflow.secretpad.common.constant.DomainConstants;
-import org.secretflow.secretpad.persistence.converter.BaseObjectListJsonConverter;
-import org.secretflow.secretpad.persistence.converter.StringListJsonConverter;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.*;
 import org.apache.commons.lang3.StringUtils;
@@ -15,7 +11,6 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * PSI数据表授权实体类
@@ -43,58 +38,15 @@ public class PsiDatatableDO extends BaseAggregationRoot<PsiDatatableDO> {
         return null;
     }
 
-    /**
-     * Psi datatable configuration list
-     */
-    @Column(name = "table_configs", nullable = false, columnDefinition = "text")
-    @Convert(converter = TableConfigConverter.class)
-    @Builder.Default
-    private List<TableColumnConfig> tableConfigs = new ArrayList<>();
-
-    /**
-     * Psi datatable source
-     * IMPORTED or CREATED
-     */
-    @Column(name = "source", nullable = false)
-    @Enumerated(EnumType.STRING)
-    private DatatableSource source;
-
-    /**
-     * 授权节点ID列表，逗号分隔
-     */
-    @Column(name = "psi_grant_node_ids")
-    @Convert(converter = StringListJsonConverter.class)
-    private List<String> grantNodeIds;
-
-    /**
-     * Get associateKey list from datatable configuration list
-     */
-    public List<String> getAssociateKey() {
-        return this.getTableConfigs().stream()
-                .filter(TableColumnConfig::isAssociateKey)
-                .map(TableColumn::getColName)
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * Get groupKey list from datatable configuration list
-     */
-    public List<String> getGroupKey() {
-        return this.getTableConfigs().stream()
-                .filter(TableColumnConfig::isGroupKey)
-                .map(TableColumn::getColName)
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * Get labelKey list from datatable configuration list
-     */
-    public List<String> getLabelKeys() {
-        return this.getTableConfigs().stream()
-                .filter(TableColumnConfig::isLabelKey)
-                .map(TableColumn::getColName)
-                .collect(Collectors.toList());
-    }
+    // @ManyToOne(fetch = FetchType.LAZY)
+    // @JoinColumns({
+    //         @JoinColumn(name = "datatable_id", referencedColumnName = "datatable_id",
+    //                 insertable = false, updatable = false),
+    //         @JoinColumn(name = "node_id", referencedColumnName = "node_id",
+    //                 insertable = false, updatable = false)
+    // })
+    // @JsonIgnore
+    // private CommonDatatableConfigDO commonConfig;
 
     @Override
     @JsonIgnore
@@ -114,124 +66,27 @@ public class PsiDatatableDO extends BaseAggregationRoot<PsiDatatableDO> {
             nodeIds.add(upk.nodeId);
         }
         // 添加授权节点
-        if (grantNodeIds != null) {
-            nodeIds.addAll(grantNodeIds);
+        if (upk != null && upk.grantNodeId != null) {
+            nodeIds.add(upk.grantNodeId);
         }
 
         return nodeIds;
     }
 
-    /**
-     * Psi datatable source class
-     */
-    public enum DatatableSource {
-        /**
-         * Imported from user operation
-         */
-        IMPORTED,
-        /**
-         * Created from project job
-         */
-        CREATED,
+    @JsonIgnore
+    public String getGrantNodeId() {
+        return upk != null ? upk.grantNodeId : null;
     }
-
+    
     /**
      * Factory for creating PsiDatatableDO instances
     */
     public static class Factory {
         public static PsiDatatableDO newDatatableAuth(String datatableId, String nodeId, 
-                        List<String> grantNodeIds, List<TableColumnConfig> configs) {
+                        String grantNodeId) {
             return PsiDatatableDO.builder()
-                    .upk(new UPK(datatableId, nodeId))
-                    .grantNodeIds(grantNodeIds != null ? grantNodeIds : new ArrayList<>())
-                    .tableConfigs(configs)
-                    .source(DatatableSource.IMPORTED)
+                    .upk(new UPK(datatableId, nodeId, grantNodeId))
                     .build();
-        }
-    }
-
-    /**
-     * Project datatable basic configuration
-     */
-    @Getter
-    @Setter
-    @NoArgsConstructor
-    @AllArgsConstructor
-    @ToString
-    public static class TableColumn implements Serializable {
-        @Serial
-        private static final long serialVersionUID = 291568296509217011L;
-
-        /**
-         * Column name
-         */
-        private String colName;
-        /**
-         * Column type
-         */
-        private String colType;
-        /**
-         * Column comment
-         */
-        private String colComment;
-    }
-
-    /**
-     * Project datatable unique configuration, different from other projects
-     */
-    @Setter
-    @Getter
-    @ToString
-    public static class TableColumnConfig extends TableColumn {
-        /**
-         * Whether association key
-         */
-        @JsonInclude(JsonInclude.Include.NON_DEFAULT)
-        @JsonProperty("isAssociateKey")
-        private boolean isAssociateKey = false;
-        /**
-         * Whether group key
-         */
-        @JsonInclude(JsonInclude.Include.NON_DEFAULT)
-        @JsonProperty("isGroupKey")
-        private boolean isGroupKey = false;
-        /**
-         * Whether label column
-         */
-        @JsonInclude(JsonInclude.Include.NON_DEFAULT)
-        @JsonProperty("isLabelKey")
-        private boolean isLabelKey = false;
-        /**
-         * key protection or not, false by default
-         */
-        @JsonProperty("isProtection")
-        @JsonInclude(JsonInclude.Include.NON_DEFAULT)
-        private boolean isProtection = false;
-
-        /**
-         * Create a new project datatable configuration via params
-         *
-         * @param column
-         * @param isAssociateKey
-         * @param isGroupKey
-         * @param isLabelKey
-         * @return project datatable configuration
-         */
-        public static TableColumnConfig from(TableColumn column, boolean isAssociateKey,
-                                             boolean isGroupKey, boolean isLabelKey, boolean isProtection) {
-            TableColumnConfig configVO = new TableColumnConfig();
-            configVO.setColName(column.getColName());
-            configVO.setColType(column.getColType());
-            configVO.setColComment(column.getColComment());
-            configVO.isAssociateKey = isAssociateKey;
-            configVO.isGroupKey = isGroupKey;
-            if (isProtection && !isGroupKey && !isAssociateKey) {
-                configVO.isLabelKey = true;
-            } else {
-                configVO.isLabelKey = isLabelKey;
-            }
-            configVO.isProtection = isProtection;
-            return configVO;
         }
     }
 
@@ -250,13 +105,8 @@ public class PsiDatatableDO extends BaseAggregationRoot<PsiDatatableDO> {
         
         @Column(name = "node_id", nullable = false, length = 64)
         private String nodeId;
-    }
 
-    @Converter
-    public static class TableConfigConverter extends BaseObjectListJsonConverter<TableColumnConfig> {
-        public TableConfigConverter() {
-            super(TableColumnConfig.class);
-        }
+        @Column(name = "grant_node_id", nullable = false, length = 64)
+        private String grantNodeId;
     }
-
 }

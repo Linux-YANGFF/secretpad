@@ -36,12 +36,14 @@ import org.secretflow.secretpad.persistence.repository.ProjectRepository;
 import org.secretflow.secretpad.service.model.datatable.*;
 import org.secretflow.secretpad.service.util.HttpUtils;
 import org.secretflow.secretpad.service.util.IpFilterUtil;
+import org.secretflow.secretpad.service.CommonFeatureDatatableConfigService;
 
 import com.google.common.collect.Lists;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.javatuples.Pair;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
@@ -60,6 +62,8 @@ import java.util.stream.Collectors;
 @Slf4j
 public class HttpDatatableHandler implements DatatableHandler {
 
+    @Autowired
+    private CommonFeatureDatatableConfigService commonFeatureDatatableConfigService;
 
     @Override
     public List<DataSourceTypeEnum> supports() {
@@ -111,11 +115,28 @@ public class HttpDatatableHandler implements DatatableHandler {
 
     @Override
     public void deleteDatatable(DeleteDatatableRequest request) {
-        Map<String, List<Pair<ProjectDatatableDO, ProjectDO>>> featureAuthProjectPairs = getHttpFeatureAuthProjectPairs(request.getNodeId(), Collections.singletonList(request.getDatatableId()));
+        Map<String, List<Pair<ProjectDatatableDO, ProjectDO>>> featureAuthProjectPairs = 
+            getHttpFeatureAuthProjectPairs(request.getNodeId(), Collections.singletonList(request.getDatatableId()));
         if (!CollectionUtils.isEmpty(featureAuthProjectPairs)) {
             throw SecretpadException.of(DatatableErrorCode.DATATABLE_DUPLICATED_AUTHORIZED);
         }
-        featureTableRepository.deleteById(new FeatureTableDO.UPK(request.getDatatableId(), request.getNodeId(), DomainDatasourceConstants.DEFAULT_HTTP_DATASOURCE_ID));
+        
+        // 删除特征表
+        featureTableRepository.deleteById(new FeatureTableDO.UPK(
+            request.getDatatableId(), 
+            request.getNodeId(), 
+            DomainDatasourceConstants.DEFAULT_HTTP_DATASOURCE_ID
+        ));
+        
+        // 删除通用特征表配置
+        try {
+            commonFeatureDatatableConfigService.deleteConfig(request.getDatatableId());
+            log.info("Deleted common feature datatable config for datatableId: {}", request.getDatatableId());
+        } catch (Exception e) {
+            log.warn("Failed to delete common feature datatable config for datatableId: {}, error: {}", 
+                request.getDatatableId(), e.getMessage());
+            // 不影响主流程,继续执行
+        }
     }
 
     private List<FeatureTableDO> createFeatureTableDOList(CreateDatatableRequest request, String status) {
@@ -160,6 +181,5 @@ public class HttpDatatableHandler implements DatatableHandler {
                 // Map<datatable, List<Pair>>
                 .collect(Collectors.groupingBy(it -> it.getValue0().getUpk().getDatatableId()));
     }
-
 
 }

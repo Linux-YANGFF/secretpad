@@ -35,6 +35,8 @@ import org.secretflow.secretpad.persistence.repository.NodeRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectApprovalConfigRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectInstRepository;
 import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
+import org.secretflow.secretpad.persistence.repository.PsiDatatableRepository;
+import org.secretflow.secretpad.persistence.repository.PsiFeatureDatatableRepository;
 
 import io.netty.channel.ChannelOption;
 import io.netty.handler.timeout.ReadTimeoutHandler;
@@ -74,8 +76,8 @@ public class P2pDataSyncConfigurable {
     private String retry;
 
     @Bean("p2pPaddingNodeService")
-    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, CacheManager cacheManager, NodeRepository nodeRepository) {
-        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, cacheManager, nodeRepository);
+    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository, CacheManager cacheManager, NodeRepository nodeRepository) {
+        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, cacheManager, nodeRepository);
     }
 
     @Bean
@@ -100,8 +102,10 @@ public class P2pDataSyncConfigurable {
     @Bean("dataSyncProducerTemplate")
     public AbstractDataSyncProducerTemplate producerTemplate(DataSyncConfig dataSyncConfig,
                                                              DataSyncDataBufferTemplate dataSyncDataBufferTemplate,
-                                                             PaddingNodeService p2pPaddingNodeServiceImpl) {
-        return new P2pDataSyncProducerTemplate(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeServiceImpl);
+                                                             PaddingNodeService p2pPaddingNodeServiceImpl,
+                                                             PsiDatatableRepository psiDatatableRepository,
+                                                             PsiFeatureDatatableRepository psiFeatureDatatableRepository) {
+        return new P2pDataSyncProducerTemplate(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeServiceImpl, psiDatatableRepository, psiFeatureDatatableRepository);
     }
 
 
@@ -126,8 +130,16 @@ public class P2pDataSyncConfigurable {
                 .filter(P2pRestLog.logResponse())
                 //error callback
                 .defaultStatusHandler(HttpStatusCode::isError, clientResponse -> {
-                    log.info("p2pDataSyncRestService error,{}", clientResponse.statusCode().value());
-                    return Mono.error(new RuntimeException("p2pDataSyncRestService error " + clientResponse.statusCode().value()));
+                    // log.info("p2pDataSyncRestService error,{}", clientResponse.statusCode().value());
+                    // return Mono.error(new RuntimeException("p2pDataSyncRestService error " + clientResponse.statusCode().value()));
+                    log.error("p2pDataSyncRestService error: {}, path: {}", 
+                    clientResponse.statusCode().value(),
+                    clientResponse.request().getURI());
+                    return Mono.error(new RuntimeException(
+                        String.format("p2pDataSyncRestService error %d: %s",
+                            clientResponse.statusCode().value(),
+                            clientResponse.request().getURI())
+                    ));
                 }).build();
         HttpServiceProxyFactory proxyFactory
                 = HttpServiceProxyFactory.builderFor(

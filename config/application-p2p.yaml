@@ -58,6 +58,8 @@ data:
     - org.secretflow.secretpad.persistence.entity.ProjectScheduleTaskDO
     - org.secretflow.secretpad.persistence.entity.PsiFeatureDatatableDO
     - org.secretflow.secretpad.persistence.entity.PsiDatatableDO
+    - org.secretflow.secretpad.persistence.entity.CommonDatatableConfigDO
+    - org.secretflow.secretpad.persistence.entity.CommonFeatureDatatableConfigDO
 
 # path which do not use in this mode ,config this mvc return 404 to user
 # @see DynamicBeanRegisterInit

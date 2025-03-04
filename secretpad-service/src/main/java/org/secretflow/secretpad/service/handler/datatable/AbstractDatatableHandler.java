@@ -42,6 +42,7 @@ import org.secretflow.secretpad.service.model.datasync.vote.DbSyncRequest;
 import org.secretflow.secretpad.service.model.datasync.vote.TeeNodeDatatableManagementSyncRequest;
 import org.secretflow.secretpad.service.model.datatable.*;
 import org.secretflow.secretpad.service.util.DbSyncUtil;
+import org.secretflow.secretpad.service.CommonDatatableConfigService;
 
 import com.google.common.collect.Lists;
 import lombok.extern.slf4j.Slf4j;
@@ -49,6 +50,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.javatuples.Pair;
 import org.secretflow.v1alpha1.kusciaapi.Domaindata;
 import org.secretflow.v1alpha1.kusciaapi.Job;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.util.CollectionUtils;
 
@@ -85,6 +87,9 @@ public abstract class AbstractDatatableHandler implements DatatableHandler {
 
     @Value("${secretpad.platform-type}")
     private String plaformType;
+
+    @Autowired
+    private CommonDatatableConfigService commonDatatableConfigService;
 
     protected AbstractDatatableHandler(ProjectRepository projectRepository, ProjectDatatableRepository projectDatatableRepository,
                                        KusciaTeeDataManagerConverter teeJobConverter, TeeNodeDatatableManagementRepository teeNodeDatatableManagementRepository,
@@ -156,6 +161,16 @@ public abstract class AbstractDatatableHandler implements DatatableHandler {
             jobManager.createJob(createJobRequest);
         }
         deleteDatatable(DatatableDTO.NodeDatatableId.from(request.getNodeId(), request.getDatatableId()));
+        
+        // 删除通用配置表中的数据
+        try {
+            commonDatatableConfigService.deleteConfig(request.getDatatableId());
+            log.info("Deleted common datatable config for datatableId: {}", request.getDatatableId());
+        } catch (Exception e) {
+            log.warn("Failed to delete common datatable config for datatableId: {}, error: {}", 
+                request.getDatatableId(), e.getMessage());
+            // 不影响主流程,继续执行
+        }
     }
 
     protected void queryDatatable(DatatableDTO datatableOpt) {
