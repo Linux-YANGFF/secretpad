@@ -34,6 +34,8 @@ import org.secretflow.secretpad.persistence.repository.NodeRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectApprovalConfigRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectInstRepository;
 import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
+import org.secretflow.secretpad.persistence.repository.PsiDatatableRepository;
+import org.secretflow.secretpad.persistence.repository.PsiFeatureDatatableRepository;
 
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
@@ -77,6 +79,12 @@ public class DataSyncJobTest {
     @Mock
     private P2pDataSyncRestService p2pDataSyncRestService;
 
+    @Mock
+    private PsiDatatableRepository psiDatatableRepository;
+
+    @Mock
+    private PsiFeatureDatatableRepository psiFeatureDatatableRepository;
+
     @Test
     void testDataSyncJobWithNoEvent() {
         DataSyncRestTemplate dataSyncRestTemplate = new P2pDataSyncRestTemplate();
@@ -100,7 +108,7 @@ public class DataSyncJobTest {
         P2PDataSyncDataBufferTemplate dataSyncDataBufferTemplate = new P2PDataSyncDataBufferTemplate(applicationEventPublisher);
         dataSyncDataBufferTemplate.setSyncPath("./config/test");
 
-        P2pPaddingNodeServiceImpl p2pPaddingNodeService = new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, cacheManager, nodeRepository);
+        P2pPaddingNodeServiceImpl p2pPaddingNodeService = new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, cacheManager, nodeRepository);
         /*
          * case "ProjectDO"
          * case "ProjectGraphDO"
@@ -147,7 +155,13 @@ public class DataSyncJobTest {
         list.add("org.secretflow.secretpad.persistence.entity.ProjectScheduleJobDO");
         list.add("org.secretflow.secretpad.persistence.entity.ProjectScheduleTaskDO");
         dataSyncConfig.setSync(list);
-        P2pDataSyncProducerTemplate p2pDataSyncProducerTemplate = new P2pDataSyncProducerTemplate(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeService);
+        P2pDataSyncProducerTemplate p2pDataSyncProducerTemplate = new P2pDataSyncProducerTemplate(
+            dataSyncConfig, 
+            dataSyncDataBufferTemplate,
+            p2pPaddingNodeService,
+            psiDatatableRepository,
+            psiFeatureDatatableRepository
+        );
         p2pDataSyncProducerTemplate.setPlatformType(PlatformTypeEnum.AUTONOMY.name());
         p2pDataSyncProducerTemplate.push(buildProjectDO());
         p2pDataSyncProducerTemplate.push(buildProjectGraphDO());
@@ -190,7 +204,7 @@ public class DataSyncJobTest {
         P2PDataSyncDataBufferTemplate dataSyncDataBufferTemplate = new P2PDataSyncDataBufferTemplate(applicationEventPublisher);
         dataSyncDataBufferTemplate.setSyncPath("./config/test");
 
-        P2pPaddingNodeServiceImpl p2pPaddingNodeService = new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, cacheManager, nodeRepository);
+        P2pPaddingNodeServiceImpl p2pPaddingNodeService = new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, cacheManager, nodeRepository);
         /*
          * case "ProjectDO"
          * case "ProjectGraphDO"
@@ -249,7 +263,13 @@ public class DataSyncJobTest {
         list.add("org.secretflow.secretpad.persistence.entity.ProjectScheduleJobDO");
         list.add("org.secretflow.secretpad.persistence.entity.ProjectScheduleTaskDO");
         dataSyncConfig.setSync(list);
-        P2pDataSyncProducerTemplate p2pDataSyncProducerTemplate = new P2pDataSyncProducerTemplate(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeService);
+        P2pDataSyncProducerTemplate p2pDataSyncProducerTemplate = new P2pDataSyncProducerTemplate(
+            dataSyncConfig, 
+            dataSyncDataBufferTemplate,
+            p2pPaddingNodeService,
+            psiDatatableRepository,
+            psiFeatureDatatableRepository
+        );
         p2pDataSyncProducerTemplate.setPlatformType(PlatformTypeEnum.AUTONOMY.name());
         p2pDataSyncProducerTemplate.push(buildProjectDO());
         p2pDataSyncProducerTemplate.push(buildProjectGraphDO());

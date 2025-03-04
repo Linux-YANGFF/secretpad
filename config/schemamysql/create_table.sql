@@ -713,30 +713,53 @@ CREATE TABLE `psi_datatable`
 (
     id              integer primary key autoincrement,
     datatable_id    varchar(64)                          not null,
-    node_id         varchar(64) default ''               not null,
-    grant_node_ids  text default ''                      not null, -- PSI项目授权节点
-    table_configs   text                                 not null, -- project datatable config
-    source          varchar(16)                          not null, -- project datatable from: IMPORTED/CREATED
+    node_id         varchar(64)                          not null,
+    grant_node_id   varchar(64)                          not null default '', -- PSI项目授权节点
     is_deleted      tinyint(1) default '0'               not null, -- delete flag
     gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
     gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
 );
-CREATE UNIQUE INDEX `upk_psi_datatable_id` on psi_datatable (`datatable_id`, `node_id`);
+CREATE UNIQUE INDEX `upk_psi_datatable_id` on psi_datatable (`datatable_id`, `node_id`, `grant_node_id`);
 
-CREATE TABLE `project_feature_datatable_auth`
+CREATE TABLE `psi_feature_datatable`
 (
     id              integer primary key autoincrement,
-    node_id         varchar(64)                          not null default '',
+    node_id         varchar(64)                          not null,
     feature_table_id varchar(64)                         not null,
-    datasource_id   varchar(64)                          not null default '', -- feature datasource id
-    grant_node_ids  text default ''                      not null, -- PSI项目授权节点
+    datasource_id   varchar(64)                          not null, -- feature datasource id
+    grant_node_id  varchar(64)                           not null, -- PSI项目授权节点
+    is_deleted      tinyint(1) default '0'               not null, -- delete flag
+    gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
+    gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
+);
+CREATE UNIQUE INDEX `upk_psi_feature_datatable_id` on psi_feature_datatable (`feature_table_id`, `node_id`, `grant_node_id`);
+
+CREATE TABLE `common_datatable_config`
+(
+    id              integer primary key autoincrement,
+    datatable_id    varchar(64)                          not null,
+    node_id         varchar(64)                          not null,
     table_configs   text                                 not null, -- project datatable config
     source          varchar(16)                          not null, -- project datatable from: IMPORTED/CREATED
     is_deleted      tinyint(1) default '0'               not null, -- delete flag
     gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
     gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
 );
-CREATE UNIQUE INDEX `upk_project_feature_datatable_auth_id` on psi_feature_datatable (`feature_table_id`, `node_id`);
+CREATE UNIQUE INDEX `upk_common_datatable_config_id` on common_datatable_config (`datatable_id`, `node_id`);
+
+CREATE TABLE `common_feature_datatable_config`
+(
+    id              integer primary key autoincrement,
+    datatable_id    varchar(64)                          not null,
+    node_id         varchar(64)                          not null,
+    datasource_id   varchar(64)                          not null, -- feature datasource id
+    table_configs   text                                 not null, -- project datatable config
+    source          varchar(16)                          not null, -- project datatable from: IMPORTED/CREATED
+    is_deleted      tinyint(1) default '0'               not null, -- delete flag
+    gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
+    gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
+);
+CREATE UNIQUE INDEX `upk_common_feature_datatable_config_id` on common_feature_datatable_config (`datatable_id`, `node_id`);
 
 create table if not exists `psi_project_node`
 (

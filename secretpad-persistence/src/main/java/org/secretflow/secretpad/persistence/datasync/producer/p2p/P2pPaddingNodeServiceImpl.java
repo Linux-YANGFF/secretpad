@@ -21,9 +21,12 @@ import org.secretflow.secretpad.persistence.datasync.listener.EntityChangeListen
 import org.secretflow.secretpad.persistence.datasync.producer.PaddingNodeService;
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.NodeInstDTO;
+import org.secretflow.secretpad.persistence.model.DbChangeAction;
 import org.secretflow.secretpad.persistence.repository.NodeRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectApprovalConfigRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectInstRepository;
+import org.secretflow.secretpad.persistence.repository.PsiDatatableRepository;
+import org.secretflow.secretpad.persistence.repository.PsiFeatureDatatableRepository;
 import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -53,6 +56,10 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
 
     private final VoteRequestRepository voteRequestRepository;
 
+    private final PsiDatatableRepository psiDatatableRepository;
+
+    private final PsiFeatureDatatableRepository psiFeatureDatatableRepository;
+
     private final CacheManager cacheManager;
 
     private final NodeRepository nodeRepository;
@@ -62,14 +69,82 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
     @Override
     public void paddingNodes(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
         List<String> nodeIds = new ArrayList<>();
-        
+
         // 处理特殊情况
         if (event.getSource() instanceof VoteRequestDO || event.getSource() instanceof VoteInviteDO) {
             nodeIds = event.getNodeIds();
         }
 
+        // if (event.getAction() == "remove" && event.getSource() instanceof CommonDatatableConfigDO) {
+
+        // }
+        
+        // 处理删除操作的特殊情况，避免查询已删除的数据
+        if (DbChangeAction.REMOVE.getVal().equals(event.getAction())) {
+            String dType = event.getDType();
+            // 只对数据表相关的删除操作特殊处理
+            if ((CommonDatatableConfigDO.class.getTypeName().equals(dType) || 
+                CommonFeatureDatatableConfigDO.class.getTypeName().equals(dType)) && 
+                event.getNodeIds() != null && !event.getNodeIds().isEmpty()) {
+                
+                log.debug("处理数据表删除同步事件: {}, 节点: {}", dType, event.getNodeIds());
+                
+                // 对于删除操作，直接使用已经设置的 nodeIds 进行实例 ID 转换
+                nodeIds = nodeRepository.findInstIdsByNodeIds(event.getNodeIds());
+                log.debug("删除同步转换后的节点实例ID: {}", nodeIds);
+            }
+        }
+
+        if (!DbChangeAction.REMOVE.getVal().equals(event.getAction()) && 
+            event.getSource() instanceof CommonDatatableConfigDO) {
+            CommonDatatableConfigDO config = (CommonDatatableConfigDO) event.getSource();
+            List<PsiDatatableDO> psiDatatables = psiDatatableRepository
+                .findAllByDatatableIdAndNodeId(config.getUpk().getDatatableId(), config.getNodeId());
+            if (!CollectionUtils.isEmpty(psiDatatables)) {
+                // 收集所有需要同步的节点ID（包括授权节点）
+                Set<String> allNodeIds = new HashSet<>();
+                allNodeIds.addAll(config.getNodeIds());
+                
+                // 添加所有授权节点
+                psiDatatables.stream()
+                    .map(PsiDatatableDO::getGrantNodeId)
+                    .forEach(allNodeIds::add);
+                
+                // 将节点名称转换为实例ID
+                log.debug("CommonDatatableConfigDO sync nodeIds before conversion: {}", allNodeIds);
+                nodeIds = nodeRepository.findInstIdsByNodeIds(new ArrayList<>(allNodeIds));
+                
+                // 设置最终的节点列表
+                // event.setNodeIds(nodeIds);
+                log.debug("CommonDatatableConfigDO sync nodeIds after conversion: {}", nodeIds);
+            }
+        }
+
+        if (event.getSource() instanceof CommonFeatureDatatableConfigDO) {
+            CommonFeatureDatatableConfigDO config = (CommonFeatureDatatableConfigDO) event.getSource();
+            List<PsiFeatureDatatableDO> psiFeatureDatatables = psiFeatureDatatableRepository
+                .findByFeatureTableIdAndNodeId(config.getUpk().getFeatureTableId(), config.getNodeId());
+            if (!CollectionUtils.isEmpty(psiFeatureDatatables)) {
+                // 收集所有需要同步的节点ID（包括授权节点）
+                Set<String> allNodeIds = new HashSet<>();
+                allNodeIds.addAll(config.getNodeIds());
+                // 添加所有授权节点
+                psiFeatureDatatables.stream()
+                    .map(PsiFeatureDatatableDO::getGrantNodeId)
+                    .forEach(allNodeIds::add);
+                
+                // 将节点名称转换为实例ID
+                log.debug("CommonFeatureDatatableConfigDO sync nodeIds before conversion: {}", allNodeIds);
+                nodeIds = nodeRepository.findInstIdsByNodeIds(new ArrayList<>(allNodeIds));
+                
+                // 设置最终的节点列表
+                // event.setNodeIds(nodeIds);
+                log.debug("CommonFeatureDatatableConfigDO sync nodeIds after conversion: {}", nodeIds);
+            }
+        }
+
         if (event.getSource() instanceof PsiDatatableDO || event.getSource() instanceof PsiFeatureDatatableDO) {
-            nodeIds.addAll(nodeRepository.findInstIdsByNodeIds(event.getNodeIds()));
+            nodeIds = nodeRepository.findInstIdsByNodeIds(event.getNodeIds());
         }
 
         // 处理有 projectId 的情况

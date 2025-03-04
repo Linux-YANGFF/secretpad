@@ -28,6 +28,12 @@ import org.secretflow.secretpad.service.model.datatable.*;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Datatable controller
@@ -37,6 +43,7 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 @RequestMapping(value = "/api/v1alpha1/datatable")
+@Tag(name = "数据表管理", description = "数据表相关接口")
 public class DatatableController {
 
     @Autowired
@@ -108,6 +115,25 @@ public class DatatableController {
     public SecretPadResponse pushDatatableToTeeNode(@RequestBody @Valid PushDatatableToTeeRequest request) {
         datatableService.pushDatatableToTeeNode(request);
         return SecretPadResponse.success();
+    }
+
+    /**
+     * 查询被授权的数据表列表
+     *
+     * @param request 查询请求
+     * @return 被授权的数据表列表
+     */
+    @ResponseBody
+    @PostMapping(value = "/granted/list", consumes = "application/json")
+    @Operation(summary = "查询被授权的数据表列表", description = "查询当前节点被其他节点授权的PSI数据表列表")
+    @ApiResponse(responseCode = "200", description = "成功",
+        content = @Content(mediaType = "application/json", 
+        schema = @Schema(implementation = GrantedDatatableListVO.class)))
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.DATATABLE_GRANTED_LIST)
+    public SecretPadResponse<GrantedDatatableListVO> listGrantedDatatables(
+            @RequestBody @Valid @Parameter(description = "查询参数") ListGrantedDatatableRequest request) {
+        return SecretPadResponse.success(datatableService.listGrantedDatatables(request));
     }
 
 }

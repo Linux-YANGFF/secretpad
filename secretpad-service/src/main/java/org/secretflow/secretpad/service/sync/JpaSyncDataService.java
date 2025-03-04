@@ -102,8 +102,10 @@ public class JpaSyncDataService {
 
     private final PsiDatatableRepository psiDatatableRepository;
     private final PsiFeatureDatatableRepository psiFeatureDatatableRepository;
+    private final CommonDatatableConfigRepository commonDatatableConfigRepository;
     @PersistenceContext
     private final EntityManager entityManager;
+
 
     @PostConstruct
     public void init() {
@@ -144,6 +146,7 @@ public class JpaSyncDataService {
         doAndRepository.put(ProjectScheduleTaskDO.class.getTypeName(), projectScheduleTaskRepository);
         doAndRepository.put(PsiDatatableDO.class.getTypeName(), psiDatatableRepository);
         doAndRepository.put(PsiFeatureDatatableDO.class.getTypeName(), psiFeatureDatatableRepository);
+        doAndRepository.put(CommonDatatableConfigDO.class.getTypeName(), commonDatatableConfigRepository);
     }
 
     @SuppressWarnings(value = {"rawtypes"})
@@ -183,6 +186,18 @@ public class JpaSyncDataService {
                 }
             }
         }
+        // if (data instanceof PsiDatatableDO) {
+        //     PsiDatatableDO authDO = (PsiDatatableDO) data;
+        //     String currentNodeId = getCurrentNodeId();
+            
+        //     // 如果当前节点不在授权列表中,删除授权和配置
+        //     if (!authDO.getGrantNodeIds().contains(currentNodeId)) {
+        //         psiDatatableRepository.deleteById(authDO.getUpk());
+        //         commonDatatableConfigRepository.deleteById(new CommonDatatableConfigDO.UPK(authDO.getDatatableId(), currentNodeId));
+        //         return;
+        //     }
+        // }
+        
         switch (action) {
             case "create", "update" -> baseRepository.save(data);
             case "remove" -> baseRepository.delete(data);
@@ -245,7 +260,7 @@ public class JpaSyncDataService {
                                 new FeatureTableDO.UPK(
                                     ((PsiFeatureDatatableDO) r).getFeatureTableId(),
                                     ((PsiFeatureDatatableDO) r).getNodeId(),
-                                    ((PsiFeatureDatatableDO) r).getUpk().getDatasourceId()
+                                    ((PsiFeatureDatatableDO) r).getDatasourceId()
                                 )
                             );
                             if (featureTableDOOptional.isEmpty()) {
@@ -312,4 +327,9 @@ public class JpaSyncDataService {
         Table annotation = aClass.getAnnotation(Table.class);
         return annotation.name();
     }
+
+    // private String getCurrentNodeId() {
+    //     UserContextDTO context = UserContext.getUser();
+    //     return context != null ? context.getBaseUser().getName() : null;
+    // }
 }

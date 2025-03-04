@@ -46,7 +46,7 @@ public class P2pPaddingNodeServiceImplTest {
 
     @Test
     public void testCompensate_NotVoteInviteDO() {
-        P2pPaddingNodeServiceImpl p2pPaddingNodeServiceImpl = new P2pPaddingNodeServiceImpl(null, null, voteRequestRepository, null, null);
+        P2pPaddingNodeServiceImpl p2pPaddingNodeServiceImpl = new P2pPaddingNodeServiceImpl(null, null, voteRequestRepository, null, null, null, null);
         VoteInviteDO source = new VoteInviteDO();
         source.setUpk(VoteInviteDO.UPK.builder().voteID("1").votePartitionID("alice").build());
 

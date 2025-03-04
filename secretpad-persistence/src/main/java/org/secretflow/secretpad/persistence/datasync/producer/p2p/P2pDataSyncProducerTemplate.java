@@ -25,10 +25,12 @@ import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.DataSyncConfig;
 import org.secretflow.secretpad.persistence.model.DbChangeAction;
 import org.secretflow.secretpad.persistence.model.GraphJobStatus;
-
+import org.secretflow.secretpad.persistence.repository.PsiFeatureDatatableRepository;
+import org.secretflow.secretpad.persistence.repository.PsiDatatableRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.util.CollectionUtils;
 
 import java.util.*;
 
@@ -38,14 +40,17 @@ import java.util.*;
  */
 @Slf4j
 public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplate {
+    private final PsiFeatureDatatableRepository psiFeatureDatatableRepository;
+    private final PsiDatatableRepository psiDatatableRepository;
     public static final Map<String, String> ownerId_cache = new HashMap<>();
     public static Set<String> nodeIds = new HashSet<>();
     public static String instId;
 
-    public P2pDataSyncProducerTemplate(DataSyncConfig dataSyncConfig, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PaddingNodeService p2pPaddingNodeServiceImpl) {
+    public P2pDataSyncProducerTemplate(DataSyncConfig dataSyncConfig, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PaddingNodeService p2pPaddingNodeServiceImpl, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository) {
         super(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeServiceImpl);
+        this.psiFeatureDatatableRepository = psiFeatureDatatableRepository;
+        this.psiDatatableRepository = psiDatatableRepository;   
     }
-
 
     @Override
     public boolean filter(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
@@ -71,6 +76,8 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             case "ProjectScheduleTaskDO" -> filterProjectScheduleTaskDO(event);
             case "PsiDatatableDO" -> filterPsiDatatableDO(event);
             case "PsiFeatureDatatableDO" -> filterPsiFeatureDatatableDO(event);
+            case "CommonDatatableConfigDO" -> filterCommonDatatableConfigDO(event);
+            case "CommonFeatureDatatableConfigDO" -> filterCommonFeatureDatatableConfigDO(event);
             default -> false;
         };
     }
@@ -90,7 +97,7 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             p2pPaddingNodeServiceImpl.paddingNodes(event);
             log.debug("after paddingNodes data:{} action:{} projectId: {} nodeIds: {}", event.getDType(), event.getAction(), event.getProjectId(), event.getNodeIds());
             if (PlatformTypeEnum.valueOf(platformType).equals(PlatformTypeEnum.AUTONOMY) && !filter(event)) {
-                log.debug("start to push");
+                log.debug("start to push, event.nodeIds: {}", event.getNodeIds());
                 log.debug("Pushing event to buffer: {}", event);
                 dataSyncDataBufferTemplate.push(event);
             }
@@ -258,11 +265,25 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
     private boolean filterPsiDatatableDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
         PsiDatatableDO source = (PsiDatatableDO) event.getSource();
         String nodeId = source.getNodeId();
+        // 更新缓存
         return !nodeIds.contains(nodeId);
     }
 
     private boolean filterPsiFeatureDatatableDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
         PsiFeatureDatatableDO source = (PsiFeatureDatatableDO) event.getSource();
+        String nodeId = source.getNodeId();
+        // 更新缓存
+        return !nodeIds.contains(nodeId);
+    }
+
+    private boolean filterCommonDatatableConfigDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        CommonDatatableConfigDO source = (CommonDatatableConfigDO) event.getSource();
+        String nodeId = source.getNodeId();
+        return !nodeIds.contains(nodeId);
+    }
+
+    private boolean filterCommonFeatureDatatableConfigDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        CommonFeatureDatatableConfigDO source = (CommonFeatureDatatableConfigDO) event.getSource();
         String nodeId = source.getNodeId();
         return !nodeIds.contains(nodeId);
     }

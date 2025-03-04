@@ -126,11 +126,11 @@ public class DatatableVO {
     @Schema(description = "Null value defined at data table registration")
     private List<String> nullStrs;
 
-    /**
-     * 项目数据表信息列表
+     /**
+     * PSI数据表信息
      */
-    @Builder.Default
-    private List<ProjectTableVO> projectTables = new ArrayList<>();
+    @Schema(description = "PSI数据表信息")
+    private PsiDatatableVO psiDatatableVO;
 
     /**
      * Convert datatable view object from datatable data transfer object and authorized project list

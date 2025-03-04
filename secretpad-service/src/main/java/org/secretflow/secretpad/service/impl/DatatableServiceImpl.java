@@ -47,6 +47,8 @@ import org.secretflow.secretpad.service.model.datasync.vote.DbSyncRequest;
 import org.secretflow.secretpad.service.model.datasync.vote.TeeNodeDatatableManagementSyncRequest;
 import org.secretflow.secretpad.service.model.datatable.*;
 import org.secretflow.secretpad.service.util.DbSyncUtil;
+import org.secretflow.secretpad.common.errorcode.DatatableErrorCode;
+import org.secretflow.secretpad.service.model.datatable.GrantedDatatableListVO;
 
 import com.google.common.collect.Lists;
 import org.apache.commons.lang3.ObjectUtils;
@@ -63,6 +65,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import javax.annotation.Resource;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -129,6 +133,9 @@ public class DatatableServiceImpl implements DatatableService {
 
     @Autowired
     private PsiDatatableRepository psiDatatableRepository;
+
+    @Autowired
+    private CommonDatatableConfigRepository commonDatatableConfigRepository;
 
     private List<String> getNodeIds(String instId, List<String> nodeNameFilter) {
         List<NodeDTO> nodeDTOS = nodeManager.listReadyNodeByNames(instId, nodeNameFilter);
@@ -426,22 +433,151 @@ public class DatatableServiceImpl implements DatatableService {
      * 添加PSI项目数据表信息
      */
     private void addPsiTableInfo(DatatableVO datatableVO, String nodeId) {
-        Optional<PsiDatatableDO> psiDatatableDO = PsiDatatableRepository
-                .findByDatatableIdAndNodeId(datatableVO.getDatatableId(), nodeId);
-        
-        if (psiDatatableDO.isPresent()) {
-            PsiDatatableDO psiDatatable = psiDatatableDO.get();
+        try {
+            // 查询所有与该数据表相关的PSI授权记录
+            List<PsiDatatableDO> psiDatatables = psiDatatableRepository.findAllByDatatableIdAndNodeId(
+                datatableVO.getDatatableId(), nodeId);
             
-            ProjectTableVO projectTableVO = ProjectTableVO.builder()
+            if (!psiDatatables.isEmpty()) {
+                // 提取所有授权节点ID
+                List<String> grantNodeIds = psiDatatables.stream()
+                    .map(PsiDatatableDO::getGrantNodeId)
+                    .collect(Collectors.toList());
+                
+                // 创建PsiDatatableVO对象
+                PsiDatatableVO psiDatatableVO = PsiDatatableVO.builder()
                     .projectType("PSI")
-                    .grantNodeIds(psiDatatable.getGrantNodeIds())
-                    .gmtCreate(psiDatatable.getGmtCreate())
-                    .tableConfigs(psiDatatable.getTableConfigs().stream()
-                            .map(ProjectTableColumnVO::from)
-                            .collect(Collectors.toList()))
+                    .grantNodeIds(grantNodeIds)
                     .build();
-            
-            datatableVO.getProjectTables().add(projectTableVO);
+                
+                // 设置到DatatableVO中
+                datatableVO.setPsiDatatableVO(psiDatatableVO);
+            }
+        } catch (Exception e) {
+            LOGGER.error("Error adding PSI table info for datatableId: {}, nodeId: {}", 
+                datatableVO.getDatatableId(), nodeId, e);
+            // 不影响主流程,继续执行
         }
+    }
+
+    @Override
+    public GrantedDatatableListVO listGrantedDatatables(ListGrantedDatatableRequest request) {
+        // 参数校验
+        if (request == null || StringUtils.isEmpty(request.getNodeId())) {
+            throw SecretpadException.of(DatatableErrorCode.QUERY_DATATABLE_GRANT_FAILED, "Invalid request parameters");
+        }
+        
+        // 1. 从common_datatable_config获取所有数据表配置
+        List<CommonDatatableConfigDO> allDatatables = commonDatatableConfigRepository.findAll();
+        if (CollectionUtils.isEmpty(allDatatables)) {
+            return GrantedDatatableListVO.builder()
+                .grantedDatatables(Collections.emptyList())
+                .totalNum(0)
+                .build();
+        }
+        
+        // 2. 获取所有数据表ID
+        List<String> allDatatableIds = allDatatables.stream()
+            .map(config -> config.getUpk().getDatatableId())
+            .collect(Collectors.toList());
+        
+        // 3. 获取PSI授权信息，使用datatableId和grantNodeId组合查询
+        Map<String, List<PsiDatatableDO>> psiGrantMap = psiDatatableRepository
+            .findByDatatableIdsAndGrantNodeId(allDatatableIds, request.getNodeId())
+            .stream()
+            .collect(Collectors.groupingBy(psi -> psi.getUpk().getDatatableId()));
+        
+        // 收集所有授权数据表信息
+        List<GrantedDatatableDetailVO> grantedDatatables = new ArrayList<>();
+        
+        for (CommonDatatableConfigDO config : allDatatables) {
+            String datatableId = config.getUpk().getDatatableId();
+            String nodeId = config.getUpk().getNodeId();
+            
+            // 检查是否有PSI授权
+            List<PsiDatatableDO> psiGrants = psiGrantMap.get(datatableId);
+            boolean isPsiGranted = !CollectionUtils.isEmpty(psiGrants);
+            
+            // 如果没有任何授权记录，跳过该数据表
+            if (!isPsiGranted) {
+                // TODO: 如果后续添加其他项目类型，在这里添加检查
+                continue;
+            }
+            
+            try {
+                // 从kuscia获取数据表详情
+                GetDatatableRequest getDatatableRequest = GetDatatableRequest.builder()
+                    .datatableId(datatableId)
+                    .nodeId(request.getNodeId())
+                    .type("CSV")
+                    .datasourceType("LOCAL")
+                    .build();
+                
+                DatatableNodeVO datatableNodeVO = getDatatable(getDatatableRequest);
+                if (datatableNodeVO == null || datatableNodeVO.getDatatableVO() == null) {
+                    LOGGER.warn("Cannot get datatable detail for datatableId: {}, nodeId: {}", datatableId, nodeId);
+                    continue;
+                }
+                
+                DatatableVO datatableVO = datatableNodeVO.getDatatableVO();
+                
+                // 构建PSI授权信息
+                PsiDatatableVO psiDatatableVO = null;
+                if (isPsiGranted) {
+                    psiDatatableVO = PsiDatatableVO.builder()
+                        .projectType("PSI")
+                        .grantNodeIds(psiGrants.stream()
+                            .map(psi -> psi.getUpk().getGrantNodeId())
+                            .collect(Collectors.toList()))
+                        .build();
+                }
+                
+                // 构建返回对象
+                GrantedDatatableDetailVO detailVO = GrantedDatatableDetailVO.builder()
+                    .datatableName(datatableVO.getDatatableName())
+                    .datatableId(datatableId)
+                    .schema(datatableVO.getSchema())
+                    .type(datatableVO.getType())
+                    .nodeId(nodeId)
+                    .datasourceId(datatableVO.getDatasourceId())
+                    .datasourceName(datatableVO.getDatasourceName())
+                    .status(datatableVO.getStatus())
+                    .createTime(isPsiGranted ? psiGrants.get(0).getGmtCreate().toString() : null)
+                    .isPsiGranted(isPsiGranted ? 1 : 0)
+                    .psiDatatableVO(psiDatatableVO)
+                    .build();
+                    
+                grantedDatatables.add(detailVO);
+            } catch (Exception e) {
+                LOGGER.error("Error getting datatable detail for datatableId: {}, nodeId: {}", 
+                    datatableId, nodeId, e);
+            }
+        }
+        
+        // 应用过滤条件
+        if (StringUtils.isNotEmpty(request.getDatatableNameFilter())) {
+            grantedDatatables = grantedDatatables.stream()
+                .filter(dt -> dt.getDatatableName().contains(request.getDatatableNameFilter()))
+                .collect(Collectors.toList());
+        }
+
+        if (StringUtils.isNotEmpty(request.getStatusFilter())) {
+            grantedDatatables = grantedDatatables.stream()
+                .filter(dt -> dt.getStatus().equals(request.getStatusFilter()))
+                .collect(Collectors.toList());
+        }
+        
+        // 分页处理
+        int total = grantedDatatables.size();
+        List<GrantedDatatableDetailVO> pagedList = PageUtils.rangeList(
+            grantedDatatables,
+            request.getPageSize(),
+            request.getPageNumber()
+        );
+        
+        return GrantedDatatableListVO.builder()
+            .grantedDatatables(pagedList)
+            .totalNum(total)
+            .build();
     }
 }
