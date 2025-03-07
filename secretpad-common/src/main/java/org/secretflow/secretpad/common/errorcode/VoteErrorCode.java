@@ -37,7 +37,14 @@ public enum VoteErrorCode implements ErrorCode {
 
     INITIATOR_NODE_DUPLICATE(202012207),
     VOTE_INITIATOR_INST_NOT_FOUND(202012208),
-    VOTE_MASTER_ROUTE_NOT_READY(202012209);
+    VOTE_MASTER_ROUTE_NOT_READY(202012209),
+
+    VOTE_CONFIG_IS_NULL(202012210),
+
+    VOTE_CONFIG_TYPE_ERROR(202012211),
+    ;
+    
+    
     private final int code;
 
     VoteErrorCode(int code) {

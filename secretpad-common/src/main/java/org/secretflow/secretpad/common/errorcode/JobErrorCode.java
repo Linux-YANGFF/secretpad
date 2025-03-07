@@ -53,8 +53,27 @@ public enum JobErrorCode implements ErrorCode {
      * The project job name does not exist
      */
     PROJECT_JOB_NAME_NOT_EXISTS(202011907),
-    ;
 
+    /**
+     * The job type is not supported
+     */
+    JOB_TYPE_NOT_SUPPORTED(202011908),
+
+    /**
+     * The job service is not found
+     */
+    JOB_SERVICE_NOT_FOUND(202011909),
+
+    /**
+     * The job id is empty
+     */
+    JOB_ID_IS_EMPTY(202011910),
+
+    /**
+     * The project id is empty
+     */
+    PROJECT_ID_IS_EMPTY(202011911),
+    ;
     private final int code;
 
     JobErrorCode(final int code) {

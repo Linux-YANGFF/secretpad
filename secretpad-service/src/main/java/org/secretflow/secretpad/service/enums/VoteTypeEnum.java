@@ -23,9 +23,16 @@ package org.secretflow.secretpad.service.enums;
  * @date 2023/09/20
  */
 public enum VoteTypeEnum {
+    // 下载
     TEE_DOWNLOAD,
+    // 节点路由
     NODE_ROUTE,
+    // 项目创建
     PROJECT_CREATE,
+    // 项目归档
     PROJECT_ARCHIVE,
+    // 项目节点添加
     PROJECT_NODE_ADD,
+    // 通用任务创建
+    COMMON_JOB_CREATE
 }

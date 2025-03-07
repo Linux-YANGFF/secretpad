@@ -129,7 +129,9 @@ public class EntityChangeListener {
             event.action = action.getVal();
             event.dType = source.getClass().getTypeName();
             event.projectId = source.getProjectId();
-            event.nodeIds = source.getNodeIds();
+            if (source.getNodeIds() != null) {
+                event.nodeIds = source.getNodeIds();
+            }
             // nodeIds 将在后续设置
             return event;
         }

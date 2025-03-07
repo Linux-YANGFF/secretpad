@@ -14,6 +14,9 @@ import java.util.List;
 
 /**
  * PSI数据表授权实体类
+ *
+ * @author yangfangfan
+ * @date 2025/03/05
  */
 @Entity
 @Builder
