@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package logsystem.proto.log;
+
+option go_package = "third-service/log-system/proto/pb";
+option java_package = "org.secretflow.v1alpha1.log";
+option java_multiple_files = true;
+
+// 日志服务定义
+service LogService {
+  // 写入日志
+  rpc WriteLog(WriteLogRequest) returns (WriteLogResponse);
+
+  // 查询日志
+  rpc QueryLogs(QueryLogsRequest) returns (QueryLogsResponse);
+}
+
+// 写日志请求
+message WriteLogRequest {
+  repeated LogEntry log_entries = 1; // 批量日志条目
+}
+
+// 写日志响应
+message WriteLogResponse {
+  string status = 1;
+  string message = 2;
+}
+
+// 查询日志请求
+message QueryLogsRequest {
+  int32 page = 1;       // 当前页码
+  int32 page_size = 2;  // 每页大小
+  string level = 3;     // 日志级别
+  string thread = 4;    // 线程信息
+  string logger = 5;    // 日志器名称
+  string message = 6;   // 日志消息内容
+  int32 table_id = 7;   // 表 ID
+  string date_range = 8; // 查询的时间范围
+}
+
+// 查询日志响应
+message QueryLogsResponse {
+  repeated LogEntry logs = 1;   // 日志条目列表
+  int32 total_count = 2;       // 总记录数
+}
+
+// 日志条目定义
+message LogEntry {
+  int32 id = 1;
+  string timestamp = 2;
+  string thread = 3;
+  string level = 4;
+  string logger = 5;
+  string message = 6;
+  int32 tableId = 7;
+}
