@@ -68,8 +68,8 @@ public class EdgeDataSyncConfigurable {
     private String retry;
 
     @Bean("p2pPaddingNodeService")
-    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository, CacheManager cacheManager, NodeRepository nodeRepository) {
-        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, cacheManager, nodeRepository);
+    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository, PsiJobConfigRepository psiJobConfigRepository, CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository, CacheManager cacheManager, NodeRepository nodeRepository) {
+        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, psiJobConfigRepository, cacheManager, nodeRepository);
     }
 
     @Bean("dataSyncProducerTemplate")
@@ -98,8 +98,8 @@ public class EdgeDataSyncConfigurable {
     }
 
     @Bean
-    public DbChangeEventListener dbChangeEventListener(ProjectNodeRepository projectNodeRepository, FeatureTableRepository featureTableRepository, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository) {
-        return new DbChangeEventListener(projectNodeRepository, featureTableRepository, dataSyncDataBufferTemplate, psiDatatableRepository, psiFeatureDatatableRepository);
+    public DbChangeEventListener dbChangeEventListener(ProjectNodeRepository projectNodeRepository, FeatureTableRepository featureTableRepository, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PsiJobConfigRepository psiJobConfigRepository, PsiProjectJobRepository psiProjectJobRepository, CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository) {
+        return new DbChangeEventListener(projectNodeRepository, featureTableRepository, dataSyncDataBufferTemplate);
     }
 
     @Bean

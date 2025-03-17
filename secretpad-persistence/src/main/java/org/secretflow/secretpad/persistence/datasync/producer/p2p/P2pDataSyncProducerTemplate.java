@@ -25,12 +25,10 @@ import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.DataSyncConfig;
 import org.secretflow.secretpad.persistence.model.DbChangeAction;
 import org.secretflow.secretpad.persistence.model.GraphJobStatus;
-import org.secretflow.secretpad.persistence.repository.PsiFeatureDatatableRepository;
-import org.secretflow.secretpad.persistence.repository.PsiDatatableRepository;
+import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.scheduling.annotation.Async;
-import org.springframework.util.CollectionUtils;
 
 import java.util.*;
 
@@ -40,16 +38,14 @@ import java.util.*;
  */
 @Slf4j
 public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplate {
-    private final PsiFeatureDatatableRepository psiFeatureDatatableRepository;
-    private final PsiDatatableRepository psiDatatableRepository;
+    private final PsiJobConfigRepository psiJobConfigRepository;
     public static final Map<String, String> ownerId_cache = new HashMap<>();
     public static Set<String> nodeIds = new HashSet<>();
     public static String instId;
 
-    public P2pDataSyncProducerTemplate(DataSyncConfig dataSyncConfig, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PaddingNodeService p2pPaddingNodeServiceImpl, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository) {
+    public P2pDataSyncProducerTemplate(DataSyncConfig dataSyncConfig, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PaddingNodeService p2pPaddingNodeServiceImpl, PsiJobConfigRepository psiJobConfigRepository) {
         super(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeServiceImpl);
-        this.psiFeatureDatatableRepository = psiFeatureDatatableRepository;
-        this.psiDatatableRepository = psiDatatableRepository;   
+        this.psiJobConfigRepository = psiJobConfigRepository;
     }
 
     @Override
@@ -78,6 +74,9 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             case "PsiFeatureDatatableDO" -> filterPsiFeatureDatatableDO(event);
             case "CommonDatatableConfigDO" -> filterCommonDatatableConfigDO(event);
             case "CommonFeatureDatatableConfigDO" -> filterCommonFeatureDatatableConfigDO(event);
+            case "PsiProjectJobDO" -> filterPsiProjectJobDO(event);
+            case "PsiJobConfigDO" -> filterPsiJobConfigDO(event);
+            case "CommonProjectApprovalConfigDO" -> filterCommonProjectApprovalConfigDO(event);
             default -> false;
         };
     }
@@ -286,6 +285,24 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
         CommonFeatureDatatableConfigDO source = (CommonFeatureDatatableConfigDO) event.getSource();
         String nodeId = source.getNodeId();
         return !nodeIds.contains(nodeId);
+    }
+
+    private boolean filterPsiProjectJobDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        PsiProjectJobDO source = (PsiProjectJobDO) event.getSource();
+        String nodeId = psiJobConfigRepository.findByJobId(source.getUpk().getJobId()).map(PsiJobConfigDO::getNodeId).orElse(null);
+        return !nodeIds.contains(nodeId);
+    }
+
+    private boolean filterPsiJobConfigDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        PsiJobConfigDO source = (PsiJobConfigDO) event.getSource();
+        String nodeId = source.getNodeId();
+        return !nodeIds.contains(nodeId);
+    }
+
+    private boolean filterCommonProjectApprovalConfigDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        CommonProjectApprovalConfigDO source = (CommonProjectApprovalConfigDO) event.getSource();
+        String nodeId = source.getInitiator();
+        return !StringUtils.equals(nodeId, instId);
     }
 
     @Override

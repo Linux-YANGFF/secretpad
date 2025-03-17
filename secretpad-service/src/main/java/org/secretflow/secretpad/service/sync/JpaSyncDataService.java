@@ -103,6 +103,10 @@ public class JpaSyncDataService {
     private final PsiDatatableRepository psiDatatableRepository;
     private final PsiFeatureDatatableRepository psiFeatureDatatableRepository;
     private final CommonDatatableConfigRepository commonDatatableConfigRepository;
+    private final PsiJobConfigRepository psiJobConfigRepository;
+    private final PsiProjectJobRepository psiProjectJobRepository;
+    private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
+
     @PersistenceContext
     private final EntityManager entityManager;
 
@@ -147,6 +151,9 @@ public class JpaSyncDataService {
         doAndRepository.put(PsiDatatableDO.class.getTypeName(), psiDatatableRepository);
         doAndRepository.put(PsiFeatureDatatableDO.class.getTypeName(), psiFeatureDatatableRepository);
         doAndRepository.put(CommonDatatableConfigDO.class.getTypeName(), commonDatatableConfigRepository);
+        doAndRepository.put(PsiJobConfigDO.class.getTypeName(), psiJobConfigRepository);
+        doAndRepository.put(PsiProjectJobDO.class.getTypeName(), psiProjectJobRepository);
+        doAndRepository.put(CommonProjectApprovalConfigDO.class.getTypeName(), commonProjectApprovalConfigRepository);
     }
 
     @SuppressWarnings(value = {"rawtypes"})
@@ -186,17 +193,6 @@ public class JpaSyncDataService {
                 }
             }
         }
-        // if (data instanceof PsiDatatableDO) {
-        //     PsiDatatableDO authDO = (PsiDatatableDO) data;
-        //     String currentNodeId = getCurrentNodeId();
-            
-        //     // 如果当前节点不在授权列表中,删除授权和配置
-        //     if (!authDO.getGrantNodeIds().contains(currentNodeId)) {
-        //         psiDatatableRepository.deleteById(authDO.getUpk());
-        //         commonDatatableConfigRepository.deleteById(new CommonDatatableConfigDO.UPK(authDO.getDatatableId(), currentNodeId));
-        //         return;
-        //     }
-        // }
         
         switch (action) {
             case "create", "update" -> baseRepository.save(data);

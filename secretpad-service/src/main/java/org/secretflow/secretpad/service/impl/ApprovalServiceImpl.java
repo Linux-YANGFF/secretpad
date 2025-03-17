@@ -76,6 +76,8 @@ public class ApprovalServiceImpl implements ApprovalService {
     private final EnvService envService;
     private final InstRepository instRepository;
 
+    private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
+
     public ApprovalServiceImpl(VoteRequestRepository voteRequestRepository,
                                TeeDownLoadAuditConfigRepository teeDownLoadAuditConfigRepository,
                                NodeRepository nodeRepository,
@@ -83,7 +85,8 @@ public class ApprovalServiceImpl implements ApprovalService {
                                VoteInviteRepository voteInviteRepository,
                                ProjectJobRepository projectJobRepository,
                                ProjectNodeRepository projectNodeRepository,
-                               EnvService envService, InstRepository instRepository) {
+                               EnvService envService, InstRepository instRepository,
+                               CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository) {
         this.voteRequestRepository = voteRequestRepository;
         this.teeDownLoadAuditConfigRepository = teeDownLoadAuditConfigRepository;
         this.voteInviteRepository = voteInviteRepository;
@@ -93,6 +96,7 @@ public class ApprovalServiceImpl implements ApprovalService {
         this.projectNodeRepository = projectNodeRepository;
         this.envService = envService;
         this.instRepository = instRepository;
+        this.commonProjectApprovalConfigRepository = commonProjectApprovalConfigRepository;
     }
 
     @Transactional(rollbackFor = Exception.class)

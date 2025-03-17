@@ -100,8 +100,35 @@ public class P2PDataSyncDataBufferTemplate extends DataSyncDataBufferTemplate {
     /**
      * pop data at first of buffer
      */
+    // @Override
+    // public EntityChangeListener.DbChangeEvent<BaseAggregationRoot> peek(String nodeId) throws InterruptedException {
+    //     UniqueLinkedBlockingQueue<EntityChangeListener.DbChangeEvent<BaseAggregationRoot>> queue =
+    //             QUEUE_MAP.getOrDefault(nodeId, null);
+    //     return ObjectUtils.isEmpty(queue) ? null : queue.peek();
+    // }
+    /**
+     * pop data at first of buffer
+     */
     @Override
     public EntityChangeListener.DbChangeEvent<BaseAggregationRoot> peek(String nodeId) throws InterruptedException {
+        // 如果nodeId为null，尝试从第一个可用队列获取数据
+        if (nodeId == null) {
+            // 如果队列映射为空，直接返回null
+            if (QUEUE_MAP.isEmpty()) {
+                return null;
+            }
+            
+            // 尝试从任意一个队列中获取数据
+            for (UniqueLinkedBlockingQueue<EntityChangeListener.DbChangeEvent<BaseAggregationRoot>> queue : QUEUE_MAP.values()) {
+                if (queue != null && !queue.isEmpty()) {
+                    return queue.peek();
+                }
+            }
+            // 如果所有队列都为空，返回null
+            return null;
+        }
+        
+        // 原逻辑不变
         UniqueLinkedBlockingQueue<EntityChangeListener.DbChangeEvent<BaseAggregationRoot>> queue =
                 QUEUE_MAP.getOrDefault(nodeId, null);
         return ObjectUtils.isEmpty(queue) ? null : queue.peek();

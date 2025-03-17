@@ -129,6 +129,11 @@ public class ApiResourceCodeConstants {
     public static final String PRJ_PSI_ADD_TABLE = "PRJ_PSI_ADD_TABLE";
     public static final String PRJ_PSI_DELETE_TABLE = "PRJ_PSI_DELETE_TABLE";
     public static final String PRJ_PSI_UPDATE_TABLE = "PRJ_PSI_UPDATE_TABLE";
+
+    /**
+     * PSI任务创建
+     */
+    public static final String PSI_JOB_CREATE = "PSI_JOB_CREATE";
 }
 
 

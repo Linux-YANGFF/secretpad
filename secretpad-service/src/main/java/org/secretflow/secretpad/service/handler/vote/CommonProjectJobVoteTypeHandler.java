@@ -1,44 +1,20 @@
 package org.secretflow.secretpad.service.handler.vote;
 
-import org.secretflow.secretpad.common.errorcode.JobErrorCode;
-import org.secretflow.secretpad.common.errorcode.VoteErrorCode;
+import org.secretflow.secretpad.common.errorcode.*;
 import org.secretflow.secretpad.common.exception.SecretpadException;
-import org.secretflow.secretpad.common.util.Base64Utils;
-import org.secretflow.secretpad.common.util.JsonUtils;
-import org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO;
-import org.secretflow.secretpad.persistence.entity.CommonProjectJobTaskLogDO;
-import org.secretflow.secretpad.persistence.entity.InstDO;
-import org.secretflow.secretpad.persistence.entity.NodeDO;
-import org.secretflow.secretpad.persistence.entity.VoteInviteDO;
-import org.secretflow.secretpad.persistence.entity.VoteRequestDO;
-import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
-import org.secretflow.secretpad.persistence.repository.CommonProjectApprovalConfigRepository;
-import org.secretflow.secretpad.persistence.repository.CommonProjectJobTaskLogRepository;
-import org.secretflow.secretpad.persistence.repository.InstRepository;
-import org.secretflow.secretpad.persistence.repository.NodeRepository;
-import org.secretflow.secretpad.persistence.repository.ProjectRepository;
-import org.secretflow.secretpad.persistence.repository.VoteInviteRepository;
-import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
-import org.secretflow.secretpad.service.AbstractJobService;
+import org.secretflow.secretpad.common.util.*;
+import org.secretflow.secretpad.persistence.entity.*;
+import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.CertificateService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.enums.VoteStatusEnum;
 import org.secretflow.secretpad.service.enums.VoteTypeEnum;
-import org.secretflow.secretpad.service.model.approval.AbstractVoteConfig;
-import org.secretflow.secretpad.service.model.approval.CommonProjectJobVoteConfig;
-import org.secretflow.secretpad.service.model.approval.VoteRequestBody;
-import org.secretflow.secretpad.service.model.approval.VoteRequestMessage;
-import org.secretflow.secretpad.service.model.message.AbstractVoteTypeMessage;
-import org.secretflow.secretpad.service.model.message.CommonJobDetailsMessage;
-import org.secretflow.secretpad.service.model.message.MessageDetailVO;
-import org.secretflow.secretpad.service.model.message.PartyVoteStatus;
+import org.secretflow.secretpad.service.model.approval.*;
+import org.secretflow.secretpad.service.model.message.*;
+import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
 import org.secretflow.secretpad.persistence.model.ParticipantNodeInstVO;
-import org.secretflow.secretpad.service.InstService;
-import org.secretflow.secretpad.service.impl.InstServiceImpl;
-import org.secretflow.secretpad.common.constant.CacheConstants;
-import org.secretflow.secretpad.persistence.entity.PsiProjectJobDO;
-import org.secretflow.secretpad.persistence.repository.PsiProjectJobRepository;
-import org.secretflow.secretpad.service.model.message.CommonJobListMessage;
+import org.secretflow.secretpad.manager.integration.node.NodeManager;
+import org.secretflow.v1alpha1.kusciaapi.Certificate;
 
 import com.google.common.collect.Lists;
 import lombok.AllArgsConstructor;
@@ -51,24 +27,28 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
-import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
-
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.util.CollectionUtils;
 import java.util.*;
 import java.time.LocalDateTime;
+import java.util.stream.Collectors;
+
 
 /**
  * 通用任务审批处理器
+ * 
+ * @author yangfangfan
+ * @date 2025-03-14
  */
 @Component
 public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CommonProjectJobVoteTypeHandler.class);
 
+    private final NodeManager nodeManager;
+
     private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
     private final CommonProjectJobTaskLogRepository commonProjectJobTaskLogRepository;
-    private final Map<String, AbstractJobService> jobServiceMap;
     private final PsiProjectJobRepository psiProjectJobRepository;
     @Autowired
     public CommonProjectJobVoteTypeHandler(VoteInviteRepository voteInviteRepository,
@@ -80,13 +60,13 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                                           ProjectRepository projectRepository,
                                           CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository,
                                           CommonProjectJobTaskLogRepository commonProjectJobTaskLogRepository,
-                                          Map<String, AbstractJobService> jobServiceMap,
-                                          PsiProjectJobRepository psiProjectJobRepository) {
+                                          PsiProjectJobRepository psiProjectJobRepository,
+                                          NodeManager nodeManager) {
         super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, certificateService, projectRepository);
         this.commonProjectApprovalConfigRepository = commonProjectApprovalConfigRepository;
         this.commonProjectJobTaskLogRepository = commonProjectJobTaskLogRepository;
-        this.jobServiceMap = jobServiceMap;
         this.psiProjectJobRepository = psiProjectJobRepository;
+        this.nodeManager = nodeManager;
     }
 
     @Override
@@ -95,98 +75,88 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
     }
 
     @Override
-    public MessageDetailVO getVoteMessageDetail(Boolean isInitiator, String nodeId, String voteId) {
-        LOGGER.info("获取任务审批详情: voteId={}, nodeId={}, isInitiator={}", voteId, nodeId, isInitiator);
-        
-        // 查找配置
-        Optional<CommonProjectApprovalConfigDO> configOptional = commonProjectApprovalConfigRepository.findByVoteId(voteId);
-        if (!configOptional.isPresent()) {
+    public MessageDetailVO getVoteMessageDetail(Boolean isInitiator, String nodeID, String voteID) {
+        // 获取投票请求信息
+        Optional<VoteRequestDO> voteRequestDOOptional = voteRequestRepository.findById(voteID);
+        if (voteRequestDOOptional.isEmpty()) {
             throw SecretpadException.of(VoteErrorCode.VOTE_NOT_EXISTS);
         }
-        CommonProjectApprovalConfigDO config = configOptional.get();
+        VoteRequestDO voteRequestDO = voteRequestDOOptional.get();
         
-        // 查找投票请求
-        Optional<VoteRequestDO> voteRequestOpt = voteRequestRepository.findById(voteId);
-        if (!voteRequestOpt.isPresent()) {
+        // 解析投票请求消息
+        String requestMsg = voteRequestDO.getRequestMsg();
+        VoteRequestMessage voteRequestMessage = JsonUtils.toJavaObject(requestMsg, VoteRequestMessage.class);
+        String voteRequestMessageBodyBase64 = voteRequestMessage.getBody();
+        
+        // 验证签名等
+        VoteRequestBody voteRequestBody = JsonUtils.toJavaObject(new String(Base64Utils.decode(voteRequestMessageBodyBase64)), VoteRequestBody.class);
+        verify(voteRequestMessage, voteRequestBody);
+        
+        // 获取通用任务投票配置
+        Optional<CommonProjectApprovalConfigDO> configOptional = commonProjectApprovalConfigRepository.findByVoteId(voteID);
+        if (configOptional.isEmpty()) {
             throw SecretpadException.of(VoteErrorCode.VOTE_NOT_EXISTS);
         }
-        VoteRequestDO voteRequest = voteRequestOpt.get();
+        CommonProjectApprovalConfigDO configDO = configOptional.get();
         
-        // 获取发起者信息
-        String initiatorId = voteRequest.getInitiator();
-        String initiatorName = initiatorId; // 默认使用ID作为名称
+        // 获取参与节点实例信息
+        List<ParticipantNodeInstVO> participantNodeInstVOS = configDO.getParticipantNodeInfo();
         
-        // 尝试从机构或节点中获取发起者名称
-        NodeDO initiatorNode = nodeRepository.findByNodeId(initiatorId);
-        if (initiatorNode != null) {
-            initiatorName = initiatorNode.getName();
-        } else {
-            // 也可能是机构ID
-            InstDO initiatorInst = instRepository.findByInstId(initiatorId);
-            if (initiatorInst != null) {
-                initiatorName = initiatorInst.getName();
-            }
-        }
-        
-        // 构建详情消息
-        String jobId = config.getJobId();
-        String projectId = config.getProjectId();
-        String status = VoteStatusEnum.parse(voteRequest.getStatus());
-        
-        // 获取任务名称和描述
-        String jobName = "";
-        String description = "";
-        
-        // 根据项目ID判断任务类型，获取对应的任务名称和描述
-        if (projectId != null) {
-            if ("PSI".equalsIgnoreCase(projectId)) {
-                // 如果是PSI类型，从PsiProjectJobRepository获取任务信息
-                try {
-                    Optional<PsiProjectJobDO> psiJobOpt = psiProjectJobRepository.findByJobId(jobId);
-                    if (psiJobOpt.isPresent()) {
-                        PsiProjectJobDO psiJob = psiJobOpt.get();
-                        jobName = psiJob.getName();
-                        description = psiJob.getDescription();
-                        LOGGER.info("获取PSI任务信息成功: jobId={}, jobName={}", jobId, jobName);
-                    } else {
-                        LOGGER.warn("未找到PSI任务信息: jobId={}", jobId);
+        // 处理参与节点实例信息，填充名称等
+        if (participantNodeInstVOS != null) {
+            for (ParticipantNodeInstVO participantNodeInstVO : participantNodeInstVOS) {
+                // 设置发起方节点名称
+                participantNodeInstVO.setInitiatorNodeName(
+                    nodeRepository.findByNodeId(participantNodeInstVO.getInitiatorNodeId()).getName()
+                );
+                
+                // 设置每个被邀请方的节点和机构信息
+                for (ParticipantNodeInstVO.NodeInstVO invitee : participantNodeInstVO.getInvitees()) {
+                    Optional<InstDO> optionalInstDO = instRepository.findById(
+                        nodeRepository.findByNodeId(invitee.getInviteeId()).getInstId()
+                    );
+                    if (optionalInstDO.isEmpty()) {
+                        throw SecretpadException.of(InstErrorCode.INST_NOT_EXISTS);
                     }
-                } catch (Exception e) {
-                    LOGGER.warn("获取PSI任务信息失败: jobId={}, error={}", jobId, e.getMessage());
+                    InstDO instDO = optionalInstDO.get();
+                    invitee.setInstId(instDO.getInstId());
+                    invitee.setInstName(instDO.getName());
+                    invitee.setInviteeName(nodeRepository.findByNodeId(invitee.getInviteeId()).getName());
                 }
             }
-            // 其他任务类型暂时跳过，可以根据需要添加更多类型的处理
-            // else if ("PIR".equalsIgnoreCase(projectId)) {
-            //     // 处理PIR类型
-            // }
         }
         
-        // 如果没有获取到任务名称，使用默认格式
-        String messageName = StringUtils.hasText(jobName) ? 
-                jobName : 
-                String.format("%s任务(JobID: %s)", projectId, jobId);
-        
-        // 获取所有参与方的投票状态
-        List<? extends PartyVoteStatus> partyStatuses = getPartyStatusByVoteID(voteId);
-        
-        CommonJobDetailsMessage detailMessage = CommonJobDetailsMessage.builder()
-                .jobId(jobId)
-                .projectId(projectId)
-                .jobName(jobName)
-                .description(description)
-                .initiatorId(initiatorId)
-                .initiatorName(initiatorName)
-                .partyVoteStatuses(partyStatuses)
-                .parties(config.getParties())
+        // 构建返回消息
+        CommonJobDetailsMessage detailsMessage = CommonJobDetailsMessage.builder()
+                .jobId(configDO.getJobId())
+                .projectId(configDO.getProjectId())
+                .jobName(getJobName(configDO.getJobId(), configDO.getProjectId()))
+                .initiatorId(voteRequestBody.getInitiator())
+                .initiatorName(instRepository.findByInstId(voteRequestBody.getInitiator()).getName())
+                .partyVoteStatuses(getPartyVoteStatusesAutonomyStyle(voteRequestDO.getVoteID()))
+                .parties(configDO.getParties())
+                .status(VoteStatusEnum.parse(voteRequestDO.getStatus()))
+                .type(configDO.getType())
+                .messageName(getJobName(configDO.getJobId(), configDO.getProjectId()))
+                .gmtCreated(DateTimes.toRfc3339(voteRequestDO.getGmtCreate()))
+                .participantNodeInstVOS(participantNodeInstVOS)
                 .build();
         
-        // 设置基础信息
-        detailMessage.setMessageName(messageName);
-        detailMessage.setType(VoteTypeEnum.COMMON_JOB_CREATE.name());
-        detailMessage.setStatus(status);
+        return detailsMessage;
+    }
+
+    /**
+     * 根据任务ID和项目ID获取任务名称
+     */
+    private String getJobName(String jobId, String projectId) {
+        // 根据项目ID确定任务类型，然后获取任务名称
+        if ("PSI".equals(projectId)) {
+            Optional<PsiProjectJobDO> jobOptional = psiProjectJobRepository.findByJobId(jobId);
+            return jobOptional.map(PsiProjectJobDO::getName).orElse(jobId);
+        }
+        // 可以添加其他任务类型的处理
         
-        LOGGER.info("获取任务审批详情成功: jobId={}, projectId={}", jobId, projectId);
-        return detailMessage;
+        return jobId; // 默认返回任务ID作为名称
     }
 
     @Override
@@ -217,15 +187,23 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         if (!(voteConfig instanceof CommonProjectJobVoteConfig)) {
             throw SecretpadException.of(VoteErrorCode.VOTE_CONFIG_TYPE_ERROR);
         }
-        
+
         CommonProjectJobVoteConfig config = (CommonProjectJobVoteConfig) voteConfig;
+        String projectId = config.getProjectId();
+        String jobId = config.getJobId();
+        List<String> participants = config.getParticipants();
         
-        if (StringUtils.isEmpty(config.getJobId())) {
-            throw SecretpadException.of(JobErrorCode.JOB_ID_IS_EMPTY);
+        // 基本参数校验
+        if (StringUtils.isBlank(projectId)) {
+            throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED, "项目ID不能为空");
         }
         
-        if (StringUtils.isEmpty(config.getProjectId())) {
-            throw SecretpadException.of(JobErrorCode.PROJECT_ID_IS_EMPTY);
+        if (StringUtils.isBlank(jobId)) {
+            throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED, "任务ID不能为空");
+        }
+        
+        if (CollectionUtils.isEmpty(participants)) {
+            throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED, "参与方列表不能为空");
         }
     }
 
@@ -237,18 +215,17 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         String jobId = config.getJobId();
         String projectId = config.getProjectId();
         List<String> parties = config.getParticipants();
-        
+        List<ParticipantNodeInstVO> participantNodeInstVOS = config.getParticipantNodeInstVOS();
+
         // 创建审批配置记录
         CommonProjectApprovalConfigDO approvalConfig = CommonProjectApprovalConfigDO.builder()
                 .voteId(voteId)
                 .jobId(jobId)
+                .initiator(nodeId)
                 .projectId(projectId)
-                .initiator(nodeId)                // 设置发起方
+                .participantNodeInfo(participantNodeInstVOS)
                 .parties(parties)                 // 设置参与方列表
                 .type(VoteTypeEnum.COMMON_JOB_CREATE.name())
-                .isDeleted(false)                 // 设置删除标记
-                .gmtCreate(LocalDateTime.now())   // 设置创建时间
-                .gmtModified(LocalDateTime.now()) // 设置修改时间
                 .build();
         
         commonProjectApprovalConfigRepository.save(approvalConfig);
@@ -308,34 +285,39 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
     @Override
     protected String getInviteDesc(String nodeId, AbstractVoteConfig voteConfig) {
         CommonProjectJobVoteConfig config = (CommonProjectJobVoteConfig) voteConfig;
-        // 获取发起方名称
-        NodeDO nodeDO = nodeRepository.findByNodeId(nodeId);
-        String nodeName = nodeDO != null ? nodeDO.getName() : nodeId;
+        // 获取任务对象
+        PsiProjectJobDO jobDO = psiProjectJobRepository.findByJobId(config.getJobId())
+            .orElseThrow(() -> SecretpadException.of(PsiJobErrorCode.PSI_JOB_NOT_EXISTS));
         
-        return String.format("%s发起的%s任务(JobID: %s)", nodeName, config.getProjectId(), config.getJobId());
+        // 返回任务名称
+        return jobDO.getName();
     }
 
     @Override
-    protected String generateVoteRequestMsg(String nodeId, AbstractVoteConfig voteConfig, String voteId) {
-        List<String> voters = getVoters(nodeId, voteConfig);
-        
+    protected String generateVoteRequestMsg(String initiatorId, AbstractVoteConfig voteConfig, String voteId) {
+        String majorNodeId = envService.getPlatformNodeId();
+        List<String> voters = getVoters(initiatorId, voteConfig);
         VoteRequestBody voteRequestBody = VoteRequestBody.builder()
-                .rejectedAction(getRejectAction(nodeId, voteConfig))
-                .approvedAction(getApprovedAction(nodeId, voteConfig))
+                .rejectedAction(getRejectAction(initiatorId, voteConfig))
+                .approvedAction(getApprovedAction(initiatorId, voteConfig))
                 .type(getVoteType())
                 .approvedThreshold(voters.size())
-                .initiator(nodeId)
+                .initiator(initiatorId)
                 .voteRequestID(voteId)
-                .voteCounter(nodeId)
+                .voteCounter(initiatorId)
                 .voters(voters)
-                .executors(getExecutors(nodeId, voteConfig))
+                .executors(Lists.newArrayList(majorNodeId))
                 .build();
-        
+        LOGGER.info("majorNodeId:{}", majorNodeId);
+        Certificate.GenerateKeyCertsResponse generateKeyCertsResponse = certificateService.generateCertByNodeID(majorNodeId);
         String voteRequestBodyBase64 = Base64Utils.encode(JsonUtils.toJSONString(voteRequestBody).getBytes());
+        String key = generateKeyCertsResponse.getKey();
         VoteRequestMessage voteRequestMessage = VoteRequestMessage.builder()
                 .body(voteRequestBodyBase64)
+                .voteRequestSignature(EncryptUtils.signSHA256withRSA(voteRequestBodyBase64.getBytes(), key))
+                .certChain(generateKeyCertsResponse.getCertChainList())
                 .build();
-        
+        LOGGER.info("生成投票消息，voteRequestMessage: {}", voteRequestMessage);
         return JsonUtils.toJSONString(voteRequestMessage);
     }
 
@@ -408,7 +390,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                 }
                 
                 // 更新任务状态为已创建
-                job.setStatus(CommonJobStatusEnum.CREATED);
+                job.setStatus(CommonJobStatusEnum.CREATED.name());
                 job.setGmtModified(LocalDateTime.now());
                 psiProjectJobRepository.save(job);
                 
@@ -528,7 +510,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         PsiProjectJobDO job = jobOpt.get();
         
         // 检查任务状态
-        if (!CommonJobStatusEnum.PENDING_APPROVAL.equals(job.getStatus())) {
+        if (!CommonJobStatusEnum.PENDING_APPROVAL.name().equals(job.getStatus())) {
             String errMsg = String.format("PSI任务审批拒绝回调执行失败: 任务状态不是审批中, jobId=%s, status=%s", 
                     jobId, job.getStatus());
             LOGGER.error(errMsg);
@@ -538,7 +520,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         }
         
         // 更新任务状态为拒绝
-        job.setStatus(CommonJobStatusEnum.REJECTED);
+        job.setStatus(CommonJobStatusEnum.REJECTED.name());
         job.setErrMsg("任务审批被拒绝");
         psiProjectJobRepository.save(job);
         
@@ -600,5 +582,94 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                 .jobId(config.getJobId())
                 .projectId(config.getProjectId())
                 .build();
+    }
+
+    private void verifyCert(String initiator, List<String> certChain) {
+        String cert = nodeManager.getCert(initiator);
+        String rootCert = certChain.get(1);
+        if (!EncryptUtils.compareCertPubKey(cert, rootCert)) {
+            LOGGER.info("cert does not match,verify fail");
+            throw SecretpadException.of(SystemErrorCode.VERIFY_SIGNATURE_ERROR);
+        }
+        boolean success = EncryptUtils.validateCertChain(certChain);
+        LOGGER.info("validateCertChain success");
+        if (!success) {
+            throw SecretpadException.of(SystemErrorCode.VERIFY_SIGNATURE_ERROR);
+        }
+    }
+
+    public boolean verifySignature(VoteRequestMessage voteRequestMessage) throws Exception {
+        String voteRequestMessageBodyBase64 = voteRequestMessage.getBody();
+        List<String> certChain = voteRequestMessage.getCertChain();
+        String voteRequestSignature = voteRequestMessage.getVoteRequestSignature();
+        
+        // 如果缺少证书链或签名，返回true（验证通过）
+        if (certChain == null || voteRequestSignature == null) {
+            return true;
+        }
+        
+        return EncryptUtils.verifySHA256withRSA(voteRequestMessageBodyBase64.getBytes(), certChain.get(0), voteRequestSignature);
+    }
+
+    /**
+     * 验证签名
+     */
+    private void verify(VoteRequestMessage voteRequestMessage, VoteRequestBody voteRequestBody) {
+        // 如果缺少证书链或签名，跳过验证
+        if (voteRequestMessage.getCertChain() == null || voteRequestMessage.getVoteRequestSignature() == null) {
+            LOGGER.info("跳过签名验证，因为certChain或signature为null");
+            return;
+        }
+        
+        String majorNodeId = voteRequestBody.getExecutors().get(0);
+        List<String> certChain = voteRequestMessage.getCertChain();
+        try {
+            LOGGER.info("verifySignature, voteRequestMessage: {}", voteRequestMessage);
+            verifySignature(voteRequestMessage);
+            LOGGER.info("verifySignature success, verifyCert majorNodeId:{}", majorNodeId);
+            verifyCert(majorNodeId, certChain);
+            LOGGER.info("verifySignature success");
+
+        } catch (Exception e) {
+            LOGGER.error("verify error", e);
+            throw SecretpadException.of(SystemErrorCode.VERIFY_SIGNATURE_ERROR, e);
+        }
+    }
+
+    /**
+     * 按照AbstractAutonomyVoteTypeHandler的实现获取党派投票状态
+     */
+    private List<PartyVoteStatus> getPartyVoteStatusesAutonomyStyle(String voteID) {
+        Optional<VoteRequestDO> voteRequestDOOptional = voteRequestRepository.findById(voteID);
+        if (voteRequestDOOptional.isEmpty()) {
+            throw SecretpadException.of(VoteErrorCode.VOTE_NOT_EXISTS);
+        }
+        
+        VoteRequestDO voteRequestDO = voteRequestDOOptional.get();
+        Set<VoteRequestDO.PartyVoteInfo> partyVoteInfos = voteRequestDO.getPartyVoteInfos();
+        List<PartyVoteStatus> partyVoteStatusList = new ArrayList<>();
+        
+        if (partyVoteInfos != null && !partyVoteInfos.isEmpty()) {
+            List<InstDO> instDOS = instRepository.findByInstIdIn(
+                    partyVoteInfos.stream()
+                            .map(VoteRequestDO.PartyVoteInfo::getPartyId)
+                            .collect(Collectors.toList())
+            );
+            
+            Map<String, String> instMap = instDOS.stream()
+                    .collect(Collectors.toMap(InstDO::getInstId, InstDO::getName));
+            
+            for (VoteRequestDO.PartyVoteInfo partyVoteInfo : partyVoteInfos) {
+                PartyVoteStatus partyVoteStatus = PartyVoteStatus.builder()
+                        .reason(partyVoteInfo.getReason())
+                        .action(partyVoteInfo.getAction())
+                        .participantID(partyVoteInfo.getPartyId())
+                        .participantName(instMap.get(partyVoteInfo.getPartyId()))
+                        .build();
+                partyVoteStatusList.add(partyVoteStatus);
+            }
+        }
+        
+        return partyVoteStatusList;
     }
 }

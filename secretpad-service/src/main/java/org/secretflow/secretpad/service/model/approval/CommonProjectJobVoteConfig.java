@@ -1,5 +1,7 @@
 package org.secretflow.secretpad.service.model.approval;
 
+import org.secretflow.secretpad.persistence.model.ParticipantNodeInstVO;
+
 import java.util.List;
 
 import jakarta.validation.constraints.NotBlank;
@@ -37,4 +39,6 @@ public class CommonProjectJobVoteConfig extends AbstractVoteConfig {
      */
     @NotEmpty
     private List<String> participants;
+
+    private List<ParticipantNodeInstVO> participantNodeInstVOS;
 } 

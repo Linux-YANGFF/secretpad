@@ -37,6 +37,7 @@ import org.secretflow.secretpad.persistence.repository.ProjectInstRepository;
 import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
 import org.secretflow.secretpad.persistence.repository.PsiDatatableRepository;
 import org.secretflow.secretpad.persistence.repository.PsiFeatureDatatableRepository;
+import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
 
 import io.netty.channel.ChannelOption;
 import io.netty.handler.timeout.ReadTimeoutHandler;
@@ -76,8 +77,8 @@ public class P2pDataSyncConfigurable {
     private String retry;
 
     @Bean("p2pPaddingNodeService")
-    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository, CacheManager cacheManager, NodeRepository nodeRepository) {
-        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, cacheManager, nodeRepository);
+    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository, PsiJobConfigRepository psiJobConfigRepository, CacheManager cacheManager, NodeRepository nodeRepository) {
+        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, psiJobConfigRepository, cacheManager, nodeRepository);
     }
 
     @Bean
@@ -103,9 +104,8 @@ public class P2pDataSyncConfigurable {
     public AbstractDataSyncProducerTemplate producerTemplate(DataSyncConfig dataSyncConfig,
                                                              DataSyncDataBufferTemplate dataSyncDataBufferTemplate,
                                                              PaddingNodeService p2pPaddingNodeServiceImpl,
-                                                             PsiDatatableRepository psiDatatableRepository,
-                                                             PsiFeatureDatatableRepository psiFeatureDatatableRepository) {
-        return new P2pDataSyncProducerTemplate(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeServiceImpl, psiDatatableRepository, psiFeatureDatatableRepository);
+                                                             PsiJobConfigRepository psiJobConfigRepository) {
+        return new P2pDataSyncProducerTemplate(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeServiceImpl, psiJobConfigRepository);
     }
 
 

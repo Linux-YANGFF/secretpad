@@ -252,6 +252,9 @@ data:
     - org.secretflow.secretpad.persistence.entity.PsiDatatableDO
     - org.secretflow.secretpad.persistence.entity.CommonDatatableConfigDO
     - org.secretflow.secretpad.persistence.entity.CommonFeatureDatatableConfigDO
+    - org.secretflow.secretpad.persistence.entity.PsiProjectJobDO
+    - org.secretflow.secretpad.persistence.entity.PsiJobConfigDO
+    - org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO
 
 
 inner-port:

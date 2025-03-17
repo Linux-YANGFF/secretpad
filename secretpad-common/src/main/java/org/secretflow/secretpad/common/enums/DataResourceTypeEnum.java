@@ -37,7 +37,8 @@ public enum DataResourceTypeEnum {
     /**
      * PSI项目ID
      */
-    PSI_PROJECT_ID("psi_project_id", "PSI项目ID");
+    PSI_PROJECT_ID
+    ;
 
     private final String code;
     private final String desc;

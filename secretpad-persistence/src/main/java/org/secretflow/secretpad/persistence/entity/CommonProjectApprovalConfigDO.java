@@ -1,45 +1,38 @@
 package org.secretflow.secretpad.persistence.entity;
 
-import org.secretflow.secretpad.persistence.converter.BaseObjectListJsonConverter;
 import org.secretflow.secretpad.persistence.converter.StringListJsonConverter;
+import org.secretflow.secretpad.persistence.converter.BaseObjectListJsonConverter;
 import org.secretflow.secretpad.persistence.model.ParticipantNodeInstVO;
+
 import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.DynamicInsert;
-import org.hibernate.annotations.DynamicUpdate;
-import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.Where;
-import org.springframework.util.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.time.LocalDateTime;
-import java.util.List;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.Setter;   
+import lombok.ToString;
+import lombok.AllArgsConstructor;
+import lombok.NoArgsConstructor;
 import java.util.ArrayList;
+import java.util.List;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 /**
  * 通用任务审批配置实体
  */
-@Entity
-@Getter
-@Setter
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-@Table(name = "common_project_approval_config")
-@SQLDelete(sql = "update common_project_approval_config set is_deleted = 1 where id = ?")
-@Where(clause = "is_deleted = 0")
-@DynamicInsert
-@DynamicUpdate
+
+ @Entity
+ @Builder
+ @AllArgsConstructor
+ @NoArgsConstructor
+ @Setter
+ @Getter
+ @Table(name = "common_project_approval_config")
+ @ToString
 public class CommonProjectApprovalConfigDO extends BaseAggregationRoot<CommonProjectApprovalConfigDO>{
-    
+
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Integer id;
-    
-    /**
-     * 投票ID
-     */
-    @Column(name = "vote_id", nullable = false)
+    @Column(name = "vote_id", nullable = false, length = 64)
     private String voteId;
     
     /**
@@ -60,10 +53,6 @@ public class CommonProjectApprovalConfigDO extends BaseAggregationRoot<CommonPro
     @Column(name = "parties")
     @Convert(converter = StringListJsonConverter.class)
     private List<String> parties;
-
-    // @Column(name = "participant_node_info")
-    // @Convert(converter = ParticipantNodeInstConverter.class)
-    // private List<ParticipantNodeInstVO> participantNodeInfo;
     
     /**
      * 项目ID (对应任务类型，如PSI, PIR等)
@@ -78,44 +67,43 @@ public class CommonProjectApprovalConfigDO extends BaseAggregationRoot<CommonPro
     private String jobId;
     
     /**
-     * invite a new party of project,this is new party nodeId
+     * 邀请的节点ID
      */
     @Column(name = "invite_node_id", length = 64)
     private String inviteNodeId;
-    // @Converter
-    // public static class ParticipantNodeInstConverter extends BaseObjectListJsonConverter<ParticipantNodeInstVO> {
-    //     public ParticipantNodeInstConverter() {
-    //         super(ParticipantNodeInstVO.class);
-    //     }
-    // }
-    
+
     /**
-     * 是否删除
+     * 参与者节点信息
+     */
+    @Column(name = "participant_node_info")
+    @Convert(converter = ParticipantNodeInstConverter.class)
+    private List<ParticipantNodeInstVO> participantNodeInfo;
+
+    /**
+     * 是否已删除
      */
     @Column(name = "is_deleted", nullable = false)
-    private Boolean isDeleted;
-    
-    /**
-     * 创建时间
-     */
-    @Column(name = "gmt_create", nullable = false)
-    private LocalDateTime gmtCreate;
-    
-    /**
-     * 修改时间
-     */
-    @Column(name = "gmt_modified", nullable = false)
-    private LocalDateTime gmtModified;
+    private Boolean isDeleted = false;
+
+
+    @Converter
+    public static class ParticipantNodeInstConverter extends BaseObjectListJsonConverter<ParticipantNodeInstVO> {
+        public ParticipantNodeInstConverter() {
+            super(ParticipantNodeInstVO.class);
+        }
+    }
 
     @Override
+    @JsonIgnore
     public List<String> getNodeIds() {
         List<String> nodeIds = new ArrayList<>();
-        if (!CollectionUtils.isEmpty(parties)) {
+        if (parties != null) {
             nodeIds.addAll(parties);
         }
         if (StringUtils.isNotBlank(inviteNodeId)) {
             nodeIds.add(inviteNodeId);
         }
+        
         return nodeIds;
     }
 } 

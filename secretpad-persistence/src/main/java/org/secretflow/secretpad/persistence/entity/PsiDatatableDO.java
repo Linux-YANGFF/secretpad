@@ -41,16 +41,6 @@ public class PsiDatatableDO extends BaseAggregationRoot<PsiDatatableDO> {
         return null;
     }
 
-    // @ManyToOne(fetch = FetchType.LAZY)
-    // @JoinColumns({
-    //         @JoinColumn(name = "datatable_id", referencedColumnName = "datatable_id",
-    //                 insertable = false, updatable = false),
-    //         @JoinColumn(name = "node_id", referencedColumnName = "node_id",
-    //                 insertable = false, updatable = false)
-    // })
-    // @JsonIgnore
-    // private CommonDatatableConfigDO commonConfig;
-
     @Override
     @JsonIgnore
     public String getNodeId() {

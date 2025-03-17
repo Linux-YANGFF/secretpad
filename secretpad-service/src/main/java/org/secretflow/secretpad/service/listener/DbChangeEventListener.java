@@ -22,7 +22,6 @@ import org.secretflow.secretpad.persistence.datasync.listener.EntityChangeListen
 import org.secretflow.secretpad.persistence.entity.FeatureTableDO;
 import org.secretflow.secretpad.persistence.entity.NodeDO;
 import org.secretflow.secretpad.persistence.entity.ProjectFeatureTableDO;
-import org.secretflow.secretpad.persistence.entity.PsiDatatableDO;
 import org.secretflow.secretpad.persistence.entity.ProjectNodesInfo;
 import org.secretflow.secretpad.persistence.entity.PsiFeatureDatatableDO;
 import org.secretflow.secretpad.persistence.repository.FeatureTableRepository;
@@ -34,18 +33,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.util.CollectionUtils;
-import java.util.stream.Collectors;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
-import org.secretflow.secretpad.persistence.entity.CommonDatatableConfigDO;
-import org.secretflow.secretpad.persistence.repository.PsiDatatableRepository;
-import org.secretflow.secretpad.persistence.entity.CommonFeatureDatatableConfigDO;
-import org.secretflow.secretpad.persistence.repository.PsiFeatureDatatableRepository;
 
 /**
  * Database change event listener
@@ -61,8 +54,6 @@ public class DbChangeEventListener {
     private final ProjectNodeRepository projectNodeRepository;
     private final FeatureTableRepository featureTableRepository;
     private final DataSyncDataBufferTemplate dataSyncDataBufferTemplate;
-    private final PsiDatatableRepository psiDatatableRepository;
-    private final PsiFeatureDatatableRepository psiFeatureDatatableRepository;
     private void sync(EntityChangeListener.DbChangeEvent event) {
         if (event.getSource() instanceof ProjectFeatureTableDO) {
             ProjectNodesInfo r = event.getSource();
@@ -86,58 +77,58 @@ public class DbChangeEventListener {
                 return;
             }
             // 设置特征表信息
-            psiFeatureTable.setFeatureTable(featureTableDOOptional.get());
-            // 设置需要同步的节点ID
-            String grantNodeId = psiFeatureTable.getUpk().getGrantNodeId();
-            if (StringUtils.isEmpty(grantNodeId)) {  // 使用 CollectionUtils.isEmpty 判断集合是否为空
-                log.warn("grantNodeId is empty");
-                return;
-            }
-            event.setNodeIds(Collections.singletonList(grantNodeId));
+            ((PsiFeatureDatatableDO) psiFeatureTable).setFeatureTable(featureTableDOOptional.get());
+            // // 设置需要同步的节点ID
+            // String grantNodeId = psiFeatureTable.getUpk().getGrantNodeId();
+            // if (StringUtils.isEmpty(grantNodeId)) {  // 使用 CollectionUtils.isEmpty 判断集合是否为空
+            //     log.warn("grantNodeId is empty");
+            //     return;
+            // }
+            // event.setNodeIds(Collections.singletonList(grantNodeId));
         }
-        if (event.getSource() instanceof PsiDatatableDO) {
-            PsiDatatableDO psiDatatable = (PsiDatatableDO) event.getSource();
-            // 设置需要同步的节点ID
-            String grantNodeId = psiDatatable.getUpk().getGrantNodeId();
-            if (StringUtils.isEmpty(grantNodeId)) {  // 使用 CollectionUtils.isEmpty 判断集合是否为空
-                log.warn("grantNodeId is empty");
-                return;
-            }
-            event.setNodeIds(Collections.singletonList(grantNodeId));
-            log.warn("in DbChangeEventListener PsiDatatableDO NodeIds {}", event.getNodeIds());
-        }
-        if (event.getSource() instanceof CommonDatatableConfigDO) {
-            CommonDatatableConfigDO config = (CommonDatatableConfigDO) event.getSource();
-            String datatableId = config.getUpk().getDatatableId();
+        // if (event.getSource() instanceof PsiDatatableDO) {
+        //     PsiDatatableDO psiDatatable = (PsiDatatableDO) event.getSource();
+        //     // 设置需要同步的节点ID
+        //     String grantNodeId = psiDatatable.getUpk().getGrantNodeId();
+        //     if (StringUtils.isEmpty(grantNodeId)) {  // 使用 CollectionUtils.isEmpty 判断集合是否为空
+        //         log.warn("grantNodeId is empty");
+        //         return;
+        //     }
+        //     event.setNodeIds(Collections.singletonList(grantNodeId));
+        //     log.warn("in DbChangeEventListener PsiDatatableDO NodeIds {}", event.getNodeIds());
+        // }
+        // if (event.getSource() instanceof CommonDatatableConfigDO) {
+        //     CommonDatatableConfigDO config = (CommonDatatableConfigDO) event.getSource();
+        //     String datatableId = config.getUpk().getDatatableId();
             
-            // 查询对应的 PsiDatatableDO 获取 grantNodeId
-            List<PsiDatatableDO> psiDatatable = psiDatatableRepository
-                .findAllByDatatableIdAndNodeId(datatableId, config.getNodeId());
+        //     // 查询对应的 PsiDatatableDO 获取 grantNodeId
+        //     List<PsiDatatableDO> psiDatatable = psiDatatableRepository
+        //         .findAllByDatatableIdAndNodeId(datatableId, config.getNodeId());
                 
-            if (!CollectionUtils.isEmpty(psiDatatable)) {
-                List<String> grantNodeIds = psiDatatable.stream()
-                    .map(PsiDatatableDO::getGrantNodeId)
-                    .collect(Collectors.toList());
-                event.setNodeIds(grantNodeIds);
-            }
-            return;
-        }
-        if (event.getSource() instanceof CommonFeatureDatatableConfigDO) {
-            CommonFeatureDatatableConfigDO config = (CommonFeatureDatatableConfigDO) event.getSource();
-            String featureTableId = config.getUpk().getFeatureTableId();
+        //     if (!CollectionUtils.isEmpty(psiDatatable)) {
+        //         List<String> grantNodeIds = psiDatatable.stream()
+        //             .map(PsiDatatableDO::getGrantNodeId)
+        //             .collect(Collectors.toList());
+        //         event.setNodeIds(grantNodeIds);
+        //     }
+        //     return;
+        // }
+        // if (event.getSource() instanceof CommonFeatureDatatableConfigDO) {
+        //     CommonFeatureDatatableConfigDO config = (CommonFeatureDatatableConfigDO) event.getSource();
+        //     String featureTableId = config.getUpk().getFeatureTableId();
             
-            // 查询对应的 PsiFeatureDatatableDO 获取 grantNodeId
-            List<PsiFeatureDatatableDO> psiFeatureDatatable = psiFeatureDatatableRepository
-                .findByFeatureTableIdAndNodeId(featureTableId, config.getNodeId());
+        //     // 查询对应的 PsiFeatureDatatableDO 获取 grantNodeId
+        //     List<PsiFeatureDatatableDO> psiFeatureDatatable = psiFeatureDatatableRepository
+        //         .findByFeatureTableIdAndNodeId(featureTableId, config.getNodeId());
                 
-            if (!CollectionUtils.isEmpty(psiFeatureDatatable)) {
-                List<String> grantNodeIds = psiFeatureDatatable.stream()
-                    .map(PsiFeatureDatatableDO::getGrantNodeId)
-                    .collect(Collectors.toList());
-                event.setNodeIds(grantNodeIds);
-            }
-            return;
-        }
+        //     if (!CollectionUtils.isEmpty(psiFeatureDatatable)) {
+        //         List<String> grantNodeIds = psiFeatureDatatable.stream()
+        //             .map(PsiFeatureDatatableDO::getGrantNodeId)
+        //             .collect(Collectors.toList());
+        //         event.setNodeIds(grantNodeIds);
+        //     }
+        //     return;
+        // }
         
         if (event.getSource() instanceof NodeDO) {
             log.info("*** get data sync , filter {} will be send", SseSession.sessionMap.keySet());

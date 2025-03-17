@@ -225,7 +225,9 @@ public abstract class AbstractAutonomyVoteTypeHandler extends AbstractVoteTypeHa
         String majorNodeId = voteRequestBody.getExecutors().get(0);
         List<String> certChain = voteRequestMessage.getCertChain();
         try {
+            LOGGER.info("verifySignature, voteRequestMessage: {}", voteRequestMessage);
             verifySignature(voteRequestMessage);
+            LOGGER.info("verifySignature success, verifyCert majorNodeId:{}", majorNodeId);
             verifyCert(majorNodeId, certChain);
             LOGGER.info("verifySignature success");
 
