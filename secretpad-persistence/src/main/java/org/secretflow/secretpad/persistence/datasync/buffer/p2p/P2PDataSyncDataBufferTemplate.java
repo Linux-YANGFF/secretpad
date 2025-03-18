@@ -38,6 +38,7 @@ import org.springframework.util.ResourceUtils;
 import java.io.*;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -66,12 +67,13 @@ public class P2PDataSyncDataBufferTemplate extends DataSyncDataBufferTemplate {
         if (CollectionUtils.isEmpty(nodeIds)) {
             return;
         }
+
         nodeIds.forEach(nodeId -> {
             if (nodeId.equals(P2pDataSyncProducerTemplate.instId)) {
                 return;
             }
             event.setDstNode(nodeId);
-            log.debug("p2pDayaSyncDataBufferTemplate push data {} {}", nodeId, event);
+            log.info("p2pDayaSyncDataBufferTemplate push data {} {}", nodeId, event);
             UniqueLinkedBlockingQueue<EntityChangeListener.DbChangeEvent<BaseAggregationRoot>> queue = QUEUE_MAP.getOrDefault(nodeId, new UniqueLinkedBlockingQueue<>());
             Iterator<EntityChangeListener.DbChangeEvent<BaseAggregationRoot>> iterator = queue.iterator();
             while (iterator.hasNext()) {
@@ -83,7 +85,7 @@ public class P2PDataSyncDataBufferTemplate extends DataSyncDataBufferTemplate {
                 }
                 if (next.getAction().equals(DbChangeAction.UPDATE.val) && next.getDType().equals(event.getDType()) && nextSource.getId().equals(eventSource.getId())) {
                     iterator.remove();
-                    log.debug("data sync queue remove some update db action {}", iterator);
+                    log.info("data sync queue remove some update db action {}", iterator);
                 }
             }
             try {
@@ -98,13 +100,42 @@ public class P2PDataSyncDataBufferTemplate extends DataSyncDataBufferTemplate {
     }
 
     /**
-     * pop data at first of buffer
+     * 从缓冲区获取数据（不移除）
+     * 当 nodeId 为 null 时，尝试从任一队列获取一条数据
      */
     @Override
     public EntityChangeListener.DbChangeEvent<BaseAggregationRoot> peek(String nodeId) throws InterruptedException {
+        // 当 nodeId 为 null 时，尝试从任何一个非空队列中获取数据
+        if (nodeId == null) {
+            // 如果没有队列，返回 null
+            if (QUEUE_MAP.isEmpty()) {
+                log.debug("数据同步缓冲区为空，没有可用队列");
+                return null;
+            }
+            
+            // 尝试从任意一个非空队列中获取数据
+            for (Map.Entry<String, UniqueLinkedBlockingQueue<EntityChangeListener.DbChangeEvent<BaseAggregationRoot>>> entry : QUEUE_MAP.entrySet()) {
+                UniqueLinkedBlockingQueue<EntityChangeListener.DbChangeEvent<BaseAggregationRoot>> queue = entry.getValue();
+                if (queue != null && !queue.isEmpty()) {
+                    log.debug("从节点 {} 队列中获取同步数据", entry.getKey());
+                    return queue.peek();
+                }
+            }
+            
+            return null;
+        }
+        
+        // 获取指定节点的队列
         UniqueLinkedBlockingQueue<EntityChangeListener.DbChangeEvent<BaseAggregationRoot>> queue =
                 QUEUE_MAP.getOrDefault(nodeId, null);
-        return ObjectUtils.isEmpty(queue) ? null : queue.peek();
+        
+        // 如果队列不存在或为空，返回 null
+        if (ObjectUtils.isEmpty(queue) || queue.isEmpty()) {
+            log.debug("节点 {} 的数据同步队列为空", nodeId);
+            return null;
+        }
+        
+        return queue.peek();
     }
 
     /**

@@ -27,6 +27,7 @@ import org.secretflow.secretpad.persistence.repository.ProjectApprovalConfigRepo
 import org.secretflow.secretpad.persistence.repository.ProjectInstRepository;
 import org.secretflow.secretpad.persistence.repository.PsiDatatableRepository;
 import org.secretflow.secretpad.persistence.repository.PsiFeatureDatatableRepository;
+import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
 import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -60,6 +61,8 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
 
     private final PsiFeatureDatatableRepository psiFeatureDatatableRepository;
 
+    private final PsiJobConfigRepository psiJobConfigRepository;
+
     private final CacheManager cacheManager;
 
     private final NodeRepository nodeRepository;
@@ -71,13 +74,36 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
         List<String> nodeIds = new ArrayList<>();
 
         // 处理特殊情况
-        if (event.getSource() instanceof VoteRequestDO || event.getSource() instanceof VoteInviteDO) {
+        if (event.getSource() instanceof VoteRequestDO || event.getSource() instanceof VoteInviteDO
+            || event.getSource() instanceof CommonProjectApprovalConfigDO) {
             nodeIds = event.getNodeIds();
         }
 
-        // if (event.getAction() == "remove" && event.getSource() instanceof CommonDatatableConfigDO) {
+        if (event.getSource() instanceof PsiProjectJobDO) {
+            PsiProjectJobDO source = (PsiProjectJobDO) event.getSource();
+            List<String> psiNodeIds = psiJobConfigRepository.findByJobId(source.getUpk().getJobId())
+                .map(PsiJobConfigDO::getNodeIds)
+                .orElse(Collections.emptyList());
+            
+            if (!CollectionUtils.isEmpty(psiNodeIds)) {
+                // 转换为节点实例ID
+                List<String> psiInstIds = nodeRepository.findInstIdsByNodeIds(psiNodeIds);
+                if (!CollectionUtils.isEmpty(psiInstIds)) {
+                    nodeIds.addAll(psiInstIds);
+                    log.debug("添加PSI任务节点实例IDs: {}", psiInstIds);
+                }
+            }
+        }
 
-        // }
+        if (event.getSource() instanceof PsiJobConfigDO) {
+            PsiJobConfigDO source = (PsiJobConfigDO) event.getSource();
+            nodeIds = nodeRepository.findInstIdsByNodeIds(source.getNodeIds());
+        }
+
+        if (event.getSource() instanceof CommonProjectJobTaskLogDO) {
+            CommonProjectJobTaskLogDO source = (CommonProjectJobTaskLogDO) event.getSource();
+            nodeIds = nodeRepository.findInstIdsByNodeIds(source.getNodeIds());
+        }
         
         // 处理删除操作的特殊情况，避免查询已删除的数据
         if (DbChangeAction.REMOVE.getVal().equals(event.getAction())) {
@@ -87,11 +113,8 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
                 CommonFeatureDatatableConfigDO.class.getTypeName().equals(dType)) && 
                 event.getNodeIds() != null && !event.getNodeIds().isEmpty()) {
                 
-                log.debug("处理数据表删除同步事件: {}, 节点: {}", dType, event.getNodeIds());
-                
                 // 对于删除操作，直接使用已经设置的 nodeIds 进行实例 ID 转换
                 nodeIds = nodeRepository.findInstIdsByNodeIds(event.getNodeIds());
-                log.debug("删除同步转换后的节点实例ID: {}", nodeIds);
             }
         }
 
@@ -111,12 +134,7 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
                     .forEach(allNodeIds::add);
                 
                 // 将节点名称转换为实例ID
-                log.debug("CommonDatatableConfigDO sync nodeIds before conversion: {}", allNodeIds);
                 nodeIds = nodeRepository.findInstIdsByNodeIds(new ArrayList<>(allNodeIds));
-                
-                // 设置最终的节点列表
-                // event.setNodeIds(nodeIds);
-                log.debug("CommonDatatableConfigDO sync nodeIds after conversion: {}", nodeIds);
             }
         }
 
@@ -134,12 +152,7 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
                     .forEach(allNodeIds::add);
                 
                 // 将节点名称转换为实例ID
-                log.debug("CommonFeatureDatatableConfigDO sync nodeIds before conversion: {}", allNodeIds);
                 nodeIds = nodeRepository.findInstIdsByNodeIds(new ArrayList<>(allNodeIds));
-                
-                // 设置最终的节点列表
-                // event.setNodeIds(nodeIds);
-                log.debug("CommonFeatureDatatableConfigDO sync nodeIds after conversion: {}", nodeIds);
             }
         }
 
@@ -149,7 +162,7 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
 
         // 处理有 projectId 的情况
         String projectId = event.getProjectId();
-        if (StringUtils.isNotEmpty(projectId)) {
+        if (StringUtils.isNotEmpty(projectId) && !(event.getSource() instanceof CommonProjectApprovalConfigDO)) {
             List<ProjectInstDO> pis = projectInstRepository.findByUpkProjectId(projectId);
             if (!CollectionUtils.isEmpty(pis)) {
                 for (ProjectInstDO p : pis) {

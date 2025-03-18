@@ -14,6 +14,9 @@ import java.util.List;
 
 /**
  * PSI数据表授权实体类
+ *
+ * @author yangfangfan
+ * @date 2025/03/05
  */
 @Entity
 @Builder
@@ -37,16 +40,6 @@ public class PsiDatatableDO extends BaseAggregationRoot<PsiDatatableDO> {
         // PSI数据表不属于特定项目，返回null
         return null;
     }
-
-    // @ManyToOne(fetch = FetchType.LAZY)
-    // @JoinColumns({
-    //         @JoinColumn(name = "datatable_id", referencedColumnName = "datatable_id",
-    //                 insertable = false, updatable = false),
-    //         @JoinColumn(name = "node_id", referencedColumnName = "node_id",
-    //                 insertable = false, updatable = false)
-    // })
-    // @JsonIgnore
-    // private CommonDatatableConfigDO commonConfig;
 
     @Override
     @JsonIgnore

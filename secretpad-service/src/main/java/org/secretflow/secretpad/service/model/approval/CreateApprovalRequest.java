@@ -38,7 +38,7 @@ public class CreateApprovalRequest {
     private String initiatorId;
 
 
-    @OneOfType(types = {"TEE_DOWNLOAD", "NODE_ROUTE", "PROJECT_CREATE", "PROJECT_ARCHIVE"})
+    @OneOfType(types = {"TEE_DOWNLOAD", "NODE_ROUTE", "PROJECT_CREATE", "PROJECT_ARCHIVE", "COMMON_JOB_CREATE"})
     @NotBlank
     private String voteType;
 
@@ -52,7 +52,8 @@ public class CreateApprovalRequest {
             @JsonSubTypes.Type(value = NodeRouteVoteConfig.class, name = "NODE_ROUTE"),
             @JsonSubTypes.Type(value = TeeDownLoadVoteConfig.class, name = "TEE_DOWNLOAD"),
             @JsonSubTypes.Type(value = ProjectCreateApprovalConfig.class, name = "PROJECT_CREATE"),
-            @JsonSubTypes.Type(value = ProjectArchiveConfig.class, name = "PROJECT_ARCHIVE")
+            @JsonSubTypes.Type(value = ProjectArchiveConfig.class, name = "PROJECT_ARCHIVE"),
+            @JsonSubTypes.Type(value = CommonProjectJobVoteConfig.class, name = "COMMON_JOB_CREATE")
 
     })
     private @Valid AbstractVoteConfig voteConfig;

@@ -51,7 +51,7 @@ public class MessageDetailRequest {
     @NotNull
     private Boolean isInitiator;
 
-    @OneOfType(types = {"TEE_DOWNLOAD", "NODE_ROUTE", "PROJECT_CREATE", "PROJECT_ARCHIVE"})
+    @OneOfType(types = {"TEE_DOWNLOAD", "NODE_ROUTE", "PROJECT_CREATE", "PROJECT_ARCHIVE", "COMMON_JOB_CREATE"})
     @NotBlank
     private String voteType;
 

@@ -690,25 +690,6 @@ create table if not exists `project_schedule_job`
 create unique index if not exists `upk_project_schedule_job_id` on project_schedule_job (`project_id`, `job_id`);
 create unique index if not exists `upk_schedule_job_id` on project_schedule_job (`job_id`); -- Kuscia，Job unique
 
-create table if not exists `psi_project`
-(
-    `id`               int auto_increment primary key,
-    `psi_project_id`   varchar(64) not null, -- project ID
-    `name`             varchar(256) not null, -- project name
-    `project_info`     text, -- tee dag runtimeParams
-    `description`      text default null, -- project description
-    `kusia_param_id`   int, -- kusia config
-    `owner_id`         varchar(64) default '' not null,
-    `status`           tinyint(1) default '0' not null, -- archive flag
-    `owner_datatable_id`     varchar(64)            not null,
-    `partner_datatable_id`   varchar(64)            not null,
-    `is_deleted`       tinyint(1) default '0' not null, -- delete flag
-    `gmt_create`       datetime default current_timestamp not null, -- create time
-    `gmt_modified`     datetime default current_timestamp not null  -- modified time
-);
-create unique index `upk_psi_project_id` on `psi_project` (`psi_project_id`);
-create index `key_psi_project_name` on `psi_project` (`name`);
-
 CREATE TABLE `psi_datatable`
 (
     id              integer primary key autoincrement,
@@ -761,39 +742,74 @@ CREATE TABLE `common_feature_datatable_config`
 );
 CREATE UNIQUE INDEX `upk_common_feature_datatable_config_id` on common_feature_datatable_config (`datatable_id`, `node_id`);
 
-create table if not exists `psi_project_node`
-(
-    `id`               int auto_increment primary key,
-    `psi_project_id`   varchar(64) not null,
-    `node_id`          varchar(64) not null,
-    `is_deleted`       tinyint(1) default '0' not null, -- delete flag
-    `gmt_create`       datetime default current_timestamp not null, -- create time
-    `gmt_modified`     datetime default current_timestamp not null  -- modified time
+CREATE TABLE IF NOT EXISTS `psi_project_job` (
+    `id`                INTEGER PRIMARY KEY AUTOINCREMENT,
+    `project_id`        VARCHAR(64) NOT NULL DEFAULT 'PSI',          -- 固定为"PSI"
+    `job_id`            VARCHAR(64) NOT NULL,                        -- Kuscia任务ID
+    `name`              VARCHAR(40) NOT NULL,                        -- 任务名称
+    `description`       VARCHAR(256) DEFAULT '',                     -- 任务描述
+    `status`            VARCHAR(32) NOT NULL,                        -- 任务状态: CREATED, RUNNING, SUCCEEDED, FAILED
+    `err_msg`           TEXT,                                        -- 错误信息
+    `start_time`        DATETIME DEFAULT NULL,                       -- 开始时间
+    `finished_time`     DATETIME DEFAULT NULL,                       -- 完成时间
+    `is_deleted`        TINYINT(1) DEFAULT '0' NOT NULL,             -- 删除标记
+    `gmt_create`        DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
+    `gmt_modified`      DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL  -- 修改时间
 );
-create unique index `upk_psi_project_node_id` on `psi_project_node` (`psi_project_id`, `node_id`);
+create unique index `upk_psi_project_job_id` on psi_project_job (`project_id`, `job_id`);
 
-create table if not exists `psi_project_job`
-(
-    `id`            int auto_increment primary key,
-    `psi_project_id`    varchar(64) not null,
-    `job_id`        varchar(64) not null,
-    `status`        varchar(32) not null, -- Job status
-    `err_msg`       text, -- err_msg
-    `finished_time` datetime default null, -- finished_time
-    `is_deleted`    tinyint(1) default '0' not null, -- delete flag
-    `log`           text not null,
-    `gmt_create`    datetime default current_timestamp not null, -- create time
-    `gmt_modified`  datetime default current_timestamp not null -- modified time
+CREATE TABLE IF NOT EXISTS `psi_job_config` (
+    `id`                     INTEGER PRIMARY KEY AUTOINCREMENT,
+    `job_id`                 VARCHAR(64) NOT NULL,                     -- 关联的任务ID
+    `initiator_node_id`      VARCHAR(64) NOT NULL,                     -- 发起方节点ID
+    `partner_node_id`        VARCHAR(64) NOT NULL,                     -- 参与方节点ID
+    `initiator_datatable_id` VARCHAR(64) NOT NULL,                   -- 发起方数据表ID
+    `partner_datatable_id`   VARCHAR(64) NOT NULL,                   -- 参与方数据表ID
+    `code_name`              VARCHAR(64) NOT NULL,                     -- 任务代码名称
+    `node_def`               TEXT DEFAULT '',                          -- 节点定义
+    `sf_datasource_config`   TEXT DEFAULT '',                          -- 数据源配置
+    `attr_paths`             TEXT DEFAULT '',                          -- 属性路径
+    `attrs`                  TEXT DEFAULT '',                          -- 属性
+    `domain`                 VARCHAR(64) NOT NULL,                     -- 域ID
+    `version`                VARCHAR(64) NOT NULL,                     -- 版本
+    `receiver_parties`       TEXT,                                     -- 接收方列表（JSON数组）
+    `sf_input_ids`           TEXT,                                     -- 输入文件配置（JSON）
+    `sf_output_ids`          TEXT,                                     -- 输出文件配置（JSON）
+    `sf_output_uris`         TEXT,                                     -- 输出文件配置（JSON）
+    `is_deleted`             TINYINT(1) DEFAULT '0' NOT NULL,          -- 删除标记
+    `gmt_create`             DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
+    `gmt_modified`           DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL -- 修改时间
 );
+create unique index `upk_psi_job_config_id` on psi_job_config (`job_id`, `initiator_node_id`, `partner_node_id`);
 
-create table if not exists `psi_project_approval_config`
+create table if not exists `common_project_job_task_log`
 (
-    `id`             int auto_increment primary key,
+    `id`         INTEGER PRIMARY KEY AUTOINCREMENT,
+    `project_id` varchar(64) not null,
+    `job_id`     varchar(64) not null,
+    `log_level`  VARCHAR(16) NOT NULL,                       -- 日志级别: INFO, WARN, ERROR
+    `log_time`   DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 日志时间
+    `log_message` TEXT NOT NULL,                              -- 日志消息
+    `initiator_id`      VARCHAR(64) NOT NULL,                  -- 发起方节点ID
+    `party_id`   VARCHAR(64),                                -- 参与方ID
+    `task_phase` VARCHAR(32),                                -- 任务阶段
+    `is_deleted` TINYINT(1) DEFAULT '0' NOT NULL,            -- 删除标记
+    `gmt_create` DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
+    `gmt_modified`   DATETIME default CURRENT_TIMESTAMP not null
+);
+create unique index `upk_common_project_job_task_log_id` on common_project_job_task_log (`project_id`, `job_id`);
+
+create table if not exists `common_project_approval_config`
+(
+    `id`             INTEGER PRIMARY KEY AUTOINCREMENT,
     `vote_id`        varchar(64) not null, -- unique vote id
     `initiator`      varchar(64) not null, -- vote initiator
+    `type`           varchar(16) not null, -- vote type
     `parties`        text default null, -- all parties node id
-    `psi_project_id` varchar(64) default null, -- projectID
+    `project_id`     varchar(64) default null, -- projectID
+    `job_id`         varchar(64) default null, -- job id
     `invite_node_id` varchar(64) default null,
+    `participant_node_info` text default null,
     `is_deleted`     tinyint(1) default '0' not null, -- delete flag
     `gmt_create`     datetime default current_timestamp not null,
     `gmt_modified`   datetime default current_timestamp not null

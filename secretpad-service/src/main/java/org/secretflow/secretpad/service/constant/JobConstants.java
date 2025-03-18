@@ -16,6 +16,9 @@
 
 package org.secretflow.secretpad.service.constant;
 
+import java.util.Arrays;
+import java.util.List;
+
 /**
  * Job Constants
  *
@@ -31,4 +34,8 @@ public class JobConstants {
     public static final String SECRETFLOW_SERVING_IMAGE = "sf-serving-image";
 
     public static final String SCQL_IMAGE = "scql-image";
+
+    public static final List<String> JOB_TYPES = Arrays.asList("PSI", "PIR");
+
+    public static final String JOB_TYPE_PSI = "PSI";
 }

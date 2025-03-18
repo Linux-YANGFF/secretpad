@@ -1,0 +1,533 @@
+package org.secretflow.secretpad.service.impl;
+
+import org.secretflow.secretpad.common.errorcode.GraphErrorCode;
+import org.secretflow.secretpad.common.errorcode.PsiJobErrorCode;
+import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
+import org.secretflow.secretpad.common.exception.SecretpadException;
+import org.secretflow.secretpad.common.util.*;
+import org.secretflow.secretpad.common.constant.KusciaDataSourceConstants;
+import org.secretflow.secretpad.manager.integration.node.AbstractNodeManager;
+import org.secretflow.secretpad.manager.integration.noderoute.AbstractNodeRouteManager;
+import org.secretflow.secretpad.persistence.entity.*;
+import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
+import org.secretflow.secretpad.persistence.repository.*;
+import org.secretflow.secretpad.service.PsiJobService;
+import org.secretflow.secretpad.service.model.psi.*;
+import org.secretflow.secretpad.service.ProjectJobLogService;
+import org.secretflow.secretpad.service.util.AutonomyNodeRouteUtil;
+import org.secretflow.secretpad.common.constant.PsiJobConstants;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * PSI任务服务实现类
+ *
+ * @author yangfangfan
+ * @date 2025/03/10
+ */
+@Service
+public class PsiJobServiceImpl implements PsiJobService {
+
+    private final static Logger LOGGER = LoggerFactory.getLogger(PsiJobServiceImpl.class);
+
+    @Autowired
+    private PsiProjectJobRepository psiProjectJobRepository;
+
+    @Autowired
+    private PsiJobConfigRepository psiJobConfigRepository;
+    
+    @Autowired
+    private PsiDatatableRepository psiDatatableRepository;
+    
+    @Autowired
+    private NodeRepository nodeRepository;
+
+    @Autowired
+    private AbstractNodeManager nodeManager;
+
+    @Autowired
+    private AbstractNodeRouteManager nodeRouteManager;
+    
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private ProjectJobLogService projectJobLogService;
+
+    @Value("${secretpad.platform-type:EDGE}")   
+    private String platformType;
+    
+    @Value("${secretpad.node.id:}")
+    private String localNodeId;
+
+    /**
+     * 验证节点和路由健康状态
+     * 
+     * @param initiatorNodeId 发起方节点ID
+     * @param partnerNodeId 参与方节点ID
+     * @throws SecretpadException 如果节点不存在或路由不可用
+     */
+    private void verifyPsiNodeAndRouteHealthy(String initiatorNodeId, String partnerNodeId) {
+        LOGGER.info("PSI任务节点健康检查: 发起方={}, 参与方={}", initiatorNodeId, partnerNodeId);
+        
+        // 创建参与方集合
+        Set<String> parties = new HashSet<>();
+        parties.add(initiatorNodeId);
+        parties.add(partnerNodeId);
+        
+        // 如果是自治模式
+        if (PlatformTypeEnum.AUTONOMY.name().equals(platformType)) {
+            // 单边任务不需要检查
+            if (parties.size() == 1) {
+                return;
+            }
+            
+            // 获取当前机构的节点ID列表
+            Set<String> instNodeIds = nodeRepository.findByInstId(UserContext.getUser().getOwnerId())
+                    .stream()
+                    .map(NodeDO::getNodeId)
+                    .collect(Collectors.toSet());
+            
+            // 保留同时存在于parties和instNodeIds中的节点
+            instNodeIds.retainAll(parties);
+            
+            // 获取自治节点路由信息
+            Map<String, List<AutonomyNodeRouteUtil.AutonomySourceNodeRouteInfo>> autonomySelfDstNodeRouteInfoMap = 
+                    AutonomyNodeRouteUtil.getAutonomySelfDstNodeRouteInfoMap();
+            
+            // 过滤出当前机构的节点路由信息
+            Map<String, List<AutonomyNodeRouteUtil.AutonomySourceNodeRouteInfo>> filterAutonomySelfDstNodeRouteInfoMap = 
+                    autonomySelfDstNodeRouteInfoMap.entrySet().stream()
+                    .filter(entry -> instNodeIds.contains(entry.getKey()))
+                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+            
+            // 检查每个参与方的路由
+            for (String party : parties) {
+                if (!filterAutonomySelfDstNodeRouteInfoMap.containsKey(party)) {
+                    boolean routeFound = false;
+                    
+                    // 检查是否存在从该节点到其他节点的路由
+                    for (Map.Entry<String, List<AutonomyNodeRouteUtil.AutonomySourceNodeRouteInfo>> entry : 
+                            filterAutonomySelfDstNodeRouteInfoMap.entrySet()) {
+                        
+                        Optional<AutonomyNodeRouteUtil.AutonomySourceNodeRouteInfo> nodeRouteInfoOptional = 
+                                entry.getValue().stream()
+                                .filter(e -> StringUtils.equals(e.getSourceNodeId(), party))
+                                .findAny();
+                        
+                        if (nodeRouteInfoOptional.isPresent()) {
+                            routeFound = true;
+                            
+                            // 检查路由是否可用
+                            if (!nodeRouteInfoOptional.get().isSourceToDstIsAvailable()) {
+                                throw SecretpadException.of(GraphErrorCode.GRAPH_NODE_ROUTE_NOT_EXISTS, 
+                                        party + "->" + entry.getKey());
+                            }
+                            break;
+                        }
+                    }
+                    
+                    if (!routeFound) {
+                        throw SecretpadException.of(GraphErrorCode.GRAPH_NODE_ROUTE_NOT_EXISTS, 
+                                party + "-> " + parties);
+                    }
+                }
+            }
+            
+            return;
+        }
+        
+        // 中心化模式下的检查
+        // 检查每个节点是否可用
+        parties.forEach(node -> {
+            if (!nodeManager.checkNodeReady(node)) {
+                NodeDO nodeDO = nodeRepository.findByNodeId(node);
+                String nodeName = nodeDO != null ? nodeDO.getName() : node;
+                throw SecretpadException.of(GraphErrorCode.GRAPH_NODE_NOT_EXISTS, nodeName);
+            }
+        });
+        
+        // 检查节点间的路由是否可用
+        if (!initiatorNodeId.equals(partnerNodeId) && 
+                !nodeRouteManager.checkNodeRouteReady(initiatorNodeId, partnerNodeId, localNodeId)) {
+            
+            NodeDO initiatorNodeDO = nodeRepository.findByNodeId(initiatorNodeId);
+            NodeDO partnerNodeDO = nodeRepository.findByNodeId(partnerNodeId);
+            
+            String initiatorName = initiatorNodeDO != null ? initiatorNodeDO.getName() : initiatorNodeId;
+            String partnerName = partnerNodeDO != null ? partnerNodeDO.getName() : partnerNodeId;
+            
+            throw SecretpadException.of(GraphErrorCode.GRAPH_NODE_ROUTE_NOT_EXISTS, 
+                    initiatorName + "->" + partnerName);
+        }
+        
+        // 检查反向路由
+        if (!initiatorNodeId.equals(partnerNodeId) && 
+                !nodeRouteManager.checkNodeRouteReady(partnerNodeId, initiatorNodeId, localNodeId)) {
+            
+            NodeDO initiatorNodeDO = nodeRepository.findByNodeId(initiatorNodeId);
+            NodeDO partnerNodeDO = nodeRepository.findByNodeId(partnerNodeId);
+            
+            String initiatorName = initiatorNodeDO != null ? initiatorNodeDO.getName() : initiatorNodeId;
+            String partnerName = partnerNodeDO != null ? partnerNodeDO.getName() : partnerNodeId;
+            
+            throw SecretpadException.of(GraphErrorCode.GRAPH_NODE_ROUTE_NOT_EXISTS, 
+                    partnerName + "->" + initiatorName);
+        }
+        
+        LOGGER.info("PSI任务节点健康检查通过");
+    }
+    
+    /**
+     * 检查数据表权限和有效性
+     */
+    private void checkDataTable(String jobId, String initiatorNodeId, String initiatorTableId, 
+                               String partnerNodeId, String partnerTableId) {
+        LOGGER.info("检查PSI数据表: 发起方={}, 表ID={}, 参与方={}, 表ID={}", 
+                initiatorNodeId, initiatorTableId, partnerNodeId, partnerTableId);
+                
+        // 1. 检查参与方数据表是否存在
+        Optional<PsiDatatableDO> partnerTableOpt = psiDatatableRepository.findByDtIdAndNodeId(partnerTableId, partnerNodeId);
+        if (partnerTableOpt.isEmpty()) {
+            projectJobLogService.addJobLog(jobId, "PSI", "参与方数据表不存在: " + partnerNodeId + ", 表ID: " + partnerTableId,  
+                ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.CREATION, partnerNodeId);
+            throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_FOUND, 
+                "参与方数据表不存在: " + partnerNodeId + ", 表ID: " + partnerTableId);
+        }
+        
+        // 2. 检查参与方是否授权数据给发起方
+        Optional<PsiDatatableDO> initiatorTableOpt = psiDatatableRepository.findByDtIdAndNodeIdAndGrandId(partnerTableId, partnerNodeId, initiatorNodeId);
+        if (initiatorTableOpt.isEmpty()) {
+            projectJobLogService.addJobLog(jobId, "PSI", "参与方未授权数据表给发起方: 参与方=" + partnerNodeId + ", 发起方=" + initiatorNodeId,  
+                ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.CREATION, partnerNodeId);
+            throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_AUTHORIZED, 
+                "参与方未授权数据表给发起方: 参与方=" + partnerNodeId + ", 发起方=" + initiatorNodeId);
+        }
+        
+        // 3. 检查发起方数据表是否存在
+        initiatorTableOpt = psiDatatableRepository.findByDtIdAndNodeId(initiatorTableId, initiatorNodeId);
+        if (initiatorTableOpt.isEmpty()) {
+            projectJobLogService.addJobLog(jobId, "PSI", "发起方数据表不存在: " + initiatorNodeId + ", 表ID: " + initiatorTableId,  
+                ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.CREATION, initiatorNodeId);
+            throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_FOUND, 
+                "发起方数据表不存在: " + initiatorNodeId + ", 表ID: " + initiatorTableId);
+        }
+        
+        // 4. 检查同一数据表是否被用于两个节点（这通常不合法）
+        if (initiatorTableId.equals(partnerTableId) && initiatorNodeId.equals(partnerNodeId)) {
+            projectJobLogService.addJobLog(jobId, "PSI", "发起方和参与方不能使用同一个数据表",  
+                ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.CREATION, initiatorNodeId);
+            throw SecretpadException.of(PsiJobErrorCode.INVALID_DATA_TABLE_CONFIG, 
+                "发起方和参与方不能使用同一个数据表");
+        }
+        
+        // 6. 检查所有需要的列是否都存在（这需要根据您的数据表结构进行适配）
+        // 此处需要获取列信息并验证，由于代码片段中没有相关API，仅添加注释
+        // List<String> requiredColumns = getRequiredColumnsForPsi();
+        // if (!checkColumnsExist(initiatorTableId, initiatorNodeId, requiredColumns) || 
+        //     !checkColumnsExist(partnerTableId, partnerNodeId, requiredColumns)) {
+        //     throw SecretpadException.of(PsiJobErrorCode.INVALID_DATA_TABLE_STRUCTURE, 
+        //         "数据表缺少PSI所需的必要列");
+        // }
+        
+        LOGGER.info("PSI数据表检查通过");
+    }
+
+    /**
+     * 创建PSI任务
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CreatePsiJobVO createPsiJob(CreatePsiJobRequest request) {
+        // 1、检查节点和路由健康状态
+        verifyPsiNodeAndRouteHealthy(request.getInitiatorNodeId(), request.getPartnerNodeId());
+        // 2、生成任务ID
+        String jobId = UUIDUtils.random(8);
+        
+        // 3、检测数据表是否存在，检测任务参与方是否授权数据给任务发起方
+        checkDataTable(jobId, request.getInitiatorNodeId(), request.getInitiatorDatatableId(), 
+                request.getPartnerNodeId(), request.getPartnerDatatableId());
+
+        // 验证PSI节点定义
+        validatePsiNodeDef(request.getNodeInfo().getNodeDef());
+        
+        
+        try {
+            // 4、创建并保存PSI任务基本信息
+            PsiProjectJobDO psiJob = PsiProjectJobDO.builder()
+                    .upk(new PsiProjectJobDO.UPK(jobId, "PSI"))
+                    .name(request.getName())
+                    .description(request.getDescription())
+                    .status(CommonJobStatusEnum.PENDING_APPROVAL.name())
+                    .build();
+            psiProjectJobRepository.save(psiJob);
+            
+            // 5、保存PSI任务配置
+            savePsiJobConfig(jobId, request);
+            
+            // 6、返回创建结果
+            CreatePsiJobVO createPsiJobVO = CreatePsiJobVO.builder()
+                    .jobId(jobId)
+                    .name(request.getName())
+                    .build();
+            
+            LOGGER.info("PSI任务创建成功: {}", jobId);
+            projectJobLogService.addJobLog(jobId, "PSI", "PSI任务创建成功",  
+                ProjectJobLogService.LogLevel.INFO, ProjectJobLogService.TaskPhase.CREATION, request.getPartnerNodeId());
+            return createPsiJobVO;
+            
+        } catch (Exception e) {
+            LOGGER.error("PSI任务创建失败", e);
+            projectJobLogService.addJobLog(jobId, "PSI", "PSI任务创建失败, error: " + e.getMessage(),  
+                ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.CREATION, request.getPartnerNodeId());
+            throw SecretpadException.of(PsiJobErrorCode.PSI_JOB_CREATE_ERROR, e.getMessage());
+    
+        }
+    }
+    
+    /**
+     * 验证PSI节点定义
+     */
+    private void validatePsiNodeDef(PsiNodeInfo.NodeDef nodeDef) {
+        if (nodeDef == null) {
+            throw SecretpadException.of(PsiJobErrorCode.INVALID_PSI_NODE_DEF, "PSI节点定义不能为空");
+        }
+        
+        // 1. 检查必需的基本属性路径
+        for (String path : PsiJobConstants.REQUIRED_ATTR_PATHS) {
+            if (!nodeDef.getAttrPaths().contains(path)) {
+                throw SecretpadException.of(PsiJobErrorCode.INVALID_PSI_NODE_DEF, 
+                    "PSI节点定义缺少必要属性路径: " + path);
+            }
+        }
+        
+        // 2. 检查并验证协议类型
+        String protocol = extractProtocol(nodeDef);
+        if (protocol == null || !PsiJobConstants.ProtocolEnum.isValid(protocol)) {
+            throw SecretpadException.of(PsiJobErrorCode.INVALID_PSI_NODE_DEF, 
+                "无效的PSI协议类型: " + protocol);
+        }
+        
+        // 3. 针对特定协议类型的额外验证
+        if (PsiJobConstants.ProtocolEnum.PROTOCOL_ECDH.getValue().equals(protocol)) {
+            // 3.1 检查ECDH协议特有的属性路径
+            for (String path : PsiJobConstants.REQUIRED_ECDH_ATTR_PATHS) {
+                if (!nodeDef.getAttrPaths().contains(path)) {
+                    throw SecretpadException.of(PsiJobErrorCode.INVALID_PSI_NODE_DEF, 
+                        "使用ECDH协议缺少必要属性路径: " + path);
+                }
+            }
+            
+            // 3.2 验证曲线类型
+            String curveType = extractCurveType(nodeDef);
+            if (curveType == null || !PsiJobConstants.CurveTypeEnum.isValid(curveType)) {
+                throw SecretpadException.of(PsiJobErrorCode.INVALID_PSI_NODE_DEF, 
+                    "使用ECDH协议时曲线类型无效: " + curveType);
+            }
+        }
+        
+        // 4. 验证连接类型
+        String joinType = extractJoinType(nodeDef);
+        if (joinType != null && !PsiJobConstants.JoinTypeEnum.isValid(joinType)) {
+            throw SecretpadException.of(PsiJobErrorCode.INVALID_PSI_NODE_DEF, 
+                "无效的连接类型: " + joinType);
+        }
+        
+        // 5. 对左连接(left_join)的特殊验证
+        if (PsiJobConstants.JoinTypeEnum.LEFT_JOIN.getValue().equals(joinType)) {
+            // 检查是否指定了left_side参数
+            String leftSide = extractLeftSide(nodeDef);
+            if (leftSide == null || leftSide.isEmpty()) {
+                throw SecretpadException.of(PsiJobErrorCode.INVALID_PSI_NODE_DEF, 
+                    "使用左连接(left_join)时必须指定左侧节点(left_side)");
+            }
+        }
+        
+        // 6. 验证接收方列表
+        List<String> receiverParties = extractReceiverParties(nodeDef);
+        if (receiverParties == null || receiverParties.isEmpty()) {
+            throw SecretpadException.of(PsiJobErrorCode.INVALID_PSI_NODE_DEF, 
+                "接收方列表不能为空");
+        }
+        
+        LOGGER.info("PSI节点定义验证通过: 协议={}, 连接类型={}", protocol, joinType);
+    }
+    
+    /**
+     * 保存PSI任务配置
+     */
+    private void savePsiJobConfig(String jobId, CreatePsiJobRequest request) throws Exception {
+        PsiNodeInfo nodeInfo = request.getNodeInfo();
+        PsiNodeInfo.NodeDef nodeDef = nodeInfo.getNodeDef();
+        
+        // 从节点定义中获取domain和version
+        String domain = nodeDef.getDomain();
+        String version = nodeDef.getVersion();
+        
+        // 默认接收方为所有参与节点，如果未指定
+        List<String> receiverParties = request.getReceiverParties();
+        if (receiverParties == null || receiverParties.isEmpty()) {
+            receiverParties = List.of(request.getInitiatorNodeId(), request.getPartnerNodeId());
+        }
+        
+        // 将收件人列表转为JSON
+        String receiverPartiesJson = objectMapper.writeValueAsString(receiverParties);
+        
+        // 将节点定义转为JSON
+        String nodeDefJson = objectMapper.writeValueAsString(nodeDef);
+        String attrPathsJson = objectMapper.writeValueAsString(nodeDef.getAttrPaths());
+        String attrsJson = objectMapper.writeValueAsString(nodeDef.getAttrs());
+        
+        // 构建数据源配置
+        String sfDatasourceConfigJson = buildSfDatasourceConfig(jobId, request);
+        
+        // 构建输入ID列表 - 这是参与方和发起方的数据表ID
+        List<String> sfInputIds = List.of(
+            request.getInitiatorDatatableId(),
+            request.getPartnerDatatableId()
+        );
+        String sfInputIdsJson = objectMapper.writeValueAsString(sfInputIds);
+        
+        // 构建输出文件路径列表 - 按照"psi-{nodeId}-{jobId}.csv"的格式
+        List<String> sfOutputUris = List.of(
+            "psi-" + request.getInitiatorNodeId() + "-" + jobId + ".csv",
+            "psi-" + request.getPartnerNodeId() + "-" + jobId + ".csv"
+        );
+        String sfOutputUrisJson = objectMapper.writeValueAsString(sfOutputUris);
+        
+        // 构建输出ID列表 - 按照"psi-{nodeId}-{jobId}"的格式
+        List<String> sfOutputIds = List.of(
+            "psi-" + request.getInitiatorNodeId() + "-" + jobId,
+            "psi-" + request.getPartnerNodeId() + "-" + jobId
+        );
+        String sfOutputIdsJson = objectMapper.writeValueAsString(sfOutputIds);
+        
+        // 创建并保存配置 - 使用Factory和UPK
+        PsiJobConfigDO config = PsiJobConfigDO.Factory.newConfig(
+                jobId,
+                request.getInitiatorNodeId(),
+                request.getPartnerNodeId(),
+                request.getInitiatorDatatableId(),
+                request.getPartnerDatatableId(),
+                nodeInfo.getCodeName(),
+                domain,
+                version
+        );
+        
+        // 设置其他属性
+        config.setNodeDef(nodeDefJson);
+        config.setSfDatasourceConfig(sfDatasourceConfigJson);
+        config.setAttrPaths(attrPathsJson);
+        config.setAttrs(attrsJson);
+        config.setReceiverParties(receiverPartiesJson);
+        config.setSfInputIds(sfInputIdsJson);
+        config.setSfOutputIds(sfOutputIdsJson);
+        config.setSfOutputUris(sfOutputUrisJson);
+                
+        psiJobConfigRepository.save(config);
+    }
+    
+    /**
+     * 构建数据源配置
+     * 格式: {"bob":{"id":"default-data-source"},"alice":{"id":"default-data-source"}}
+     */
+    private String buildSfDatasourceConfig(String jobId, CreatePsiJobRequest request) throws Exception {
+        // 构建数据源配置Map
+        Map<String, Map<String, String>> sfDatasourceConfig = new HashMap<>();
+        
+        // 添加发起方数据源
+        Map<String, String> initiatorSource = new HashMap<>();
+        initiatorSource.put("id", KusciaDataSourceConstants.DEFAULT_DATA_SOURCE);
+        sfDatasourceConfig.put(request.getInitiatorNodeId(), initiatorSource);
+        
+        // 添加参与方数据源
+        Map<String, String> partnerSource = new HashMap<>();
+        partnerSource.put("id", KusciaDataSourceConstants.DEFAULT_DATA_SOURCE);
+        sfDatasourceConfig.put(request.getPartnerNodeId(), partnerSource);
+        
+        // 转换为JSON字符串
+        return objectMapper.writeValueAsString(sfDatasourceConfig);
+    }
+
+    /**
+     * 从节点定义中提取协议类型
+     */
+    private String extractProtocol(PsiNodeInfo.NodeDef nodeDef) {
+        int protocolIndex = nodeDef.getAttrPaths().indexOf("protocol");
+        if (protocolIndex >= 0 && protocolIndex < nodeDef.getAttrs().size()) {
+            PsiNodeInfo.Attr attr = nodeDef.getAttrs().get(protocolIndex);
+            if (attr != null && attr.getS() != null) {
+                return attr.getS();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 从节点定义中提取连接类型
+     */
+    private String extractJoinType(PsiNodeInfo.NodeDef nodeDef) {
+        int joinTypeIndex = nodeDef.getAttrPaths().indexOf("join_type");
+        if (joinTypeIndex >= 0 && joinTypeIndex < nodeDef.getAttrs().size()) {
+            PsiNodeInfo.Attr attr = nodeDef.getAttrs().get(joinTypeIndex);
+            if (attr != null && attr.getS() != null) {
+                return attr.getS();
+            }
+        }
+        return "inner_join"; // 默认使用内连接
+    }
+
+    /**
+     * 从节点定义中提取曲线类型
+     */
+    private String extractCurveType(PsiNodeInfo.NodeDef nodeDef) {
+        int indexPath = nodeDef.getAttrPaths().indexOf("protocol/PROTOCOL_ECDH");
+        if (indexPath >= 0 && indexPath < nodeDef.getAttrs().size()) {
+            PsiNodeInfo.Attr attr = nodeDef.getAttrs().get(indexPath);
+            if (attr != null && attr.getS() != null) {
+                return attr.getS();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 从节点定义中提取左侧节点ID
+     */
+    private String extractLeftSide(PsiNodeInfo.NodeDef nodeDef) {
+        int indexPath = nodeDef.getAttrPaths().indexOf("join_type/left_join/left_side");
+        if (indexPath >= 0 && indexPath < nodeDef.getAttrs().size()) {
+            PsiNodeInfo.Attr attr = nodeDef.getAttrs().get(indexPath);
+            if (attr != null && attr.getSs() != null && !attr.getSs().isEmpty()) {
+                return attr.getSs().get(0);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 从节点定义中提取接收方列表
+     */
+    private List<String> extractReceiverParties(PsiNodeInfo.NodeDef nodeDef) {
+        int indexPath = nodeDef.getAttrPaths().indexOf("receiver_parties");
+        if (indexPath >= 0 && indexPath < nodeDef.getAttrs().size()) {
+            PsiNodeInfo.Attr attr = nodeDef.getAttrs().get(indexPath);
+            if (attr != null && attr.getSs() != null) {
+                return attr.getSs();
+            }
+        }
+        return null;
+    }
+
+} 
