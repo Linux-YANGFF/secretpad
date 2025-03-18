@@ -68,14 +68,6 @@ public class P2PDataSyncDataBufferTemplate extends DataSyncDataBufferTemplate {
             return;
         }
 
-        StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
-        StringBuilder caller = new StringBuilder();
-        for (int i = 2; i < Math.min(6, stackTrace.length); i++) {
-            caller.append("\n  at ").append(stackTrace[i]);
-        }
-        log.info("数据同步事件push源头: {}, 事件类型: {}, 实体类型: {}, 节点列表: {}{}", 
-            stackTrace[2], event.getAction(), event.getSource().getClass().getSimpleName(), 
-            nodeIds, caller);
         nodeIds.forEach(nodeId -> {
             if (nodeId.equals(P2pDataSyncProducerTemplate.instId)) {
                 return;

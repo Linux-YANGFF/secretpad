@@ -162,8 +162,7 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
 
         // 处理有 projectId 的情况
         String projectId = event.getProjectId();
-        if (StringUtils.isNotEmpty(projectId) && !(event.getSource() instanceof CommonProjectApprovalConfigDO 
-            && !(event.getSource() instanceof CommonProjectJobTaskLogDO))) {
+        if (StringUtils.isNotEmpty(projectId) && !(event.getSource() instanceof CommonProjectApprovalConfigDO)) {
             List<ProjectInstDO> pis = projectInstRepository.findByUpkProjectId(projectId);
             if (!CollectionUtils.isEmpty(pis)) {
                 for (ProjectInstDO p : pis) {
