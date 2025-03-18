@@ -15,6 +15,11 @@ public enum CommonJobStatusEnum {
     PENDING_APPROVAL("PendingApproval", "等待审核"),
 
     /**
+     * 同意任务
+     */
+    APPROVE("Approve", "同意"),
+
+    /**
      * 已创建
      */
     CREATED("Created", "已创建"),

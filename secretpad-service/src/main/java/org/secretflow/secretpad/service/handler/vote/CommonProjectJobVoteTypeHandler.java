@@ -7,14 +7,15 @@ import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.CertificateService;
 import org.secretflow.secretpad.service.EnvService;
-import org.secretflow.secretpad.service.enums.VoteStatusEnum;
-import org.secretflow.secretpad.service.enums.VoteTypeEnum;
 import org.secretflow.secretpad.service.model.approval.*;
 import org.secretflow.secretpad.service.model.message.*;
+import org.secretflow.secretpad.service.enums.*;
+import org.secretflow.secretpad.service.ProjectJobLogService;
 import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
 import org.secretflow.secretpad.persistence.model.ParticipantNodeInstVO;
 import org.secretflow.secretpad.manager.integration.node.NodeManager;
 import org.secretflow.v1alpha1.kusciaapi.Certificate;
+
 
 import com.google.common.collect.Lists;
 import lombok.AllArgsConstructor;
@@ -50,6 +51,8 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
     private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
     private final CommonProjectJobTaskLogRepository commonProjectJobTaskLogRepository;
     private final PsiProjectJobRepository psiProjectJobRepository;
+    private final ProjectJobLogService projectJobLogService;
+    private final PsiJobConfigRepository psiJobConfigRepository;
     @Autowired
     public CommonProjectJobVoteTypeHandler(VoteInviteRepository voteInviteRepository,
                                           VoteRequestRepository voteRequestRepository,
@@ -61,12 +64,16 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                                           CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository,
                                           CommonProjectJobTaskLogRepository commonProjectJobTaskLogRepository,
                                           PsiProjectJobRepository psiProjectJobRepository,
-                                          NodeManager nodeManager) {
+                                          NodeManager nodeManager,
+                                          ProjectJobLogService projectJobLogService,
+                                          PsiJobConfigRepository psiJobConfigRepository) {
         super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, certificateService, projectRepository);
         this.commonProjectApprovalConfigRepository = commonProjectApprovalConfigRepository;
         this.commonProjectJobTaskLogRepository = commonProjectJobTaskLogRepository;
         this.psiProjectJobRepository = psiProjectJobRepository;
         this.nodeManager = nodeManager;
+        this.projectJobLogService = projectJobLogService;
+        this.psiJobConfigRepository = psiJobConfigRepository;
     }
 
     @Override
@@ -390,18 +397,30 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                 }
                 
                 // 更新任务状态为已创建
-                job.setStatus(CommonJobStatusEnum.CREATED.name());
+                job.setStatus(CommonJobStatusEnum.APPROVE.name());
                 job.setGmtModified(LocalDateTime.now());
                 psiProjectJobRepository.save(job);
+
+                // 获取PSI任务的节点ID
+                String partyId = null;
+                Optional<PsiJobConfigDO> psiJobConfigDO = psiJobConfigRepository.findByJobId(jobId);
+                if (psiJobConfigDO.isPresent()) {
+                    partyId = psiJobConfigDO.get().getPartnerNodeId();
+                }
                 
-                // 记录日志
-                addJobTaskLog(jobId, job.getProjectId(), "PSI任务审批通过，已启动");
-                LOGGER.info("PSI任务状态已更新为已批准: jobId={}, projectId={}", jobId, job.getProjectId());
+                // 从配置中获取项目ID，确保不为null
+                String safeProjectId = job.getUpk().getProjectId();
+                if (StringUtils.isEmpty(safeProjectId)) {
+                    safeProjectId = "PSI"; // 使用默认值
+                }
+                
+                // 记录日志，使用安全的projectId
+                projectJobLogService.addJobLog(jobId, safeProjectId, "PSI任务审批通过，已启动", 
+                                                ProjectJobLogService.LogLevel.INFO, ProjectJobLogService.TaskPhase.APPROVAL, 
+                                                partyId);
+                LOGGER.info("PSI任务状态已更新为已批准: jobId={}, projectId={}", jobId, safeProjectId);
             }
             // 可以添加其他任务类型的处理逻辑
-            // else if ("PIR".equalsIgnoreCase(projectId)) {
-            //     // 处理PIR任务
-            // }
             else {
                 String errMsg = String.format("任务审批通过回调执行失败: 不支持的任务类型, projectId=%s", projectId);
                 LOGGER.error(errMsg);
@@ -523,13 +542,28 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         job.setStatus(CommonJobStatusEnum.REJECTED.name());
         job.setErrMsg("任务审批被拒绝");
         psiProjectJobRepository.save(job);
+
+        // 从配置中获取项目ID，确保不为null
+        String safeProjectId = job.getUpk().getProjectId();
+        if (StringUtils.isEmpty(safeProjectId)) {
+            safeProjectId = "PSI"; // 使用默认值
+        }
+
+        // 从投票配置中获取参与方ID
+        String partyId = null;
+        Optional<PsiJobConfigDO> psiJobConfigDO = psiJobConfigRepository.findByJobId(jobId);
+        if (psiJobConfigDO.isPresent()) {
+            partyId = psiJobConfigDO.get().getPartnerNodeId();
+        }
         
         // 记录日志
-        addJobTaskLog(jobId, projectId, "PSI任务审批被拒绝");
+        projectJobLogService.addJobLog(jobId, safeProjectId, "PSI任务审批拒绝，已拒绝", 
+                                        ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.APPROVAL, 
+                                        partyId);
         
         // 标记投票成功
         success(voteRequestDO);
-        LOGGER.info("PSI任务审批拒绝回调执行成功: jobId={}, projectId={}", jobId, projectId);
+        LOGGER.info("PSI任务审批拒绝回调执行成功: jobId={}, projectId={}", jobId, safeProjectId);
     }
     
     private VoteRequestBody getVoteRequestBody(VoteRequestDO voteRequestDO) {
@@ -538,26 +572,6 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         String voteRequestMessageBodyBase64 = voteRequestMessage.getBody();
         String voteRequestBodyStr = new String(Base64Utils.decode(voteRequestMessageBodyBase64));
         return JsonUtils.toJavaObject(voteRequestBodyStr, VoteRequestBody.class);
-    }
-    
-    /**
-     * 添加任务日志
-     */
-    private void addJobTaskLog(String jobId, String projectId, String log) {
-        try {
-            commonProjectJobTaskLogRepository.save(
-                    CommonProjectJobTaskLogDO.builder()
-                            .jobId(jobId)
-                            .projectId(projectId)
-                            .log(log)
-                            .gmtCreate(LocalDateTime.now())
-                            .build()
-            );
-        } catch (Exception e) {
-            // 记录日志失败不影响主流程
-            LOGGER.error("记录任务日志失败: jobId={}, projectId={}, log={}", 
-                    jobId, projectId, log, e);
-        }
     }
     
     /**
@@ -671,5 +685,13 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         }
         
         return partyVoteStatusList;
+    }
+
+    @Override
+    protected void failed(VoteRequestDO voteRequestDO) {
+        voteRequestDO.setExecuteStatus(VoteExecuteEnum.FAILED.name());
+        voteRequestDO.setGmtModified(LocalDateTime.now());
+        voteRequestRepository.save(voteRequestDO);
+        LOGGER.info("投票处理失败: voteId={}, msg={}", voteRequestDO.getVoteID(), voteRequestDO.getMsg());
     }
 }

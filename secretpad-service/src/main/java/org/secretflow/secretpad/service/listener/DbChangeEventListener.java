@@ -55,6 +55,18 @@ public class DbChangeEventListener {
     private final FeatureTableRepository featureTableRepository;
     private final DataSyncDataBufferTemplate dataSyncDataBufferTemplate;
     private void sync(EntityChangeListener.DbChangeEvent event) {
+        // 添加空值检查
+        if (event == null) {
+            return; // 直接返回，不处理空事件
+        }
+        if (event.getSource() instanceof NodeDO) {
+            log.debug("*** get data sync , filter {} will be send", SseSession.sessionMap.keySet());
+            SseSession.sendAll(SyncDataDTO.builder()
+                    .tableName(event.getDType())
+                    .action(event.getAction())
+                    .data(event.getSource()).build());
+            return;
+        }
         if (event.getSource() instanceof ProjectFeatureTableDO) {
             ProjectNodesInfo r = event.getSource();
             Optional<FeatureTableDO> featureTableDOOptional = featureTableRepository.findById(new FeatureTableDO.UPK(((ProjectFeatureTableDO) r).getUpk().getFeatureTableId(), ((ProjectFeatureTableDO) r).getUpk().getNodeId(), ((ProjectFeatureTableDO) r).getUpk().getDatasourceId()));
@@ -78,60 +90,10 @@ public class DbChangeEventListener {
             }
             // 设置特征表信息
             ((PsiFeatureDatatableDO) psiFeatureTable).setFeatureTable(featureTableDOOptional.get());
-            // // 设置需要同步的节点ID
-            // String grantNodeId = psiFeatureTable.getUpk().getGrantNodeId();
-            // if (StringUtils.isEmpty(grantNodeId)) {  // 使用 CollectionUtils.isEmpty 判断集合是否为空
-            //     log.warn("grantNodeId is empty");
-            //     return;
-            // }
-            // event.setNodeIds(Collections.singletonList(grantNodeId));
         }
-        // if (event.getSource() instanceof PsiDatatableDO) {
-        //     PsiDatatableDO psiDatatable = (PsiDatatableDO) event.getSource();
-        //     // 设置需要同步的节点ID
-        //     String grantNodeId = psiDatatable.getUpk().getGrantNodeId();
-        //     if (StringUtils.isEmpty(grantNodeId)) {  // 使用 CollectionUtils.isEmpty 判断集合是否为空
-        //         log.warn("grantNodeId is empty");
-        //         return;
-        //     }
-        //     event.setNodeIds(Collections.singletonList(grantNodeId));
-        //     log.warn("in DbChangeEventListener PsiDatatableDO NodeIds {}", event.getNodeIds());
-        // }
-        // if (event.getSource() instanceof CommonDatatableConfigDO) {
-        //     CommonDatatableConfigDO config = (CommonDatatableConfigDO) event.getSource();
-        //     String datatableId = config.getUpk().getDatatableId();
-            
-        //     // 查询对应的 PsiDatatableDO 获取 grantNodeId
-        //     List<PsiDatatableDO> psiDatatable = psiDatatableRepository
-        //         .findAllByDatatableIdAndNodeId(datatableId, config.getNodeId());
-                
-        //     if (!CollectionUtils.isEmpty(psiDatatable)) {
-        //         List<String> grantNodeIds = psiDatatable.stream()
-        //             .map(PsiDatatableDO::getGrantNodeId)
-        //             .collect(Collectors.toList());
-        //         event.setNodeIds(grantNodeIds);
-        //     }
-        //     return;
-        // }
-        // if (event.getSource() instanceof CommonFeatureDatatableConfigDO) {
-        //     CommonFeatureDatatableConfigDO config = (CommonFeatureDatatableConfigDO) event.getSource();
-        //     String featureTableId = config.getUpk().getFeatureTableId();
-            
-        //     // 查询对应的 PsiFeatureDatatableDO 获取 grantNodeId
-        //     List<PsiFeatureDatatableDO> psiFeatureDatatable = psiFeatureDatatableRepository
-        //         .findByFeatureTableIdAndNodeId(featureTableId, config.getNodeId());
-                
-        //     if (!CollectionUtils.isEmpty(psiFeatureDatatable)) {
-        //         List<String> grantNodeIds = psiFeatureDatatable.stream()
-        //             .map(PsiFeatureDatatableDO::getGrantNodeId)
-        //             .collect(Collectors.toList());
-        //         event.setNodeIds(grantNodeIds);
-        //     }
-        //     return;
-        // }
         
         if (event.getSource() instanceof NodeDO) {
-            log.info("*** get data sync , filter {} will be send", SseSession.sessionMap.keySet());
+            log.debug("*** get data sync , filter {} will be send", SseSession.sessionMap.keySet());
             SseSession.sendAll(SyncDataDTO.builder()
                     .tableName(event.getDType())
                     .action(event.getAction())
@@ -139,7 +101,7 @@ public class DbChangeEventListener {
             return;
         }
         List<String> nodeIds = event.getNodeIds();
-        log.info("*** before {} will be send to {}", event, nodeIds);
+        log.debug("*** before {} will be send to {}", event, nodeIds);
         if (CollectionUtils.isEmpty(nodeIds)) {
             nodeIds = new ArrayList<>();
             String projectId = event.getProjectId();
@@ -150,7 +112,7 @@ public class DbChangeEventListener {
                 }
             }
         }
-        log.info("*** get data sync , filter {} will be send", nodeIds);
+        log.debug("*** get data sync , filter {} will be send", nodeIds);
         nodeIds.forEach(n -> {
             List<SyncDataDTO> syncDataDTOList = SseSession.sessionTableMap.get(n);
             if (!CollectionUtils.isEmpty(syncDataDTOList)) {
@@ -172,13 +134,37 @@ public class DbChangeEventListener {
         });
     }
 
+    /**
+     * 定期同步任务
+     */
     @Scheduled(initialDelay = 1000, fixedRate = 3000)
     public void sync() throws InterruptedException {
-        //noinspection InfiniteLoopStatement
-        while (true) {
+        // 添加变量跟踪连续空次数
+        int emptyCount = 0;
+        final int MAX_EMPTY_COUNT = 5; // 最大连续空次数
+        
+        while (emptyCount < MAX_EMPTY_COUNT) { // 连续5次无数据则退出循环
             EntityChangeListener.DbChangeEvent e = dataSyncDataBufferTemplate.peek(null);
+            
+            if (e == null) {
+                emptyCount++;
+                // 使用递增睡眠时间，减少频繁检查
+                Thread.sleep(Math.min(3000 * emptyCount, 5000));
+                continue;
+            }
+            
+            // 有数据，重置计数器
+            emptyCount = 0;
+            
+            // 处理数据
             sync(e);
-            log.info("*** get data sync , start to send *** {} , {} wait to sync", e, dataSyncDataBufferTemplate.size(null));
+            
+            // 处理完后从队列中移除
+            String nodeId = e.getDstNode();
+            dataSyncDataBufferTemplate.poll(nodeId);
         }
+        
+        // 达到最大空次数，本轮同步结束
+        log.debug("连续{}次无需同步，本轮同步结束", emptyCount);
     }
 }

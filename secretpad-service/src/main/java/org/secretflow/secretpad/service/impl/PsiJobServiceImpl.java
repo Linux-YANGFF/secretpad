@@ -13,7 +13,7 @@ import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.PsiJobService;
 import org.secretflow.secretpad.service.model.psi.*;
-import org.secretflow.secretpad.persistence.model.CommonJobOperationEnum;
+import org.secretflow.secretpad.service.ProjectJobLogService;
 import org.secretflow.secretpad.service.util.AutonomyNodeRouteUtil;
 import org.secretflow.secretpad.common.constant.PsiJobConstants;
 
@@ -61,6 +61,9 @@ public class PsiJobServiceImpl implements PsiJobService {
     
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private ProjectJobLogService projectJobLogService;
 
     @Value("${secretpad.platform-type:EDGE}")   
     private String platformType;
@@ -189,7 +192,7 @@ public class PsiJobServiceImpl implements PsiJobService {
     /**
      * 检查数据表权限和有效性
      */
-    private void checkDataTable(String initiatorNodeId, String initiatorTableId, 
+    private void checkDataTable(String jobId, String initiatorNodeId, String initiatorTableId, 
                                String partnerNodeId, String partnerTableId) {
         LOGGER.info("检查PSI数据表: 发起方={}, 表ID={}, 参与方={}, 表ID={}", 
                 initiatorNodeId, initiatorTableId, partnerNodeId, partnerTableId);
@@ -197,22 +200,34 @@ public class PsiJobServiceImpl implements PsiJobService {
         // 1. 检查参与方数据表是否存在
         Optional<PsiDatatableDO> partnerTableOpt = psiDatatableRepository.findByDtIdAndNodeId(partnerTableId, partnerNodeId);
         if (partnerTableOpt.isEmpty()) {
+            projectJobLogService.addJobLog(jobId, "PSI", "参与方数据表不存在: " + partnerNodeId + ", 表ID: " + partnerTableId,  
+                ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.CREATION, partnerNodeId);
             throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_FOUND, 
                 "参与方数据表不存在: " + partnerNodeId + ", 表ID: " + partnerTableId);
         }
         
         // 2. 检查参与方是否授权数据给发起方
-        psiDatatableRepository.findByDtIdAndNodeIdAndGrandId(partnerTableId, partnerNodeId, initiatorNodeId)
-            .orElseThrow(() -> SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_AUTHORIZED, 
-                "参与方未授权数据表给发起方: 参与方=" + partnerNodeId + ", 发起方=" + initiatorNodeId));
+        Optional<PsiDatatableDO> initiatorTableOpt = psiDatatableRepository.findByDtIdAndNodeIdAndGrandId(partnerTableId, partnerNodeId, initiatorNodeId);
+        if (initiatorTableOpt.isEmpty()) {
+            projectJobLogService.addJobLog(jobId, "PSI", "参与方未授权数据表给发起方: 参与方=" + partnerNodeId + ", 发起方=" + initiatorNodeId,  
+                ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.CREATION, partnerNodeId);
+            throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_AUTHORIZED, 
+                "参与方未授权数据表给发起方: 参与方=" + partnerNodeId + ", 发起方=" + initiatorNodeId);
+        }
         
         // 3. 检查发起方数据表是否存在
-        psiDatatableRepository.findByDtIdAndNodeId(initiatorTableId, initiatorNodeId)
-            .orElseThrow(() -> SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_FOUND, 
-                "发起方数据表不存在: " + initiatorNodeId + ", 表ID: " + initiatorTableId));
+        initiatorTableOpt = psiDatatableRepository.findByDtIdAndNodeId(initiatorTableId, initiatorNodeId);
+        if (initiatorTableOpt.isEmpty()) {
+            projectJobLogService.addJobLog(jobId, "PSI", "发起方数据表不存在: " + initiatorNodeId + ", 表ID: " + initiatorTableId,  
+                ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.CREATION, initiatorNodeId);
+            throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_FOUND, 
+                "发起方数据表不存在: " + initiatorNodeId + ", 表ID: " + initiatorTableId);
+        }
         
         // 4. 检查同一数据表是否被用于两个节点（这通常不合法）
         if (initiatorTableId.equals(partnerTableId) && initiatorNodeId.equals(partnerNodeId)) {
+            projectJobLogService.addJobLog(jobId, "PSI", "发起方和参与方不能使用同一个数据表",  
+                ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.CREATION, initiatorNodeId);
             throw SecretpadException.of(PsiJobErrorCode.INVALID_DATA_TABLE_CONFIG, 
                 "发起方和参与方不能使用同一个数据表");
         }
@@ -237,16 +252,16 @@ public class PsiJobServiceImpl implements PsiJobService {
     public CreatePsiJobVO createPsiJob(CreatePsiJobRequest request) {
         // 1、检查节点和路由健康状态
         verifyPsiNodeAndRouteHealthy(request.getInitiatorNodeId(), request.getPartnerNodeId());
+        // 2、生成任务ID
+        String jobId = UUIDUtils.random(8);
         
-        // 2、检测数据表是否存在，检测任务参与方是否授权数据给任务发起方
-        checkDataTable(request.getInitiatorNodeId(), request.getInitiatorDatatableId(), 
+        // 3、检测数据表是否存在，检测任务参与方是否授权数据给任务发起方
+        checkDataTable(jobId, request.getInitiatorNodeId(), request.getInitiatorDatatableId(), 
                 request.getPartnerNodeId(), request.getPartnerDatatableId());
 
         // 验证PSI节点定义
         validatePsiNodeDef(request.getNodeInfo().getNodeDef());
         
-        // 3、生成任务ID
-        String jobId = UUIDUtils.random(8);
         
         try {
             // 4、创建并保存PSI任务基本信息
@@ -268,11 +283,16 @@ public class PsiJobServiceImpl implements PsiJobService {
                     .build();
             
             LOGGER.info("PSI任务创建成功: {}", jobId);
+            projectJobLogService.addJobLog(jobId, "PSI", "PSI任务创建成功",  
+                ProjectJobLogService.LogLevel.INFO, ProjectJobLogService.TaskPhase.CREATION, request.getPartnerNodeId());
             return createPsiJobVO;
             
         } catch (Exception e) {
-            LOGGER.error("创建PSI任务失败", e);
+            LOGGER.error("PSI任务创建失败", e);
+            projectJobLogService.addJobLog(jobId, "PSI", "PSI任务创建失败, error: " + e.getMessage(),  
+                ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.CREATION, request.getPartnerNodeId());
             throw SecretpadException.of(PsiJobErrorCode.PSI_JOB_CREATE_ERROR, e.getMessage());
+    
         }
     }
     

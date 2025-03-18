@@ -782,27 +782,20 @@ CREATE TABLE IF NOT EXISTS `psi_job_config` (
 );
 create unique index `upk_psi_job_config_id` on psi_job_config (`job_id`, `initiator_node_id`, `partner_node_id`);
 
-CREATE TABLE IF NOT EXISTS `psi_job_log` (
-    `id`                INTEGER PRIMARY KEY AUTOINCREMENT,
-    `job_id`            VARCHAR(64) NOT NULL,                       -- 关联的任务ID
-    `log_level`         VARCHAR(16) NOT NULL,                       -- 日志级别: INFO, WARN, ERROR
-    `log_time`          DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 日志时间
-    `log_message`       TEXT NOT NULL,                              -- 日志消息
-    `party_id`          VARCHAR(64),                                -- 参与方ID
-    `task_phase`        VARCHAR(32),                                -- 任务阶段
-    `context`           TEXT,                                       -- 上下文信息（JSON）
-    `is_deleted`        TINYINT(1) DEFAULT '0' NOT NULL,            -- 删除标记
-    `gmt_create`        DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
-);
-create unique index `upk_psi_job_log_id` on psi_job_log (`job_id`);
-
 create table if not exists `common_project_job_task_log`
 (
     `id`         INTEGER PRIMARY KEY AUTOINCREMENT,
     `project_id` varchar(64) not null,
     `job_id`     varchar(64) not null,
-    `log`        text not null,
-    `gmt_create` datetime default current_timestamp not null -- create time
+    `log_level`  VARCHAR(16) NOT NULL,                       -- 日志级别: INFO, WARN, ERROR
+    `log_time`   DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 日志时间
+    `log_message` TEXT NOT NULL,                              -- 日志消息
+    `initiator_id`      VARCHAR(64) NOT NULL,                  -- 发起方节点ID
+    `party_id`   VARCHAR(64),                                -- 参与方ID
+    `task_phase` VARCHAR(32),                                -- 任务阶段
+    `is_deleted` TINYINT(1) DEFAULT '0' NOT NULL,            -- 删除标记
+    `gmt_create` DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
+    `gmt_modified`   DATETIME default CURRENT_TIMESTAMP not null
 );
 create unique index `upk_common_project_job_task_log_id` on common_project_job_task_log (`project_id`, `job_id`);
 
