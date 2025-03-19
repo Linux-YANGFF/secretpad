@@ -285,8 +285,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
 
     @Override
     protected String getRequestDesc(String nodeId, AbstractVoteConfig voteConfig) {
-        CommonProjectJobVoteConfig config = (CommonProjectJobVoteConfig) voteConfig;
-        return String.format("%s任务(JobID: %s)", config.getProjectId(), config.getJobId());
+        return getInviteDesc(nodeId, voteConfig);
     }
 
     @Override

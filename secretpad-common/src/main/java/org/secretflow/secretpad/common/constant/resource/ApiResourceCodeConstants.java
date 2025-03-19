@@ -134,6 +134,11 @@ public class ApiResourceCodeConstants {
      * PSI任务创建
      */
     public static final String PSI_JOB_CREATE = "PSI_JOB_CREATE";
+
+    /**
+     * PSI任务开始
+     */
+    public static final String PSI_JOB_START = "PSI_JOB_START";
 }
 
 

@@ -104,8 +104,8 @@ public class PsiNodeInfo {
         private Boolean b;
         
         /**
-         * 是否为NA
+         * 是否为NA，字段名调整为匹配protobuf定义
          */
-        private boolean isNA;
+        private Boolean isNa;
     }
 } 
