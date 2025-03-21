@@ -4,6 +4,7 @@ import org.secretflow.secretpad.service.model.psi.CreatePsiJobRequest;
 import org.secretflow.secretpad.service.model.psi.CreatePsiJobVO;
 import org.secretflow.secretpad.service.model.graph.StartCommonJobVO;
 import org.secretflow.secretpad.service.model.psi.StartPsiJobRequest;
+import org.secretflow.secretpad.service.model.psi.PsiJobListVO;
 /**
  * PSI任务服务接口
  */
@@ -22,4 +23,9 @@ public interface PsiJobService {
      * @return 是否成功
      */
     StartCommonJobVO startPsiJob(StartPsiJobRequest request);
+
+    /**
+     * 获取PSI任务列表
+     */
+    PsiJobListVO listPsiJobs();
 } 

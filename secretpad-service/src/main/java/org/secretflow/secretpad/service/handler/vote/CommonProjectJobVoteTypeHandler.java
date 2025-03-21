@@ -693,4 +693,71 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         voteRequestRepository.save(voteRequestDO);
         LOGGER.info("投票处理失败: voteId={}, msg={}", voteRequestDO.getVoteID(), voteRequestDO.getMsg());
     }
+
+
+    @Override
+    public List<? extends PartyVoteStatus> getPartyStatusByVoteID(String voteID) {
+        Optional<VoteRequestDO> voteRequestDOOptional = voteRequestRepository.findById(voteID);
+        VoteRequestDO voteRequestDO = voteRequestDOOptional.get();
+        Set<VoteRequestDO.PartyVoteInfo> partyVoteInfos = voteRequestDO.getPartyVoteInfos();
+        List<PartyVoteStatus> partyVoteStatusList = new ArrayList<>();
+        List<InstDO> instDOS = instRepository.findByInstIdIn(partyVoteInfos.stream().map(VoteRequestDO.PartyVoteInfo::getPartyId).collect(Collectors.toList()));
+        Map<String, String> instMap = instDOS.stream().collect(Collectors.toMap(InstDO::getInstId, InstDO::getName));
+        for (VoteRequestDO.PartyVoteInfo partyVoteInfo : partyVoteInfos) {
+            PartyVoteStatus partyVoteStatus = PartyVoteStatus.builder()
+                    .reason(partyVoteInfo.getReason())
+                    .action(partyVoteInfo.getAction())
+                    .participantID(partyVoteInfo.getPartyId())
+                    .participantName(instMap.get(partyVoteInfo.getPartyId()))
+                    .build();
+            partyVoteStatusList.add(partyVoteStatus);
+        }
+        return partyVoteStatusList;
+    }
+
+    // @Override
+    // public List<? extends PartyVoteStatus> getPartyStatusByVoteID(String voteID) {
+    //     // 获取投票请求
+    //     Optional<VoteRequestDO> voteRequestOptional = voteRequestRepository.findById(voteID);
+    //     if (voteRequestOptional.isEmpty()) {
+    //         LOGGER.error("找不到投票请求: voteID={}", voteID);
+    //         return Collections.emptyList();
+    //     }
+        
+    //     VoteRequestDO voteRequestDO = voteRequestOptional.get();
+    //     List<PartyVoteStatus> partyVoteStatusList = new ArrayList<>();
+        
+    //     // 获取参与方投票信息
+    //     Set<VoteRequestDO.PartyVoteInfo> partyVoteInfos = voteRequestDO.getPartyVoteInfos();
+    //     if (partyVoteInfos == null || partyVoteInfos.isEmpty()) {
+    //         LOGGER.warn("投票请求没有参与方信息: voteID={}", voteID);
+    //         return Collections.emptyList();
+    //     }
+        
+    //     // 批量获取所有参与方的机构信息
+    //     List<String> partyIds = partyVoteInfos.stream()
+    //             .map(VoteRequestDO.PartyVoteInfo::getPartyId)
+    //             .collect(Collectors.toList());
+    //     List<InstDO> instDOList = instRepository.findByInstIdIn(partyIds);
+    //     Map<String, String> instNameMap = instDOList.stream()
+    //             .collect(Collectors.toMap(InstDO::getInstId, InstDO::getName, (v1, v2) -> v1));
+        
+    //     // 构建参与方投票状态
+    //     for (VoteRequestDO.PartyVoteInfo partyVoteInfo : partyVoteInfos) {
+    //         String partyId = partyVoteInfo.getPartyId();
+    //         // 从映射中获取参与方名称
+    //         String partyName = instNameMap.getOrDefault(partyId, null);
+            
+    //         PartyVoteStatus partyVoteStatus = PartyVoteStatus.builder()
+    //                 .participantID(partyId)
+    //                 .participantName(partyName) // 添加参与方名称
+    //                 .action(partyVoteInfo.getAction())
+    //                 .reason(partyVoteInfo.getReason())
+    //                 .build();
+            
+    //         partyVoteStatusList.add(partyVoteStatus);
+    //     }
+        
+    //     return partyVoteStatusList;
+    // }
 }

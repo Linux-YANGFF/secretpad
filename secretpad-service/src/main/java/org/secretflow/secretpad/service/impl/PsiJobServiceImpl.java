@@ -20,6 +20,17 @@ import org.secretflow.secretpad.common.errorcode.JobErrorCode;
 import org.secretflow.secretpad.service.job.JobChain;
 import org.secretflow.secretpad.service.job.chain.AbstractJobHandler;
 import org.secretflow.secretpad.service.model.graph.StartCommonJobVO;
+import org.secretflow.secretpad.service.model.psi.PsiJobListVO;
+import org.secretflow.secretpad.common.util.UserContext;
+import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
+import org.secretflow.secretpad.persistence.entity.VoteRequestDO;
+import org.secretflow.secretpad.persistence.entity.VoteInviteDO;
+import org.secretflow.secretpad.persistence.entity.NodeDO;
+import org.secretflow.secretpad.persistence.entity.InstDO;
+import org.secretflow.secretpad.persistence.repository.NodeRepository;
+import org.secretflow.secretpad.persistence.repository.InstRepository;
+import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
+
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
@@ -613,6 +624,121 @@ public class PsiJobServiceImpl implements PsiJobService {
         }
         
         LOGGER.info("PSI任务节点健康检查通过");
+    }
+
+    @Override
+    public PsiJobListVO listPsiJobs() {
+        LOGGER.info("查询PSI任务列表");
+        
+        // 获取当前用户信息
+        UserContextDTO user = UserContext.getUser();
+        String userId = user.getOwnerId();
+        
+        // 查询所有PSI任务
+        List<PsiProjectJobDO> psiJobs = psiProjectJobRepository.findAll();
+        
+        // 如果是边缘节点用户，只显示与该节点相关的任务
+        if (UserOwnerTypeEnum.EDGE.equals(user.getOwnerType())) {
+            // 筛选出与当前节点相关的任务
+            psiJobs = psiJobs.stream()
+                    .filter(job -> {
+                        Optional<PsiJobConfigDO> configOpt = psiJobConfigRepository.findByJobId(job.getUpk().getJobId());
+                        return configOpt.map(config -> 
+                               userId.equals(config.getInitiatorNodeId()) || 
+                               userId.equals(config.getPartnerNodeId())
+                        ).orElse(false);
+                    })
+                    .collect(Collectors.toList());
+        }
+        
+        // 转换为VO
+        List<PsiJobListVO.PsiJobItemVO> psiJobItemVOs = psiJobs.stream()
+                .map(this::convertToJobItemVO)
+                .collect(Collectors.toList());
+        
+        return PsiJobListVO.builder()
+                .psiJobs(psiJobItemVOs)
+                .build();
+    }
+
+    /**
+     * 将PSI任务DO转换为VO
+     */
+    private PsiJobListVO.PsiJobItemVO convertToJobItemVO(PsiProjectJobDO psiJob) {
+        String jobId = psiJob.getUpk().getJobId();
+        
+        // 获取任务配置
+        Optional<PsiJobConfigDO> configOpt = psiJobConfigRepository.findByJobId(jobId);
+        if (configOpt.isEmpty()) {
+            LOGGER.warn("PSI任务配置不存在: jobId={}", jobId);
+            return null;
+        }
+        
+        PsiJobConfigDO config = configOpt.get();
+        
+        // 获取参与节点信息
+        String initiatorNodeId = config.getInitiatorNodeId();
+        String partnerNodeId = config.getPartnerNodeId();
+        List<String> nodeIds = Arrays.asList(initiatorNodeId, partnerNodeId);
+        
+        // 查询节点信息
+        List<NodeDO> nodes = nodeRepository.findAllById(nodeIds);
+        Map<String, NodeDO> nodeMap = nodes.stream()
+                .collect(Collectors.toMap(NodeDO::getNodeId, node -> node));
+        
+        // 构建节点VO列表
+        List<PsiJobListVO.NodeVO> nodeVOs = nodes.stream()
+                .map(node -> PsiJobListVO.NodeVO.builder()
+                        .nodeId(node.getNodeId())
+                        .nodeName(node.getName())
+                        .nodeType(node.getType())
+                        .datatables(null)
+                        .build())
+                .collect(Collectors.toList());
+        
+        // 获取机构信息
+        List<String> instIds = nodes.stream()
+                .map(NodeDO::getInstId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        
+        List<InstDO> insts = instRepository.findByInstIdIn(instIds);
+        
+        // 构建机构VO列表
+        List<PsiJobListVO.InstVO> instVOs = insts.stream()
+                .map(inst -> PsiJobListVO.InstVO.builder()
+                        .instId(inst.getInstId())
+                        .instName(inst.getName())
+                        .build())
+                .collect(Collectors.toList());
+        
+        // 获取投票ID
+        String voteId = null;
+        List<VoteRequestDO> voteRequests = voteRequestRepository.findByType("COMMON_JOB_CREATE");
+        for (VoteRequestDO voteRequest : voteRequests) {
+            // 解析投票详情，查找包含此jobId的投票
+            if (voteRequest.getJobId() != null && voteRequest.getJobId().equals(jobId)) {
+                voteId = voteRequest.getVoteID();
+                break;
+            }
+        }
+        
+        // 获取接收方授权列表
+        List<String> receiverParties = config.getReceiverParties();
+        
+        // 构建并返回任务VO
+        return PsiJobListVO.PsiJobItemVO.builder()
+                .jobId(jobId)
+                .name(psiJob.getName())
+                .description(psiJob.getDescription())
+                .status(psiJob.getStatus())
+                .startTime(psiJob.getStartTime() != null ? DateTimes.toRfc3339(psiJob.getStartTime()) : null)
+                .finishedTime(psiJob.getFinishedTime() != null ? DateTimes.toRfc3339(psiJob.getFinishedTime()) : null)
+                .voteId(voteId)
+                .nodes(nodeVOs)
+                .insts(instVOs)
+                .receiverParties(receiverParties)
+                .build();
     }
 
 } 

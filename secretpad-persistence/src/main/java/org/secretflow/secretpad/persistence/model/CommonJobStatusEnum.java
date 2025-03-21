@@ -19,6 +19,8 @@ public enum CommonJobStatusEnum {
      */
     APPROVE("Approve", "同意"),
 
+    PENDING("Pending", "等待执行"),
+
     /**
      * 已创建
      */
@@ -28,6 +30,19 @@ public enum CommonJobStatusEnum {
      * 运行中
      */
     RUNNING("Running", "运行中"),
+
+
+    STAGING("Staging", "Staging"),
+
+
+    INITIALIZED("Initialized", "初始化"),
+
+
+    /**
+     * Stopped
+     */
+    STOPPED("Stopped", "已停止"),
+
     
     /**
      * 已暂停
@@ -52,7 +67,7 @@ public enum CommonJobStatusEnum {
     /**
      * 已成功
      */
-    SUCCEEDED("Succeeded", "成功"),
+    SUCCEED("Succeed", "成功"),
     
     /**
      * 已失败
@@ -73,7 +88,7 @@ public enum CommonJobStatusEnum {
     public static CommonJobStatusEnum fromKusciaJobStatus(String kusciaStatus) {
         switch (kusciaStatus) {
             case "Succeeded":
-                return SUCCEEDED;
+                return SUCCEED;
             case "Failed":
                 return FAILED;
             case "Cancelled":
@@ -93,7 +108,7 @@ public enum CommonJobStatusEnum {
      * 检查任务是否处于最终状态
      */
     public static boolean isFinalStatus(CommonJobStatusEnum status) {
-        return SUCCEEDED == status || CANCELED == status || 
+        return SUCCEED == status || CANCELED == status || 
                REJECTED == status || FAILED == status || TIMEOUT == status;
     }
     

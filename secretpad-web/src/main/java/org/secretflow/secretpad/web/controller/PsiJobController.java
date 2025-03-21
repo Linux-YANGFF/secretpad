@@ -10,6 +10,7 @@ import org.secretflow.secretpad.service.model.psi.CreatePsiJobRequest;
 import org.secretflow.secretpad.service.model.psi.CreatePsiJobVO;
 import org.secretflow.secretpad.service.model.graph.StartCommonJobVO;
 import org.secretflow.secretpad.service.model.psi.StartPsiJobRequest;
+import org.secretflow.secretpad.service.model.psi.PsiJobListVO;
 
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -46,6 +47,16 @@ public class PsiJobController {
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_START)
     public SecretPadResponse<StartCommonJobVO> startPsiJob(@Valid @RequestBody StartPsiJobRequest request) {
         return SecretPadResponse.success(psiJobService.startPsiJob(request));
+    }
+
+    /**
+     * 获取PSI任务列表
+     */
+    @Operation(summary = "获取PSI任务列表")
+    @GetMapping("/list")
+    @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_LIST)
+    public SecretPadResponse<PsiJobListVO> listPsiJobs() {
+        return SecretPadResponse.success(psiJobService.listPsiJobs());
     }
 
     

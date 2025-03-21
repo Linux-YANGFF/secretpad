@@ -797,7 +797,7 @@ create table if not exists `common_project_job_task_log`
     `gmt_create` DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
     `gmt_modified`   DATETIME default CURRENT_TIMESTAMP not null
 );
-create unique index `upk_common_project_job_task_log_id` on common_project_job_task_log (`project_id`, `job_id`);
+create index `idx_common_project_job_task_log_id` on common_project_job_task_log (`project_id`, `job_id`);
 
 create table if not exists `common_project_approval_config`
 (
