@@ -99,11 +99,6 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
             PsiJobConfigDO source = (PsiJobConfigDO) event.getSource();
             nodeIds = nodeRepository.findInstIdsByNodeIds(source.getNodeIds());
         }
-
-        if (event.getSource() instanceof CommonProjectJobTaskLogDO) {
-            CommonProjectJobTaskLogDO source = (CommonProjectJobTaskLogDO) event.getSource();
-            nodeIds = nodeRepository.findInstIdsByNodeIds(source.getNodeIds());
-        }
         
         // 处理删除操作的特殊情况，避免查询已删除的数据
         if (DbChangeAction.REMOVE.getVal().equals(event.getAction())) {

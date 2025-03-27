@@ -1,10 +1,9 @@
 package org.secretflow.secretpad.service;
 
-import org.secretflow.secretpad.service.model.psi.CreatePsiJobRequest;
-import org.secretflow.secretpad.service.model.psi.CreatePsiJobVO;
-import org.secretflow.secretpad.service.model.graph.StartCommonJobVO;
-import org.secretflow.secretpad.service.model.psi.StartPsiJobRequest;
-import org.secretflow.secretpad.service.model.psi.PsiJobListVO;
+import org.secretflow.secretpad.service.model.psi.*;
+import org.secretflow.secretpad.service.model.data.DownloadInfo;
+
+import java.util.List;
 /**
  * PSI任务服务接口
  */
@@ -27,5 +26,60 @@ public interface PsiJobService {
     /**
      * 获取PSI任务列表
      */
-    PsiJobListVO listPsiJobs();
+    PsiJobListVO listPsiJobs(PsiJobListRequest request);
+
+    /**
+     * 获取PSI授权数据表列表
+     *
+     * @param request 请求
+     * @return PSI授权数据表列表
+     */
+    List<PsiListDatatableVO> listPsiDatatables(PsiJobDatatablesRequest request);
+
+    /**
+     * 查询PSI任务状态
+     * @param request 包含jobIds的请求
+     * @return PSI任务状态信息
+     */
+    PsiJobStatusVO getPsiJobStatus(PsiJobStatusRequest request);
+
+    /**
+     * 取消PSI任务
+     * @param request 包含jobId和nodeId的请求
+     */
+    void cancelPsiJob(CancelPsiJobRequest request);
+
+    /**
+     * 停止PSI任务
+     * @param request 包含jobId和nodeId的请求
+     */
+    void stopPsiJob(StopPsiJobRequest request);
+
+    /**
+     * 继续PSI任务
+     * @param request 包含jobId和nodeId的请求
+     */
+    void restartPsiJob(RestartPsiJobRequest request);
+
+    /**
+     * 删除PSI任务（仅在当前节点）
+     * @param request 包含jobId和nodeId的请求
+     */
+    void deletePsiJob(DeletePsiJobRequest request);
+
+    /**
+     * 下载PSI结果文件
+     *
+     * @param request 下载PSI结果请求
+     * @return 文件下载信息
+     */
+    DownloadInfo downloadPsiResult(DownloadPsiResultRequest request);
+
+    /**
+     * 获取PSI任务日志
+     *
+     * @param request 获取PSI任务日志请求
+     * @return PSI任务日志列表
+     */
+    List<PsiJobLogVO> getPsiJobLogs(GetPsiJobLogsRequest request);
 } 

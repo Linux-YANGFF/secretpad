@@ -75,6 +75,34 @@ public class JobContext {
     public static void setKusciaRequest(Job.CreateJobRequest request) {
         getContext().setKusciaRequest(request);
     }
+    
+    /**
+     * 设置任务已完成标志
+     */
+    public static void setAlreadyCompleted(boolean completed) {
+        getContext().setAlreadyCompleted(completed);
+    }
+    
+    /**
+     * 获取任务是否已完成
+     */
+    public static boolean isAlreadyCompleted() {
+        return getContext().isAlreadyCompleted();
+    }
+    
+    /**
+     * 设置完成信息
+     */
+    public static void setCompletionMessage(String message) {
+        getContext().setCompletionMessage(message);
+    }
+    
+    /**
+     * 获取完成信息
+     */
+    public static String getCompletionMessage() {
+        return getContext().getCompletionMessage();
+    }
 
     /**
      * 上下文数据
@@ -84,5 +112,7 @@ public class JobContext {
         private PsiProjectJobDO jobDO;
         private PsiJobConfigDO jobConfig;
         private Job.CreateJobRequest kusciaRequest;
+        private boolean alreadyCompleted = false;
+        private String completionMessage;
     }
 }

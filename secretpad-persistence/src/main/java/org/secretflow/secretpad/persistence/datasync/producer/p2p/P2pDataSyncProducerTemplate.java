@@ -77,7 +77,6 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             case "PsiProjectJobDO" -> filterPsiProjectJobDO(event);
             case "PsiJobConfigDO" -> filterPsiJobConfigDO(event);
             case "CommonProjectApprovalConfigDO" -> filterCommonProjectApprovalConfigDO(event);
-            case "CommonProjectJobTaskLogDO" -> filterCommonProjectJobTaskLogDO(event);
             default -> false;
         };
     }
@@ -304,12 +303,6 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
         CommonProjectApprovalConfigDO source = (CommonProjectApprovalConfigDO) event.getSource();
         String nodeId = source.getInitiator();
         return !StringUtils.equals(nodeId, instId);
-    }
-
-    private boolean filterCommonProjectJobTaskLogDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-        CommonProjectJobTaskLogDO source = (CommonProjectJobTaskLogDO) event.getSource();
-        String nodeId = source.getNodeId();
-        return !nodeIds.contains(nodeId);
     }
 
     @Override

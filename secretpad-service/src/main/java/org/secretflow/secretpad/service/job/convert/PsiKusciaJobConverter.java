@@ -4,6 +4,7 @@ import org.secretflow.secretpad.common.errorcode.JobErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.common.util.ProtoUtils;
 import org.secretflow.secretpad.persistence.entity.PsiJobConfigDO;
+import org.secretflow.secretpad.service.constant.DatatableConstants;
 import org.secretflow.proto.component.Cluster;
 import org.secretflow.proto.kuscia.TaskConfig;
 import org.secretflow.proto.pipeline.Pipeline;
@@ -29,17 +30,8 @@ import java.util.*;
 @Component
 @ConfigurationProperties(prefix = "sfcluster-desc")
 public class PsiKusciaJobConverter {
-
-    private static final String APP_IMAGE = "secretflow-image";
-    private static final String TASK_ID_PREFIX = "psi-task-";
-    private static final String DEFAULT_DATA_SOURCE = "default-data-source";
     private static String crossSiloCommBackend;
-    
-    // SPU设备配置
-    private static final String SPU_CONFIG = "{\"runtime_config\":{\"protocol\":\"SEMI2K\",\"field\":\"FM128\"},\"link_desc\":{\"connect_retry_times\":60,\"connect_retry_interval_ms\":1000,\"brpc_channel_protocol\":\"http\",\"brpc_channel_connection_type\":\"pooled\",\"recv_timeout_ms\":1200000,\"http_timeout_ms\":1200000}}";
-    
-    // HEU设备配置
-    private static final String HEU_CONFIG = "{\"mode\": \"PHEU\", \"schema\": \"paillier\", \"key_size\": 2048}";
+
     
     // 设备配置映射
     private final Map<String, String> deviceConfig = new HashMap<>();
@@ -64,8 +56,8 @@ public class PsiKusciaJobConverter {
                 .build();
                 
         // 初始化设备配置
-        deviceConfig.put("spu", SPU_CONFIG);
-        deviceConfig.put("heu", HEU_CONFIG);
+        deviceConfig.put("spu", DatatableConstants.SPU_CONFIG);
+        deviceConfig.put("heu", DatatableConstants.HEU_CONFIG);
     }
 
     /**
@@ -80,7 +72,7 @@ public class PsiKusciaJobConverter {
             log.info("开始转换PSI任务: {}", jobId);
             
             // 创建任务ID
-            String taskId = TASK_ID_PREFIX + jobId;
+            String taskId = DatatableConstants.PSI_TASK_DATATABLE_NAME + jobId;
             
             // 参与方列表
             List<String> parties = Arrays.asList(config.getInitiatorNodeId(), config.getPartnerNodeId());
@@ -95,7 +87,7 @@ public class PsiKusciaJobConverter {
             Job.Task.Builder taskBuilder = Job.Task.newBuilder()
                     .setTaskId(taskId)
                     .setAlias(taskId)
-                    .setAppImage(APP_IMAGE);
+                    .setAppImage(DatatableConstants.SECRET_FLOW_IMAGE);
 
             // 添加参与方
             for (String party : parties) {
@@ -243,7 +235,7 @@ public class PsiKusciaJobConverter {
                 if (configMap.containsKey("id")) {
                     builder.setId(configMap.get("id").toString());
                 } else {
-                    builder.setId(DEFAULT_DATA_SOURCE);
+                    builder.setId(DatatableConstants.DEFAULT_DATASOURCE);
                 }
                 
                 result.put(domainId, builder.build());
@@ -254,8 +246,8 @@ public class PsiKusciaJobConverter {
             log.error("解析数据源配置失败: {}", e.getMessage(), e);
             // 如果解析失败，使用默认配置
             Map<String, TaskConfig.DatasourceConfig> datasourceConfigMap = new HashMap<>();
-            datasourceConfigMap.put(config.getInitiatorNodeId(), TaskConfig.DatasourceConfig.newBuilder().setId(DEFAULT_DATA_SOURCE).build());
-            datasourceConfigMap.put(config.getPartnerNodeId(), TaskConfig.DatasourceConfig.newBuilder().setId(DEFAULT_DATA_SOURCE).build());
+            datasourceConfigMap.put(config.getInitiatorNodeId(), TaskConfig.DatasourceConfig.newBuilder().setId(DatatableConstants.DEFAULT_DATASOURCE).build());
+            datasourceConfigMap.put(config.getPartnerNodeId(), TaskConfig.DatasourceConfig.newBuilder().setId(DatatableConstants.DEFAULT_DATASOURCE).build());
             return datasourceConfigMap;
         }
     }

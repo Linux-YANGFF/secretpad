@@ -9,6 +9,7 @@ import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
 import org.secretflow.secretpad.persistence.repository.PsiProjectJobRepository;
 import org.secretflow.secretpad.service.ProjectJobLogService;
 import org.secretflow.secretpad.service.job.JobContext;
+import org.secretflow.secretpad.service.constant.DatatableConstants;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,21 @@ public class JobValidateHandler extends AbstractJobHandler {
             }
 
             PsiProjectJobDO jobDO = jobOptional.get();
+            
+            // 检查任务是否已经成功完成 - 不作为错误处理
+            if (CommonJobStatusEnum.SUCCEED.name().equals(jobDO.getStatus())) {
+                log.info("任务已经成功完成，无需重复执行: {}", jobId);
+                // 设置已完成标志和消息
+                JobContext.setJobDO(jobDO);
+                JobContext.setAlreadyCompleted(true);
+                JobContext.setCompletionMessage("任务已经成功完成，无需重复执行");
+                
+                // 继续处理链，让其他处理器有机会处理
+                if (next != null) {
+                    next.doHandler(jobId);
+                }
+                return;
+            }
 
             // 检查任务状态
             if (!CommonJobStatusEnum.APPROVE.name().equals(jobDO.getStatus())) {
@@ -66,10 +82,6 @@ public class JobValidateHandler extends AbstractJobHandler {
             // 存入上下文
             JobContext.setJobDO(jobDO);
             JobContext.setJobConfig(configOptional.get());
-
-            // 记录日志
-            projectJobLogService.addJobLog(jobId, "PSI", "任务校验通过", 
-                ProjectJobLogService.LogLevel.INFO, ProjectJobLogService.TaskPhase.EXECUTION, null);
 
             // 继续处理链
             if (next != null) {

@@ -10,6 +10,7 @@ import org.secretflow.secretpad.service.ProjectJobLogService;
 import org.secretflow.secretpad.service.job.JobContext;
 import org.secretflow.secretpad.service.job.convert.PsiKusciaJobConverter;
 import org.secretflow.secretpad.manager.integration.job.AbstractJobManager;
+import org.secretflow.secretpad.service.constant.DatatableConstants;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +44,17 @@ public class JobSubmitHandler extends AbstractJobHandler {
     public void doHandler(String jobId) {
         log.info("开始提交任务: {}", jobId);
 
+        // 如果任务已完成，跳过处理
+        if (JobContext.isAlreadyCompleted()) {
+            log.info("任务已完成，跳过提交处理: {}", jobId);
+            
+            // 继续处理链
+            if (next != null) {
+                next.doHandler(jobId);
+            }
+            return;
+        }
+
         try {
             // 从上下文获取数据
             PsiProjectJobDO jobDO = JobContext.getJobDO();
@@ -60,11 +72,6 @@ public class JobSubmitHandler extends AbstractJobHandler {
             jobDO.setStartTime(LocalDateTime.now());
             jobDO.setGmtModified(LocalDateTime.now());
             psiProjectJobRepository.save(jobDO);
-
-            // 记录日志
-            projectJobLogService.addJobLog(jobId, "PSI", "任务已提交执行",
-                ProjectJobLogService.LogLevel.INFO, ProjectJobLogService.TaskPhase.EXECUTION,
-                jobConfig.getPartnerNodeId());
 
             log.info("任务提交成功: {}", jobId);
 

@@ -106,7 +106,7 @@ public class JpaSyncDataService {
     private final PsiJobConfigRepository psiJobConfigRepository;
     private final PsiProjectJobRepository psiProjectJobRepository;
     private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
-
+    
     @PersistenceContext
     private final EntityManager entityManager;
 

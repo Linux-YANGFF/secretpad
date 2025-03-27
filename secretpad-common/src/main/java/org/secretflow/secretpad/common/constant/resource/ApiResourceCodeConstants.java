@@ -144,8 +144,42 @@ public class ApiResourceCodeConstants {
      * PSI任务列表
      */
     public static final String PSI_JOB_LIST = "PSI_JOB_LIST";
-}
 
+    /**
+     * PSI授权数据表列表
+     */
+    public static final String PSI_DATATABLE_LIST = "PSI_DATATABLE_LIST";
+
+    /**
+     * PSI任务状态查询
+     */
+    public static final String PSI_JOB_STATUS = "PSI_JOB_STATUS";
+
+    /**
+     * PSI任务取消
+     */
+    public static final String PSI_JOB_CANCEL = "PSI_JOB_CANCEL";
+
+    /** 
+     * PSI任务停止
+     */
+    public static final String PSI_JOB_STOP = "PSI_JOB_STOP";
+
+    /**
+     * PSI任务继续
+     */
+    public static final String PSI_JOB_RESUME = "PSI_JOB_RESUME";
+
+    /**
+     * PSI任务删除
+     */
+    public static final String PSI_JOB_DELETE = "PSI_JOB_DELETE";
+
+    /**
+     * PSI结果文件下载
+     */
+    public static final String PSI_DOWNLOAD_RESULT = "PSI_DOWNLOAD_RESULT";
+}
 
 
 

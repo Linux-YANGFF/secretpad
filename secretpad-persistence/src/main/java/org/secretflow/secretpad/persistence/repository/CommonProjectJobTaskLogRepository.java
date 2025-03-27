@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.util.List;
+import java.time.LocalDateTime;
 
 @Repository
 public interface CommonProjectJobTaskLogRepository extends BaseRepository<CommonProjectJobTaskLogDO, Long> {
@@ -12,27 +13,28 @@ public interface CommonProjectJobTaskLogRepository extends BaseRepository<Common
     /**
      * 根据任务ID查询日志，按创建时间升序排序
      */
-    @Query("from CommonProjectJobTaskLogDO d where d.upk.jobId=:jobId and d.isDeleted=:isDeleted order by d.gmtCreate asc")
-    List<CommonProjectJobTaskLogDO> findByJobIdAndIsDeletedOrderByGmtCreateAsc(@Param("jobId") String jobId, @Param("isDeleted") Boolean isDeleted);
+    @Query("from CommonProjectJobTaskLogDO d where d.projectId=:projectId and d.jobId=:jobId order by d.gmtCreate asc")
+    List<CommonProjectJobTaskLogDO> findByProjectIdAndJobIdOrderByGmtCreateAsc(
+        @Param("projectId") String projectId, 
+        @Param("jobId") String jobId
+    );
     
     /**
-     * 根据项目ID和任务ID查询日志，按创建时间升序排序
+     * 根据任务ID查询日志，按创建时间升序排序
      */
-    @Query("from CommonProjectJobTaskLogDO d where d.upk.projectId=:projectId and d.upk.jobId=:jobId and d.isDeleted=:isDeleted order by d.gmtCreate asc")
-    List<CommonProjectJobTaskLogDO> findByProjectIdAndJobIdAndIsDeletedOrderByGmtCreateAsc(
-            @Param("projectId") String projectId, @Param("jobId") String jobId, @Param("isDeleted") Boolean isDeleted);
+    @Query("from CommonProjectJobTaskLogDO d where d.jobId=:jobId order by d.gmtCreate asc")
+    List<CommonProjectJobTaskLogDO> findByJobIdOrderByGmtCreateAsc(
+        @Param("jobId") String jobId
+    );
     
     /**
-     * 按照日志级别查询特定任务的日志
+     * 更新日志删除状态
      */
-    @Query("from CommonProjectJobTaskLogDO d where d.upk.jobId=:jobId and d.logLevel=:logLevel and d.isDeleted=:isDeleted order by d.gmtCreate asc")
-    List<CommonProjectJobTaskLogDO> findByJobIdAndLogLevelAndIsDeletedOrderByGmtCreateAsc(
-            @Param("jobId") String jobId, @Param("logLevel") String logLevel, @Param("isDeleted") Boolean isDeleted);
-    
-    /**
-     * 默认查询方法（兼容旧版本）
-     */
-    default List<CommonProjectJobTaskLogDO> findByJobIdOrderByGmtCreateAsc(String jobId) {
-        return findByJobIdAndIsDeletedOrderByGmtCreateAsc(jobId, false);
-    }
+    @Query("update CommonProjectJobTaskLogDO d set d.deletedByNodes = :deletedByNodes, d.gmtModified = :now " +
+           "where d.jobId = :jobId")
+    void updateDeletedByNodesByJobId(
+        @Param("jobId") String jobId, 
+        @Param("deletedByNodes") String deletedByNodes, 
+        @Param("now") LocalDateTime now
+    );
 } 
