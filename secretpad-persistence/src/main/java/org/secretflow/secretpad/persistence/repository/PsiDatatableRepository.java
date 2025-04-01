@@ -42,5 +42,18 @@ public interface PsiDatatableRepository extends BaseRepository<PsiDatatableDO, P
         @Param("datatableIds") List<String> datatableIds,
         @Param("grantNodeId") String grantNodeId
     );
+
+    /**
+     * 根据节点ID和授权节点ID查询数据表
+     * 
+     * @param nodeId 节点ID
+     * @param grantNodeId 授权节点ID
+     * @return 数据表列表
+     */
+    @Query("from PsiDatatableDO p where p.upk.nodeId = :nodeId and p.upk.grantNodeId = :grantNodeId and p.isDeleted = false")
+    List<PsiDatatableDO> findByNodeIdAndGrantNodeId(
+            @Param("nodeId") String nodeId,
+            @Param("grantNodeId") String grantNodeId
+    );
             
 } 

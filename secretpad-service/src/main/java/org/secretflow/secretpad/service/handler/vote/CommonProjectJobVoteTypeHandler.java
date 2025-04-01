@@ -15,7 +15,9 @@ import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
 import org.secretflow.secretpad.persistence.model.ParticipantNodeInstVO;
 import org.secretflow.secretpad.manager.integration.node.NodeManager;
 import org.secretflow.v1alpha1.kusciaapi.Certificate;
-
+import org.secretflow.secretpad.service.job.JobChain;
+import org.secretflow.secretpad.service.job.chain.AbstractJobHandler;
+import org.secretflow.secretpad.service.constant.DatatableConstants;
 
 import com.google.common.collect.Lists;
 import lombok.AllArgsConstructor;
@@ -44,15 +46,31 @@ import java.util.stream.Collectors;
 @Component
 public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
 
+    /**
+     * 通用任务回调动作类
+     */
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CommonJobCallBackAction {
+        private String jobId;
+        private String projectId;
+        private String action;
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger(CommonProjectJobVoteTypeHandler.class);
 
     private final NodeManager nodeManager;
-
     private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
-    private final CommonProjectJobTaskLogRepository commonProjectJobTaskLogRepository;
     private final PsiProjectJobRepository psiProjectJobRepository;
     private final ProjectJobLogService projectJobLogService;
     private final PsiJobConfigRepository psiJobConfigRepository;
+
+    @Autowired
+    private List<AbstractJobHandler> jobHandlers;
+
     @Autowired
     public CommonProjectJobVoteTypeHandler(VoteInviteRepository voteInviteRepository,
                                           VoteRequestRepository voteRequestRepository,
@@ -62,14 +80,12 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                                           CertificateService certificateService,
                                           ProjectRepository projectRepository,
                                           CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository,
-                                          CommonProjectJobTaskLogRepository commonProjectJobTaskLogRepository,
                                           PsiProjectJobRepository psiProjectJobRepository,
                                           NodeManager nodeManager,
                                           ProjectJobLogService projectJobLogService,
                                           PsiJobConfigRepository psiJobConfigRepository) {
         super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, certificateService, projectRepository);
         this.commonProjectApprovalConfigRepository = commonProjectApprovalConfigRepository;
-        this.commonProjectJobTaskLogRepository = commonProjectJobTaskLogRepository;
         this.psiProjectJobRepository = psiProjectJobRepository;
         this.nodeManager = nodeManager;
         this.projectJobLogService = projectJobLogService;
@@ -152,20 +168,6 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         return detailsMessage;
     }
 
-    /**
-     * 根据任务ID和项目ID获取任务名称
-     */
-    private String getJobName(String jobId, String projectId) {
-        // 根据项目ID确定任务类型，然后获取任务名称
-        if ("PSI".equals(projectId)) {
-            Optional<PsiProjectJobDO> jobOptional = psiProjectJobRepository.findByJobId(jobId);
-            return jobOptional.map(PsiProjectJobDO::getName).orElse(jobId);
-        }
-        // 可以添加其他任务类型的处理
-        
-        return jobId; // 默认返回任务ID作为名称
-    }
-
     @Override
     public AbstractVoteTypeMessage getMessageListNecessaryInfo(String voteId) {
         Optional<CommonProjectApprovalConfigDO> configOptional = commonProjectApprovalConfigRepository.findByVoteId(voteId);
@@ -181,6 +183,234 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                 .projectId(config.getProjectId())
                 .jobId(config.getJobId())
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public void doCallBackApproved(VoteRequestDO voteRequestDO) {
+        LOGGER.info("执行任务审批通过回调: voteId={}", voteRequestDO.getVoteID());
+        
+        // 检查当前环境是否是发起方环境
+        if (!envService.isCurrentInstEnvironment(voteRequestDO.getInitiator())) {
+            LOGGER.info("当前节点不是发起方，跳过回调处理");
+            return;
+        }
+        
+        // 从投票请求中解析出回调动作
+        VoteRequestBody voteRequestBody = getVoteRequestBody(voteRequestDO);
+        String approvedActionStr = voteRequestBody.getApprovedAction();
+        
+        // 检查动作字符串格式
+        if (StringUtils.isEmpty(approvedActionStr) || !approvedActionStr.startsWith(VoteTypeEnum.COMMON_JOB_CREATE.name())) {
+            String errMsg = "任务审批通过回调执行失败: 无效的回调动作";
+            LOGGER.error(errMsg);
+            voteRequestDO.setMsg(errMsg);
+            failed(voteRequestDO);
+            return;
+        }
+        
+        // 解析回调动作
+        String actionJson = approvedActionStr.substring(VoteTypeEnum.COMMON_JOB_CREATE.name().length() + 1);
+        CommonJobCallBackAction callBackAction;
+        try {
+            callBackAction = JsonUtils.toJavaObject(actionJson, CommonJobCallBackAction.class);
+        } catch (Exception e) {
+            String errMsg = "任务审批通过回调执行失败: 解析回调动作失败";
+            LOGGER.error(errMsg + ": {}", e.getMessage());
+            voteRequestDO.setMsg(errMsg);
+            failed(voteRequestDO);
+            return;
+        }
+        
+        // 获取任务ID和项目ID
+        String jobId = callBackAction.getJobId();
+        String projectId = callBackAction.getProjectId();
+        
+        // 检查任务是否存在并且状态是否正确
+        try {
+            // 根据项目类型获取对应的任务服务
+            if (DatatableConstants.PSI_PROJECT_ID.equals(projectId)) {
+                // 检查PSI任务状态
+                Optional<PsiProjectJobDO> jobOpt = psiProjectJobRepository.findByJobId(jobId);
+                if (!jobOpt.isPresent()) {
+                    String errMsg = String.format("任务审批通过回调执行失败: 找不到PSI任务, jobId=%s", jobId);
+                    LOGGER.error(errMsg);
+                    voteRequestDO.setMsg(errMsg);
+                    failed(voteRequestDO);
+                    return;
+                }
+                
+                PsiProjectJobDO job = jobOpt.get();
+                // 检查任务状态是否为待审批
+                if (!CommonJobStatusEnum.PENDING_APPROVAL.name().equals(job.getStatus())) {
+                    String errMsg = String.format("任务审批通过回调执行失败: PSI任务状态不是待审批, jobId=%s, status=%s", 
+                            jobId, job.getStatus());
+                    LOGGER.error(errMsg);
+                    voteRequestDO.setMsg(errMsg);
+                    failed(voteRequestDO);
+                    return;
+                }
+                
+                // 更新任务状态为已批准
+                job.setStatus(CommonJobStatusEnum.APPROVE.name());
+                job.setGmtModified(LocalDateTime.now());
+                psiProjectJobRepository.save(job);
+                
+                // 从配置中获取项目ID，确保不为null
+                String safeProjectId = job.getUpk().getProjectId();
+                if (StringUtils.isEmpty(safeProjectId)) {
+                    safeProjectId = DatatableConstants.PSI_PROJECT_ID; // 使用默认值
+                }
+                
+                // 记录日志，使用安全的projectId
+                projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, safeProjectId, "PSI任务审批通过，准备启动");
+                
+                // 审批通过后立即启动任务
+                try {
+                    // 使用任务责任链启动任务
+                    JobChain jobChain = new JobChain(jobHandlers);
+                    jobChain.proceed(jobId);
+                    
+                    LOGGER.info("PSI任务已自动启动: jobId={}", jobId);
+                } catch (SecretpadException e) {
+                    // 捕获可预期的业务异常
+                    LOGGER.warn("PSI任务自动启动失败: {}, 错误信息: {}", jobId, e.getMessage());
+                    
+                    // 如果是因为任务已经成功，则记录日志但不标记为失败
+                    if (e.getErrorCode().equals(JobErrorCode.JOB_ALREADY_COMPLETED)) {
+                        projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, safeProjectId, e.getMessage());
+                    } else {
+                        // 其他错误记录为警告
+                        projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.WARN, jobId, safeProjectId, "任务自动启动失败: " + e.getMessage());
+                    }
+                } catch (Exception e) {
+                    // 捕获意外异常
+                    LOGGER.error("PSI任务自动启动出现未预期错误: {}", jobId, e);
+                    projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.ERROR, jobId, safeProjectId, "任务自动启动出现系统错误");
+                }
+            }
+            else {
+                String errMsg = String.format("任务审批通过回调执行失败: 不支持的任务类型, projectId=%s", projectId);
+                LOGGER.error(errMsg);
+                voteRequestDO.setMsg(errMsg);
+                failed(voteRequestDO);
+                return;
+            }
+            
+            // 标记投票成功
+            success(voteRequestDO);
+            LOGGER.info("任务审批通过回调执行成功: jobId={}, projectId={}", jobId, projectId);
+        } catch (Exception e) {
+            LOGGER.error("任务审批通过回调执行失败: {}", e.getMessage(), e);
+            voteRequestDO.setMsg(e.getMessage());
+            failed(voteRequestDO);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void doCallBackRejected(VoteRequestDO voteRequestDO) {
+        LOGGER.info("执行任务审批拒绝回调: voteId={}", voteRequestDO.getVoteID());
+        
+        // 检查当前环境是否是发起方环境
+        if (!envService.isCurrentInstEnvironment(voteRequestDO.getInitiator())) {
+            String errMsg = "当前节点不是发起方，跳过回调处理";
+            LOGGER.info(errMsg);
+            voteRequestDO.setMsg(errMsg);
+            failed(voteRequestDO);
+            return;
+        }
+        
+        String voteId = voteRequestDO.getVoteID();
+        
+        // 从投票请求中解析出回调动作
+        VoteRequestBody voteRequestBody = getVoteRequestBody(voteRequestDO);
+        String rejectedActionStr = voteRequestBody.getRejectedAction();
+        
+        // 检查动作字符串格式
+        if (StringUtils.isEmpty(rejectedActionStr) || !rejectedActionStr.startsWith(VoteTypeEnum.COMMON_JOB_CREATE.name())) {
+            String errMsg = "任务审批拒绝回调执行失败: 无效的回调动作";
+            LOGGER.error(errMsg);
+            voteRequestDO.setMsg(errMsg);
+            failed(voteRequestDO);
+            return;
+        }
+        
+        try {
+            // 解析回调动作
+            String rejectedAction = rejectedActionStr.substring(VoteTypeEnum.COMMON_JOB_CREATE.name().length() + 1);
+            LOGGER.info("rejectedAction = {}", rejectedAction);
+            CommonJobCallBackAction callBackAction = JsonUtils.toJavaObject(rejectedAction, CommonJobCallBackAction.class);
+            
+            String jobId = callBackAction.getJobId();
+            String projectId = callBackAction.getProjectId();
+            
+            // 查找审批配置获取任务类型
+            Optional<CommonProjectApprovalConfigDO> configOpt = commonProjectApprovalConfigRepository.findByVoteId(voteId);
+            if (!configOpt.isPresent()) {
+                String errMsg = String.format("任务审批拒绝回调执行失败: 找不到审批配置, voteId=%s", voteId);
+                LOGGER.error(errMsg);
+                voteRequestDO.setMsg(errMsg);
+                failed(voteRequestDO);
+                return;
+            }
+            
+            CommonProjectApprovalConfigDO config = configOpt.get();
+            String jobType = config.getProjectId();
+            
+            // 根据任务类型处理
+            if (DatatableConstants.PSI_PROJECT_ID.equals(jobType)) {
+                // 处理PSI任务
+                handlePsiJobRejected(jobId, projectId, voteRequestDO);
+            } 
+            // 可以添加其他任务类型的处理
+            // else if ("PIR".equalsIgnoreCase(jobType)) {
+            //     // 处理PIR任务
+            // } 
+            else {
+                String errMsg = String.format("任务审批拒绝回调执行失败: 不支持的任务类型, jobType=%s", jobType);
+                LOGGER.error(errMsg);
+                voteRequestDO.setMsg(errMsg);
+                failed(voteRequestDO);
+            }
+        } catch (Exception e) {
+            LOGGER.error("任务审批拒绝回调执行失败: {}", e.getMessage(), e);
+            voteRequestDO.setMsg(e.getMessage());
+            failed(voteRequestDO);
+        }
+    }
+
+    public boolean verifySignature(VoteRequestMessage voteRequestMessage) throws Exception {
+        String voteRequestMessageBodyBase64 = voteRequestMessage.getBody();
+        List<String> certChain = voteRequestMessage.getCertChain();
+        String voteRequestSignature = voteRequestMessage.getVoteRequestSignature();
+        
+        // 如果缺少证书链或签名，返回true（验证通过）
+        if (certChain == null || voteRequestSignature == null) {
+            return true;
+        }
+        
+        return EncryptUtils.verifySHA256withRSA(voteRequestMessageBodyBase64.getBytes(), certChain.get(0), voteRequestSignature);
+    }
+
+    @Override
+    public List<? extends PartyVoteStatus> getPartyStatusByVoteID(String voteID) {
+        Optional<VoteRequestDO> voteRequestDOOptional = voteRequestRepository.findById(voteID);
+        VoteRequestDO voteRequestDO = voteRequestDOOptional.get();
+        Set<VoteRequestDO.PartyVoteInfo> partyVoteInfos = voteRequestDO.getPartyVoteInfos();
+        List<PartyVoteStatus> partyVoteStatusList = new ArrayList<>();
+        List<InstDO> instDOS = instRepository.findByInstIdIn(partyVoteInfos.stream().map(VoteRequestDO.PartyVoteInfo::getPartyId).collect(Collectors.toList()));
+        Map<String, String> instMap = instDOS.stream().collect(Collectors.toMap(InstDO::getInstId, InstDO::getName));
+        for (VoteRequestDO.PartyVoteInfo partyVoteInfo : partyVoteInfos) {
+            PartyVoteStatus partyVoteStatus = PartyVoteStatus.builder()
+                    .reason(partyVoteInfo.getReason())
+                    .action(partyVoteInfo.getAction())
+                    .participantID(partyVoteInfo.getPartyId())
+                    .participantName(instMap.get(partyVoteInfo.getPartyId()))
+                    .build();
+            partyVoteStatusList.add(partyVoteStatus);
+        }
+        return partyVoteStatusList;
     }
 
     @Override
@@ -285,10 +515,9 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
 
     @Override
     protected String getRequestDesc(String nodeId, AbstractVoteConfig voteConfig) {
-        CommonProjectJobVoteConfig config = (CommonProjectJobVoteConfig) voteConfig;
-        return String.format("%s任务(JobID: %s)", config.getProjectId(), config.getJobId());
+        return getInviteDesc(nodeId, voteConfig);
     }
-
+    
     @Override
     protected String getInviteDesc(String nodeId, AbstractVoteConfig voteConfig) {
         CommonProjectJobVoteConfig config = (CommonProjectJobVoteConfig) voteConfig;
@@ -299,7 +528,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         // 返回任务名称
         return jobDO.getName();
     }
-
+    
     @Override
     protected String generateVoteRequestMsg(String initiatorId, AbstractVoteConfig voteConfig, String voteId) {
         String majorNodeId = envService.getPlatformNodeId();
@@ -327,191 +556,29 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         LOGGER.info("生成投票消息，voteRequestMessage: {}", voteRequestMessage);
         return JsonUtils.toJSONString(voteRequestMessage);
     }
-
-    @Override
-    @Transactional
-    public void doCallBackApproved(VoteRequestDO voteRequestDO) {
-        LOGGER.info("执行任务审批通过回调: voteId={}", voteRequestDO.getVoteID());
-        
-        // 检查当前环境是否是发起方环境
-        if (!envService.isCurrentInstEnvironment(voteRequestDO.getInitiator())) {
-            LOGGER.info("当前节点不是发起方，跳过回调处理");
-            return;
-        }
-        
-        String voteId = voteRequestDO.getVoteID();
-        
-        // 从投票请求中解析出回调动作
-        VoteRequestBody voteRequestBody = getVoteRequestBody(voteRequestDO);
-        String approvedActionStr = voteRequestBody.getApprovedAction();
-        
-        // 检查动作字符串格式
-        if (StringUtils.isEmpty(approvedActionStr) || !approvedActionStr.startsWith(VoteTypeEnum.COMMON_JOB_CREATE.name())) {
-            String errMsg = "任务审批通过回调执行失败: 无效的回调动作";
-            LOGGER.error(errMsg);
-            voteRequestDO.setMsg(errMsg);
-            failed(voteRequestDO);
-            return;
-        }
-        
-        // 解析回调动作
-        String actionJson = approvedActionStr.substring(VoteTypeEnum.COMMON_JOB_CREATE.name().length() + 1);
-        CommonJobCallBackAction callBackAction;
-        try {
-            callBackAction = JsonUtils.toJavaObject(actionJson, CommonJobCallBackAction.class);
-        } catch (Exception e) {
-            String errMsg = "任务审批通过回调执行失败: 解析回调动作失败";
-            LOGGER.error(errMsg + ": {}", e.getMessage());
-            voteRequestDO.setMsg(errMsg);
-            failed(voteRequestDO);
-            return;
-        }
-        
-        // 获取任务ID和项目ID
-        String jobId = callBackAction.getJobId();
-        String projectId = callBackAction.getProjectId();
-        
-        // 检查任务是否存在并且状态是否正确
-        try {
-            // 根据项目类型获取对应的任务服务
-            if ("PSI".equalsIgnoreCase(projectId)) {
-                // 检查PSI任务状态
-                Optional<PsiProjectJobDO> jobOpt = psiProjectJobRepository.findByJobId(jobId);
-                if (!jobOpt.isPresent()) {
-                    String errMsg = String.format("任务审批通过回调执行失败: 找不到PSI任务, jobId=%s", jobId);
-                    LOGGER.error(errMsg);
-                    voteRequestDO.setMsg(errMsg);
-                    failed(voteRequestDO);
-                    return;
-                }
-                
-                PsiProjectJobDO job = jobOpt.get();
-                // 检查任务状态是否为待审批
-                if (!CommonJobStatusEnum.PENDING_APPROVAL.name().equals(job.getStatus())) {
-                    String errMsg = String.format("任务审批通过回调执行失败: PSI任务状态不是待审批, jobId=%s, status=%s", 
-                            jobId, job.getStatus());
-                    LOGGER.error(errMsg);
-                    voteRequestDO.setMsg(errMsg);
-                    failed(voteRequestDO);
-                    return;
-                }
-                
-                // 更新任务状态为已创建
-                job.setStatus(CommonJobStatusEnum.APPROVE.name());
-                job.setGmtModified(LocalDateTime.now());
-                psiProjectJobRepository.save(job);
-
-                // 获取PSI任务的节点ID
-                String partyId = null;
-                Optional<PsiJobConfigDO> psiJobConfigDO = psiJobConfigRepository.findByJobId(jobId);
-                if (psiJobConfigDO.isPresent()) {
-                    partyId = psiJobConfigDO.get().getPartnerNodeId();
-                }
-                
-                // 从配置中获取项目ID，确保不为null
-                String safeProjectId = job.getUpk().getProjectId();
-                if (StringUtils.isEmpty(safeProjectId)) {
-                    safeProjectId = "PSI"; // 使用默认值
-                }
-                
-                // 记录日志，使用安全的projectId
-                projectJobLogService.addJobLog(jobId, safeProjectId, "PSI任务审批通过，已启动", 
-                                                ProjectJobLogService.LogLevel.INFO, ProjectJobLogService.TaskPhase.APPROVAL, 
-                                                partyId);
-                LOGGER.info("PSI任务状态已更新为已批准: jobId={}, projectId={}", jobId, safeProjectId);
-            }
-            // 可以添加其他任务类型的处理逻辑
-            else {
-                String errMsg = String.format("任务审批通过回调执行失败: 不支持的任务类型, projectId=%s", projectId);
-                LOGGER.error(errMsg);
-                voteRequestDO.setMsg(errMsg);
-                failed(voteRequestDO);
-                return;
-            }
-            
-            // 标记投票成功
-            success(voteRequestDO);
-            LOGGER.info("任务审批通过回调执行成功: jobId={}, projectId={}", jobId, projectId);
-        } catch (Exception e) {
-            LOGGER.error("任务审批通过回调执行失败: {}", e.getMessage(), e);
-            voteRequestDO.setMsg(e.getMessage());
-            failed(voteRequestDO);
-        }
-    }
-
-    @Override
-    @Transactional
-    public void doCallBackRejected(VoteRequestDO voteRequestDO) {
-        LOGGER.info("执行任务审批拒绝回调: voteId={}", voteRequestDO.getVoteID());
-        
-        // 检查当前环境是否是发起方环境
-        if (!envService.isCurrentInstEnvironment(voteRequestDO.getInitiator())) {
-            String errMsg = "当前节点不是发起方，跳过回调处理";
-            LOGGER.info(errMsg);
-            voteRequestDO.setMsg(errMsg);
-            failed(voteRequestDO);
-            return;
-        }
-        
-        String voteId = voteRequestDO.getVoteID();
-        
-        // 从投票请求中解析出回调动作
-        VoteRequestBody voteRequestBody = getVoteRequestBody(voteRequestDO);
-        String rejectedActionStr = voteRequestBody.getRejectedAction();
-        
-        // 检查动作字符串格式
-        if (StringUtils.isEmpty(rejectedActionStr) || !rejectedActionStr.startsWith(VoteTypeEnum.COMMON_JOB_CREATE.name())) {
-            String errMsg = "任务审批拒绝回调执行失败: 无效的回调动作";
-            LOGGER.error(errMsg);
-            voteRequestDO.setMsg(errMsg);
-            failed(voteRequestDO);
-            return;
-        }
-        
-        try {
-            // 解析回调动作
-            String rejectedAction = rejectedActionStr.substring(VoteTypeEnum.COMMON_JOB_CREATE.name().length() + 1);
-            LOGGER.info("rejectedAction = {}", rejectedAction);
-            CommonJobCallBackAction callBackAction = JsonUtils.toJavaObject(rejectedAction, CommonJobCallBackAction.class);
-            
-            String jobId = callBackAction.getJobId();
-            String projectId = callBackAction.getProjectId();
-            
-            // 查找审批配置获取任务类型
-            Optional<CommonProjectApprovalConfigDO> configOpt = commonProjectApprovalConfigRepository.findByVoteId(voteId);
-            if (!configOpt.isPresent()) {
-                String errMsg = String.format("任务审批拒绝回调执行失败: 找不到审批配置, voteId=%s", voteId);
-                LOGGER.error(errMsg);
-                voteRequestDO.setMsg(errMsg);
-                failed(voteRequestDO);
-                return;
-            }
-            
-            CommonProjectApprovalConfigDO config = configOpt.get();
-            String jobType = config.getProjectId();
-            
-            // 根据任务类型处理
-            if ("PSI".equalsIgnoreCase(jobType)) {
-                // 处理PSI任务
-                handlePsiJobRejected(jobId, projectId, voteRequestDO);
-            } 
-            // 可以添加其他任务类型的处理
-            // else if ("PIR".equalsIgnoreCase(jobType)) {
-            //     // 处理PIR任务
-            // } 
-            else {
-                String errMsg = String.format("任务审批拒绝回调执行失败: 不支持的任务类型, jobType=%s", jobType);
-                LOGGER.error(errMsg);
-                voteRequestDO.setMsg(errMsg);
-                failed(voteRequestDO);
-            }
-        } catch (Exception e) {
-            LOGGER.error("任务审批拒绝回调执行失败: {}", e.getMessage(), e);
-            voteRequestDO.setMsg(e.getMessage());
-            failed(voteRequestDO);
-        }
-    }
     
+    @Override
+    protected void failed(VoteRequestDO voteRequestDO) {
+        voteRequestDO.setExecuteStatus(VoteExecuteEnum.FAILED.name());
+        voteRequestDO.setGmtModified(LocalDateTime.now());
+        voteRequestRepository.save(voteRequestDO);
+        LOGGER.info("投票处理失败: voteId={}, msg={}", voteRequestDO.getVoteID(), voteRequestDO.getMsg());
+    }
+
+    /**
+     * 根据任务ID和项目ID获取任务名称
+     */
+    private String getJobName(String jobId, String projectId) {
+        // 根据项目ID确定任务类型，然后获取任务名称
+        if (DatatableConstants.PSI_PROJECT_ID.equals(projectId)) {
+            Optional<PsiProjectJobDO> jobOptional = psiProjectJobRepository.findByJobId(jobId);
+            return jobOptional.map(PsiProjectJobDO::getName).orElse(jobId);
+        }
+        // 可以添加其他任务类型的处理
+        
+        return jobId; // 默认返回任务ID作为名称
+    }
+
     /**
      * 处理PSI任务被拒绝
      */
@@ -546,46 +613,23 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         // 从配置中获取项目ID，确保不为null
         String safeProjectId = job.getUpk().getProjectId();
         if (StringUtils.isEmpty(safeProjectId)) {
-            safeProjectId = "PSI"; // 使用默认值
-        }
-
-        // 从投票配置中获取参与方ID
-        String partyId = null;
-        Optional<PsiJobConfigDO> psiJobConfigDO = psiJobConfigRepository.findByJobId(jobId);
-        if (psiJobConfigDO.isPresent()) {
-            partyId = psiJobConfigDO.get().getPartnerNodeId();
+            safeProjectId = DatatableConstants.PSI_PROJECT_ID; // 使用默认值
         }
         
         // 记录日志
-        projectJobLogService.addJobLog(jobId, safeProjectId, "PSI任务审批拒绝，已拒绝", 
-                                        ProjectJobLogService.LogLevel.ERROR, ProjectJobLogService.TaskPhase.APPROVAL, 
-                                        partyId);
+        projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.ERROR, jobId, safeProjectId, "PSI任务审批拒绝，已拒绝");
         
         // 标记投票成功
         success(voteRequestDO);
         LOGGER.info("PSI任务审批拒绝回调执行成功: jobId={}, projectId={}", jobId, safeProjectId);
     }
-    
+
     private VoteRequestBody getVoteRequestBody(VoteRequestDO voteRequestDO) {
         String requestMsg = voteRequestDO.getRequestMsg();
         VoteRequestMessage voteRequestMessage = JsonUtils.toJavaObject(requestMsg, VoteRequestMessage.class);
         String voteRequestMessageBodyBase64 = voteRequestMessage.getBody();
         String voteRequestBodyStr = new String(Base64Utils.decode(voteRequestMessageBodyBase64));
         return JsonUtils.toJavaObject(voteRequestBodyStr, VoteRequestBody.class);
-    }
-    
-    /**
-     * 通用任务回调动作类
-     */
-    @Getter
-    @Setter
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class CommonJobCallBackAction {
-        private String jobId;
-        private String projectId;
-        private String action;
     }
 
     /**
@@ -612,19 +656,6 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         }
     }
 
-    public boolean verifySignature(VoteRequestMessage voteRequestMessage) throws Exception {
-        String voteRequestMessageBodyBase64 = voteRequestMessage.getBody();
-        List<String> certChain = voteRequestMessage.getCertChain();
-        String voteRequestSignature = voteRequestMessage.getVoteRequestSignature();
-        
-        // 如果缺少证书链或签名，返回true（验证通过）
-        if (certChain == null || voteRequestSignature == null) {
-            return true;
-        }
-        
-        return EncryptUtils.verifySHA256withRSA(voteRequestMessageBodyBase64.getBytes(), certChain.get(0), voteRequestSignature);
-    }
-
     /**
      * 验证签名
      */
@@ -649,6 +680,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
             throw SecretpadException.of(SystemErrorCode.VERIFY_SIGNATURE_ERROR, e);
         }
     }
+
 
     /**
      * 按照AbstractAutonomyVoteTypeHandler的实现获取党派投票状态
@@ -687,11 +719,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         return partyVoteStatusList;
     }
 
-    @Override
-    protected void failed(VoteRequestDO voteRequestDO) {
-        voteRequestDO.setExecuteStatus(VoteExecuteEnum.FAILED.name());
-        voteRequestDO.setGmtModified(LocalDateTime.now());
-        voteRequestRepository.save(voteRequestDO);
-        LOGGER.info("投票处理失败: voteId={}, msg={}", voteRequestDO.getVoteID(), voteRequestDO.getMsg());
+    public void setJobHandlers(List<AbstractJobHandler> jobHandlers) {
+        this.jobHandlers = jobHandlers;
     }
 }

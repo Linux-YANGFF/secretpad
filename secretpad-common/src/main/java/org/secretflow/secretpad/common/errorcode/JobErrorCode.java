@@ -73,6 +73,82 @@ public enum JobErrorCode implements ErrorCode {
      * The project id is empty
      */
     PROJECT_ID_IS_EMPTY(202011911),
+
+    /**
+     * The job status is not correct
+     */ 
+    JOB_STATUS_ERROR(202011912),
+
+    /**
+     * The job config is not found
+     */
+    JOB_CONFIG_NOT_FOUND(202011913),
+
+    /**
+     * The job task is not found
+     */
+    JOB_TASK_NOT_FOUND(202011914),
+
+    /**
+     * The job start error
+     */
+    JOB_START_ERROR(202011915),
+
+    /**
+     * The job converter error
+     */
+    JOB_CONVERTER_ERROR(202011916),
+
+    /**
+     * The job node is not authorized
+     */
+    JOB_NODE_NOT_AUTHORIZED(202011917),
+
+    /**
+     * The job is already completed
+     */
+    JOB_ALREADY_COMPLETED(202011918),
+
+    /**
+     * The job error code prefix
+     */
+    JOB_ERROR_CODE_PREFIX(202011919),
+
+    /**
+     * The job is already canceled
+     */
+    JOB_CANCEL_ERROR(202011920),
+
+    /**
+     * The job status is invalid
+     */
+    INVALID_JOB_STATUS(202011921),
+
+    /**
+     * The job stop error
+     */
+    JOB_STOP_ERROR(202011922),
+
+    /**
+     * The job resume error
+     */
+    JOB_RESUME_ERROR(202011923),
+
+    /**
+     * The job operation error
+     */
+    JOB_OPERATION_ERROR(202011924),
+
+    /**
+     * The job delete error
+     */
+    JOB_DELETE_ERROR(202011925),
+
+    /**
+     * The job restart error
+     */
+    JOB_RESTART_ERROR(202011926),
+    
     ;
     private final int code;
 

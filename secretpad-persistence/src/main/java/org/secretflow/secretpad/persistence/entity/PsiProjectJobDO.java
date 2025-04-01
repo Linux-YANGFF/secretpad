@@ -1,5 +1,8 @@
 package org.secretflow.secretpad.persistence.entity;
 
+import org.secretflow.secretpad.persistence.event.JobStatusChangeEvent;
+import org.springframework.context.ApplicationEvent;
+
 import java.io.Serializable;
 import java.io.Serial;
 
@@ -45,6 +48,13 @@ public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
     @Column(name = "finished_time")
     private LocalDateTime finishedTime;
 
+    /**
+     * 删除该任务的节点列表，JSON格式
+     */
+    @Builder.Default
+    @Column(name = "deleted_by_nodes", columnDefinition = "TEXT DEFAULT '[]' NOT NULL")
+    private String deletedByNodes = "[]";
+
     @Getter
     @Setter
     @AllArgsConstructor
@@ -62,5 +72,61 @@ public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
         @Column(name = "project_id", nullable = false)
         private String projectId;
         
+    }
+
+    /**
+     * PSI任务状态变更事件
+     */
+    public static class StatusChangeEvent extends ApplicationEvent implements JobStatusChangeEvent {
+        private final String fromStatus;
+        private final String toStatus;
+        private final String errMsg;
+        
+        public StatusChangeEvent(PsiProjectJobDO source, String fromStatus, String toStatus, String errMsg) {
+            super(source);
+            this.fromStatus = fromStatus;
+            this.toStatus = toStatus;
+            this.errMsg = errMsg;
+        }
+        
+        @Override
+        public PsiProjectJobDO getSource() {
+            return (PsiProjectJobDO) super.getSource();
+        }
+        
+        @Override
+        public String getJobId() {
+            return getSource().getUpk().getJobId();
+        }
+        
+        @Override
+        public String getProjectId() {
+            return getSource().getUpk().getProjectId();
+        }
+        
+        @Override
+        public String getJobName() {
+            return getSource().getName();
+        }
+        
+        @Override
+        public String getJobType() {
+            return "PSI";
+        }
+        
+        @Override
+        public String getFromStatus() {
+            return fromStatus;
+        }
+        
+        @Override
+        public String getToStatus() {
+            return toStatus;
+        }
+        
+        @Override
+        public String getErrMsg() {
+            return errMsg;
+        }
     }
 }

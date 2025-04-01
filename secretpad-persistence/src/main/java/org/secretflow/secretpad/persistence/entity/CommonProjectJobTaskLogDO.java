@@ -2,67 +2,85 @@ package org.secretflow.secretpad.persistence.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-import java.util.List;
 import java.time.LocalDateTime;
-import java.util.Arrays;
-import java.io.Serial;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedDate;
 
+/**
+ * 项目任务日志实体类
+ * 
+ * @author yangfangfan
+ * @date 2025/03/26
+ */
+@Data
 @Entity
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@Setter
-@Getter
 @Table(name = "common_project_job_task_log")
-@ToString
-public class CommonProjectJobTaskLogDO extends BaseAggregationRoot<CommonProjectJobTaskLogDO> {
-
-    @EmbeddedId
-    private UPK upk;
-
-    @Column(name = "log_level", nullable = false)
+public class CommonProjectJobTaskLogDO{
+    
+    /**
+     * 主键ID（自增）
+     */
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id") 
+    private Long logId;
+    
+    /**
+     * 项目ID
+     */
+    @Column(name = "project_id", nullable = false)
+    private String projectId;
+    
+    /**
+     * 任务ID
+     */
+    @Column(name = "job_id", nullable = false)
+    private String jobId;
+    
+    /**
+     * 日志级别: INFO, WARN, ERROR
+     */
+    @Column(name = "log_level")
     private String logLevel;
-
-    @Column(name = "log_time", nullable = false)
+    
+    /**
+     * 日志时间
+     */
+    @Column(name = "log_time")
     private LocalDateTime logTime;
-
-    @Column(name = "log_message", columnDefinition = "TEXT", nullable = false)
+    
+    /**
+     * 日志内容
+     */
+    @Column(name = "log_message", columnDefinition = "TEXT")
     private String logMessage;
     
-    @Column(name = "initiator_id", nullable = false)
-    private String initiatorId;
-
-    @Column(name = "task_phase")
-    private String taskPhase;
+    /**
+     * 删除节点JSON数组
+     */
+    @Column(name = "deleted_by_nodes")
+    private String deletedByNodes = "[]";
     
-    @Column(name = "party_id")
-    private String partyId;
-
-    @Override
-    public String getNodeId() {
-        return initiatorId;
-    }
-
-    @Override
-    public List<String> getNodeIds() {
-        return Arrays.asList(initiatorId, partyId);
-    }
-
-    @Getter
-    @Setter
-    @AllArgsConstructor
-    @NoArgsConstructor
-    @EqualsAndHashCode
-    @Embeddable
-    @ToString
-    public static class UPK {
-        @Serial
-        private static final long serialVersionUID = 291568296509217012L;
-
-        @Column(name = "job_id", nullable = false)
-        private String jobId;
-
-        @Column(name = "project_id", nullable = false)
-        private String projectId;
-    }
+    /**
+     * 是否删除标记
+     */
+    @Column(name = "is_deleted")
+    private Boolean isDeleted = false;
+    
+    /**
+     * 创建时间
+     */
+    @Column(name = "gmt_create", updatable = false)
+    @CreatedDate
+    private LocalDateTime gmtCreate;
+    
+    /**
+     * 修改时间
+     */
+    @Column(name = "gmt_modified")
+    @LastModifiedDate
+    private LocalDateTime gmtModified;
 } 

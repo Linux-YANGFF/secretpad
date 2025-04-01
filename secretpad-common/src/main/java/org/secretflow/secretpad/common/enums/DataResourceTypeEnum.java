@@ -37,7 +37,12 @@ public enum DataResourceTypeEnum {
     /**
      * PSI项目ID
      */
-    PSI_PROJECT_ID
+    PSI_PROJECT_ID,
+
+    /**
+     * PSI任务ID
+     */
+    PSI_JOB_ID
     ;
 
     private final String code;

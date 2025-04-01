@@ -24,7 +24,7 @@ public interface CommonProjectApprovalConfigRepository extends BaseRepository<Co
      * 根据任务ID查询
      */
     @Query("from CommonProjectApprovalConfigDO d where d.jobId=:jobId")
-    Optional<CommonProjectApprovalConfigDO> findByJobId(@Param("jobId") String jobId);
+    List<CommonProjectApprovalConfigDO> findByJobId(@Param("jobId") String jobId);
 
     /** 
      * 根据任务ID查询列表

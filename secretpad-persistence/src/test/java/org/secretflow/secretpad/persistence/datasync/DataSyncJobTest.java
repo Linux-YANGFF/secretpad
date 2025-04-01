@@ -1,5 +1,5 @@
+/* Copyright 2024 Ant Group Co., Ltd.
 /*
- * Copyright 2024 Ant Group Co., Ltd.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -46,6 +46,9 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -91,6 +94,9 @@ public class DataSyncJobTest {
 
     @Mock
     private CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
+
+    @Mock
+    private MeterRegistry meterRegistry;
 
     @Test
     void testDataSyncJobWithNoEvent() {
@@ -296,7 +302,18 @@ public class DataSyncJobTest {
         p2pDataSyncProducerTemplate.push(buildProjectScheduleJobDO());
         p2pDataSyncProducerTemplate.push(buildProjectScheduleTaskDO());
 
-
+        // 设置meterRegistry
+        ReflectionTestUtils.setField(dataSyncRestTemplate, "meterRegistry", meterRegistry);
+        
+        // 模拟Timer.Builder的行为
+        Timer.Builder timerBuilder = Mockito.mock(Timer.Builder.class);
+        Timer timer = Mockito.mock(Timer.class);
+        
+        Mockito.when(meterRegistry.timer(Mockito.anyString(), Mockito.any(Iterable.class))).thenReturn(timer);
+        Mockito.when(Timer.builder(Mockito.anyString())).thenReturn(timerBuilder);
+        Mockito.when(timerBuilder.tags(Mockito.any(Iterable.class))).thenReturn(timerBuilder);
+        Mockito.when(timerBuilder.register(Mockito.any(MeterRegistry.class))).thenReturn(timer);
+        
         dataSyncRestTemplate.setDataSyncDataBufferTemplate(dataSyncDataBufferTemplate);
         dataSyncRestTemplate.setP2pPaddingNodeService(p2pPaddingNodeService);
         dataSyncRestTemplate.setP2pDataSyncRestService(p2pDataSyncRestService);

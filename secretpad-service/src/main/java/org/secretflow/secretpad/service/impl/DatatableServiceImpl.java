@@ -49,6 +49,7 @@ import org.secretflow.secretpad.service.model.datatable.*;
 import org.secretflow.secretpad.service.util.DbSyncUtil;
 import org.secretflow.secretpad.common.errorcode.DatatableErrorCode;
 import org.secretflow.secretpad.service.model.datatable.GrantedDatatableListVO;
+import org.secretflow.secretpad.service.constant.DatatableConstants;
 
 import com.google.common.collect.Lists;
 import org.apache.commons.lang3.ObjectUtils;
@@ -65,8 +66,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import javax.annotation.Resource;
-import java.time.Instant;
-import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -446,7 +445,7 @@ public class DatatableServiceImpl implements DatatableService {
                 
                 // 创建PsiDatatableVO对象
                 PsiDatatableVO psiDatatableVO = PsiDatatableVO.builder()
-                    .projectType("PSI")
+                    .projectType(DatatableConstants.PSI_PROJECT_ID)
                     .grantNodeIds(grantNodeIds)
                     .build();
                 
@@ -525,7 +524,7 @@ public class DatatableServiceImpl implements DatatableService {
                 PsiDatatableVO psiDatatableVO = null;
                 if (isPsiGranted) {
                     psiDatatableVO = PsiDatatableVO.builder()
-                        .projectType("PSI")
+                        .projectType(DatatableConstants.PSI_PROJECT_ID)
                         .grantNodeIds(psiGrants.stream()
                             .map(psi -> psi.getUpk().getGrantNodeId())
                             .collect(Collectors.toList()))

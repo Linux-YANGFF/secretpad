@@ -752,6 +752,7 @@ CREATE TABLE IF NOT EXISTS `psi_project_job` (
     `err_msg`           TEXT,                                        -- 错误信息
     `start_time`        DATETIME DEFAULT NULL,                       -- 开始时间
     `finished_time`     DATETIME DEFAULT NULL,                       -- 完成时间
+    `deleted_by_nodes` TEXT DEFAULT '[]' NOT NULL,                   -- 删除节点
     `is_deleted`        TINYINT(1) DEFAULT '0' NOT NULL,             -- 删除标记
     `gmt_create`        DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
     `gmt_modified`      DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL  -- 修改时间
@@ -776,6 +777,7 @@ CREATE TABLE IF NOT EXISTS `psi_job_config` (
     `sf_input_ids`           TEXT,                                     -- 输入文件配置（JSON）
     `sf_output_ids`          TEXT,                                     -- 输出文件配置（JSON）
     `sf_output_uris`         TEXT,                                     -- 输出文件配置（JSON）
+    `deleted_by_nodes`       TEXT DEFAULT '[]' NOT NULL,               -- 删除节点  
     `is_deleted`             TINYINT(1) DEFAULT '0' NOT NULL,          -- 删除标记
     `gmt_create`             DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
     `gmt_modified`           DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL -- 修改时间
@@ -790,14 +792,11 @@ create table if not exists `common_project_job_task_log`
     `log_level`  VARCHAR(16) NOT NULL,                       -- 日志级别: INFO, WARN, ERROR
     `log_time`   DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 日志时间
     `log_message` TEXT NOT NULL,                              -- 日志消息
-    `initiator_id`      VARCHAR(64) NOT NULL,                  -- 发起方节点ID
-    `party_id`   VARCHAR(64),                                -- 参与方ID
-    `task_phase` VARCHAR(32),                                -- 任务阶段
+    `deleted_by_nodes` TEXT DEFAULT '[]' NOT NULL,           -- 删除节点
     `is_deleted` TINYINT(1) DEFAULT '0' NOT NULL,            -- 删除标记
     `gmt_create` DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
     `gmt_modified`   DATETIME default CURRENT_TIMESTAMP not null
 );
-create unique index `upk_common_project_job_task_log_id` on common_project_job_task_log (`project_id`, `job_id`);
 
 create table if not exists `common_project_approval_config`
 (

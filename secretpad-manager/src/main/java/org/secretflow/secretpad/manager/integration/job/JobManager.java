@@ -36,6 +36,7 @@ import org.secretflow.secretpad.persistence.datasync.producer.p2p.P2pDataSyncPro
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.*;
 import org.secretflow.secretpad.persistence.repository.*;
+import org.secretflow.secretpad.manager.integration.job.PsiJobSyncProcessor;
 
 import com.google.common.base.Strings;
 import com.google.gson.Gson;
@@ -123,6 +124,8 @@ public class JobManager extends AbstractJobManager {
     private ProjectScheduleJobRepository projectScheduleJobRepository;
     @Resource
     private ProjectScheduleTaskRepository projectScheduleTaskRepository;
+    @Resource
+    private PsiJobSyncProcessor psiJobSyncProcessor;
     private volatile boolean scheduleJob = false;
 
     public JobManager(ProjectJobRepository projectJobRepository,
@@ -280,16 +283,25 @@ public class JobManager extends AbstractJobManager {
         LOGGER.info("watched jobEvent: jobId={}, jobState={}, task=[{}], endTime={}", it.getObject().getJobId(), it.getObject().getStatus().getState(),
                 it.getObject().getStatus().getTasksList().stream().map(t -> String.format("taskId=%s,alias=%s,state=%s", t.getTaskId(), t.getAlias(), t.getState())).collect(Collectors.joining("|")),
                 it.getObject().getStatus().getEndTime());
+                
         // sync tee job first
         if (syncTeeJob(it)) {
             LOGGER.debug("tee job exist, sync tee job status");
             return;
         }
+        
+        // sync psi job
+        if (psiJobSyncProcessor.tryProcessPsiJob(it)) {
+            LOGGER.debug("psi job exist, sync psi job status");
+            return;
+        }
+        
         //sync model export job
         if (syncModelExportJob(it)) {
             LOGGER.debug("model export job exist, sync model export job status");
             return;
         }
+        
         scheduleJob = false;
         ProjectScheduleJobDO projectScheduleJob = null;
         Optional<ProjectJobDO> projectJobOpt = projectJobRepository.findByJobId(it.getObject().getJobId());
