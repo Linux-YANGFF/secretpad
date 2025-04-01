@@ -118,8 +118,15 @@ public class P2pDataSyncRestTemplate extends DataSyncRestTemplate {
     private void recordMetrics(String target, String tableName, long duration, String status, int size) {
         log.info("recordMetrics target:{}, tableName:{}, duration:{}, status:{}, size:{}", target, tableName, duration, status, size);
         try {
+            String safeTarget = target == null ? "unknown" : target;
+            String safeTableName = tableName == null ? "unknown" : tableName;
+            String safeStatus = status == null ? "unknown" : status;
+            
             Timer timer = Timer.builder("p2p.data.sync.duration")
-                    .tags(Tags.of("target", target, "tableName", tableName, "status", status, "size", String.valueOf(size)))
+                    .tags(Tags.of("target", safeTarget, 
+                                  "tableName", safeTableName, 
+                                  "status", safeStatus, 
+                                  "size", String.valueOf(size)))
                     .register(meterRegistry);
             timer.record(Duration.ofMillis(duration));
         } catch (Exception e) {
