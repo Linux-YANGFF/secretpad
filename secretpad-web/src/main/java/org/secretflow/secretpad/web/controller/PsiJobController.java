@@ -155,12 +155,27 @@ public class PsiJobController {
     }
 
     /**
+     * 获取PSI任务日志
+     *
+     * @param request 包含jobId的请求
+     * @return 操作结果
+     */
+    @Operation(summary = "获取PSI任务日志")
+    @PostMapping("/logs")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_LOGS)
+    public SecretPadResponse<List<PsiJobLogVO>> getPsiJobLogs(@Valid @RequestBody GetPsiJobLogsRequest request) {
+        return SecretPadResponse.success(psiJobService.getPsiJobLogs(request));
+    }
+
+    /**
      * 下载PSI结果文件
      *
      * @param response HTTP响应
      * @param request 下载PSI结果请求
      */
     @ResponseBody
+    @Operation(summary = "下载PSI结果文件")
     @PostMapping(value = "/downloadResult")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_DOWNLOAD_RESULT)

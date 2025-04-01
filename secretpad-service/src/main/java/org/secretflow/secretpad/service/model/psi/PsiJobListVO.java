@@ -58,6 +58,7 @@ public class PsiJobListVO {
         private String initiator;                    // 发起方ID
         private String initiatorName;                // 发起方名称
         private String error;                        // 错误信息
+        private String domainDataId;                 // 域数据ID
     }
     
     /**

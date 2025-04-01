@@ -17,9 +17,12 @@ import org.secretflow.v1alpha1.log.WriteLogResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 
 @Service
 public class LogServiceImpl implements LogService {
+    @Value("${secretpad.node-id:}")
+    private String localNodeId;
 
     private static final Logger logger = LoggerFactory.getLogger(LogServiceImpl.class);
 
@@ -48,6 +51,7 @@ public class LogServiceImpl implements LogService {
                     .setMessage(request.getMessage() != null ? request.getMessage() : "")
                     .setTableId(request.getTableId())
                     .setDateRange(request.getDateRange() != null ? request.getDateRange() : "")
+                    .setUserId(localNodeId)
                     .build();
 
             try {
@@ -68,7 +72,9 @@ public class LogServiceImpl implements LogService {
                             log.getThread(),
                             log.getLevel(),
                             log.getLogger(),
-                            log.getMessage()
+                            log.getMessage(),
+                            log.getTableId(),
+                            localNodeId
                         ))
                     );
                 } else {
@@ -103,6 +109,7 @@ public class LogServiceImpl implements LogService {
                     .setLogger(entry.getLogger())
                     .setMessage(entry.getMessage())
                     .setTableId(entry.getTableId())
+                    .setUserId(localNodeId)
                     .build();
                 grpcRequestBuilder.addLogEntries(logEntry);
             });

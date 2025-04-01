@@ -69,6 +69,8 @@ public class GetLogsResponse {
         private String level;
         private String logger;
         private String message;
+        private int tableId;
+        private String userId;
     }
 
     /**

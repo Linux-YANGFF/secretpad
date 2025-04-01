@@ -32,12 +32,6 @@ public enum CommonJobStatusEnum {
     RUNNING("Running", "运行中"),
 
 
-    STAGING("Staging", "Staging"),
-
-
-    INITIALIZED("Initialized", "初始化"),
-
-
     /**
      * Stopped
      */

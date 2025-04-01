@@ -28,6 +28,9 @@ public class GetLogsRequest {
     @JsonProperty("dateRange") // 新增日期参数
     private String dateRange;
 
+    @JsonProperty("userId")
+    private String userId;
+
     // Getters and Setters
     public int getPage() {
         return page;
@@ -91,5 +94,13 @@ public class GetLogsRequest {
 
     public void setDateRange(final String dateRange) {
         this.dateRange = dateRange;
+    }
+
+    public String getUserId() {
+        return userId;
+    }
+
+    public void setUserId(final String userId) {
+        this.userId = userId;
     }
 }

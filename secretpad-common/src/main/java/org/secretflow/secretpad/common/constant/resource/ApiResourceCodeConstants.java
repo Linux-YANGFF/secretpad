@@ -179,6 +179,11 @@ public class ApiResourceCodeConstants {
      * PSI结果文件下载
      */
     public static final String PSI_DOWNLOAD_RESULT = "PSI_DOWNLOAD_RESULT";
+
+    /**
+     * PSI任务日志
+     */
+    public static final String PSI_JOB_LOGS = "PSI_JOB_LOGS";
 }
 
 

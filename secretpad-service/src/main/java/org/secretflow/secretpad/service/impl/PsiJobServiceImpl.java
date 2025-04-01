@@ -618,12 +618,12 @@ public class PsiJobServiceImpl implements PsiJobService {
         // 构建文件路径
         String dirPath = storeDir + nodeId;
         String dir = dirPath + FILE_SEPETATOR;
-        String relativeUri = domainDataId;
+        // String relativeUri = domainDataId;
         
         // 检查相对路径有效性
-        relativeUriValidCheck(relativeUri);
+        relativeUriValidCheck(dir);
         
-        String filePath = dir + relativeUri;
+        String filePath = dir;
         File file = new File(filePath);
         
         try {
@@ -653,12 +653,12 @@ public class PsiJobServiceImpl implements PsiJobService {
             InputStream inputStream;
             
             // 处理CSV文件
-            LOGGER.info("下载CSV格式PSI结果文件: {}", relativeUri);
-            fileName = relativeUri + ".csv";
+            LOGGER.info("下载CSV格式PSI结果文件: {}", filePath);
+            fileName = domainDataId + ".csv";
             inputStream = new FileInputStream(filePath);
             fileLength = inputStream.available();
             
-            LOGGER.info("PSI结果文件下载: relativeUri={}, realPath={}", relativeUri, filePath);
+            LOGGER.info("PSI结果文件下载: relativeUri={}, realPath={}", filePath, filePath);
             
             return DownloadInfo.builder()
                     .fileName(fileName)
@@ -852,18 +852,11 @@ public class PsiJobServiceImpl implements PsiJobService {
         final String sfInputIdsJson = objectMapper.writeValueAsString(sfInputIds);
         
         // 构建输出文件路径列表 - 按照"psi-{nodeId}-{jobId}.csv"的格式
-        final List<String> sfOutputUris = List.of(
-            "psi-" + request.getInitiatorNodeId() + "-" + jobId + ".csv",
-            "psi-" + request.getPartnerNodeId() + "-" + jobId + ".csv"
-        );
-        final String sfOutputUrisJson = objectMapper.writeValueAsString(sfOutputUris);
-        
+        final String sfOutputUriValue = "psi-" + request.getInitiatorNodeId() + "-" + jobId + ".csv";
         // 构建输出ID列表 - 按照"psi-{nodeId}-{jobId}"的格式
-        final List<String> sfOutputIds = List.of(
-            "psi-" + request.getInitiatorNodeId() + "-" + jobId,
-            "psi-" + request.getPartnerNodeId() + "-" + jobId
-        );
-        final String sfOutputIdsJson = objectMapper.writeValueAsString(sfOutputIds);
+        final String sfOutputIdValue = "psi-" + request.getInitiatorNodeId() + "-" + jobId;
+        final String sfOutputUris = objectMapper.writeValueAsString(List.of(sfOutputUriValue));
+        final String sfOutputIds = objectMapper.writeValueAsString(List.of(sfOutputIdValue));
         
         // 创建并保存配置 - 使用Factory和UPK
         final PsiJobConfigDO config = PsiJobConfigDO.Factory.newConfig(
@@ -884,8 +877,8 @@ public class PsiJobServiceImpl implements PsiJobService {
         config.setAttrs(objectMapper.writeValueAsString(cleanedAttrs));
         config.setReceiverParties(receiverPartiesJson);
         config.setSfInputIds(sfInputIdsJson);
-        config.setSfOutputIds(sfOutputIdsJson);
-        config.setSfOutputUris(sfOutputUrisJson);
+        config.setSfOutputIds(sfOutputIds);
+        config.setSfOutputUris(sfOutputUris);
                 
         psiJobConfigRepository.save(config);
     }
@@ -1228,6 +1221,7 @@ public class PsiJobServiceImpl implements PsiJobService {
         
         // 获取接收方授权列表
         final List<String> receiverParties = Arrays.asList(config.getReceiverParties().split(","));
+        final String domainDataID = "psi-" + config.getInitiatorNodeId() + "-" + config.getPartnerNodeId() + "-" + jobId;
         
         // 构建并返回任务VO
         return PsiJobListVO.PsiJobItemVO.builder()
@@ -1247,6 +1241,7 @@ public class PsiJobServiceImpl implements PsiJobService {
                 .initiator(initiator)
                 .initiatorName(initiatorName)
                 .error(psiJob.getErrMsg())
+                .domainDataId(domainDataID)
                 .build();
     }
 
