@@ -1,10 +1,13 @@
 package org.secretflow.secretpad.web.controller;
 
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
+import org.secretflow.secretpad.common.errorcode.JobErrorCode;
 import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
+import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.common.util.JsonUtils;
 import org.secretflow.secretpad.common.util.UserContext;
 import org.secretflow.secretpad.service.PsiJobService;
+import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
 import org.secretflow.secretpad.service.model.psi.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +19,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+
+/**
 /**
  * PsiJobController 测试类
  *
@@ -69,7 +76,7 @@ class PsiJobControllerTest extends ControllerTest {
                 .jobId(TEST_JOB_ID)
                 .build();
             
-            Mockito.when(psiJobService.createPsiJob(Mockito.any(CreatePsiJobRequest.class)))
+            Mockito.when(psiJobService.createPsiJob(any(CreatePsiJobRequest.class)))
                     .thenReturn(response);
             
             return MockMvcRequestBuilders
@@ -80,20 +87,22 @@ class PsiJobControllerTest extends ControllerTest {
 
     @Test
     void createPsiJobWithInvalidParams() throws Exception {
-        // 修改期望的错误码为 VALIDATION_ERROR (202011805)
+        // 测试参数校验失败
         assertErrorCode(() -> {
             CreatePsiJobRequest request = CreatePsiJobRequest.builder()
                 .name("test-job-name")
                 // 省略其他必要参数
+                .partnerNodeId(TEST_PARTNER_NODE_ID)
+                .initiatorDatatableId("test-initiator-datatable-id")
+                .partnerDatatableId("test-partner-datatable-id")
+                .nodeInfo(PsiNodeInfo.builder().build())
+                .receiverParties(List.of("test-receiver-party-id"))
                 .build();
-            
-            Mockito.when(psiJobService.createPsiJob(Mockito.any(CreatePsiJobRequest.class)))
-                    .thenThrow(new RuntimeException("Invalid parameters"));
-            
+
             return MockMvcRequestBuilders
                     .post(getMappingUrl(PsiJobController.class, "createPsiJob", CreatePsiJobRequest.class))
                     .content(JsonUtils.toJSONString(request));
-        }, SystemErrorCode.VALIDATION_ERROR);
+        }, SystemErrorCode.VALIDATION_ERROR); // @Valid 失败通常返回 VALIDATION_ERROR
     }
 
     @Test
@@ -102,13 +111,13 @@ class PsiJobControllerTest extends ControllerTest {
             StartPsiJobRequest request = new StartPsiJobRequest();
             request.setJobId(TEST_JOB_ID);
             request.setNodeId(TEST_NODE_ID);
-            
+            request.setJobName("test-job-name"); // 确保设置了 jobName
             
             StartCommonJobVO response = new StartCommonJobVO();
             response.setJobId(TEST_JOB_ID);
             response.setTaskId(TEST_TASK_ID);
             
-            Mockito.when(psiJobService.startPsiJob(Mockito.any(StartPsiJobRequest.class)))
+            Mockito.when(psiJobService.startPsiJob(any(StartPsiJobRequest.class)))
                     .thenReturn(response);
             
             return MockMvcRequestBuilders
@@ -119,20 +128,21 @@ class PsiJobControllerTest extends ControllerTest {
 
     @Test
     void startPsiJobWithInvalidJobId() throws Exception {
-        // 修改期望的错误码为 VALIDATION_ERROR (202011100)
+        // 测试业务逻辑错误，例如 Job 不存在
         assertErrorCode(() -> {
             StartPsiJobRequest request = new StartPsiJobRequest();
-            request.setJobId("invalid-job-id");
+            request.setJobId("invalid-job-id"); // 使用无效ID
             request.setNodeId(TEST_NODE_ID);
             request.setJobName("test-job-name");
             
-            Mockito.when(psiJobService.startPsiJob(Mockito.any(StartPsiJobRequest.class)))
-                    .thenThrow(new RuntimeException("Job not found"));
+            // 模拟 Service 层抛出 Job 不存在的异常
+            Mockito.when(psiJobService.startPsiJob(any(StartPsiJobRequest.class)))
+                    .thenThrow(SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS)); // 使用静态工厂方法
             
             return MockMvcRequestBuilders
                     .post(getMappingUrl(PsiJobController.class, "startPsiJob", StartPsiJobRequest.class))
                     .content(JsonUtils.toJSONString(request));
-        }, SystemErrorCode.UNKNOWN_ERROR);
+        }, JobErrorCode.PROJECT_JOB_NOT_EXISTS); // 期望捕获到业务异常对应的错误码
     }
 
     @Test
@@ -145,10 +155,14 @@ class PsiJobControllerTest extends ControllerTest {
                 .pageSize(10)
                 .build();
             
+            // 构建一个包含数据的响应
+            PsiJobListVO.PsiJobItemVO item = PsiJobListVO.PsiJobItemVO.builder().jobId(TEST_JOB_ID).name("job1").build();
             PsiJobListVO response = PsiJobListVO.builder()
-                .build(); // 使用builder模式创建对象
+                .psiJobs(List.of(item))
+                .total(1)
+                .build();
             
-            Mockito.when(psiJobService.listPsiJobs(Mockito.any(PsiJobListRequest.class)))
+            Mockito.when(psiJobService.listPsiJobs(any(PsiJobListRequest.class)))
                     .thenReturn(response);
             
             return MockMvcRequestBuilders
@@ -163,17 +177,39 @@ class PsiJobControllerTest extends ControllerTest {
             PsiJobDatatablesRequest request = PsiJobDatatablesRequest.builder()
                 .nodeId(TEST_NODE_ID)
                 .build();
-            
-            List<PsiListDatatableVO> response = new ArrayList<>();
-            response.add(PsiListDatatableVO.builder().datatableId("table-1").build());
-            
-            Mockito.when(psiJobService.listPsiDatatables(Mockito.any(PsiJobDatatablesRequest.class)))
-                    .thenReturn(response);
-            
+
+            List<PsiListDatatableVO> responseList = new ArrayList<>();
+            responseList.add(PsiListDatatableVO.builder()
+                .datatableId("table1_id")
+                .datatableName("table1_name")
+                .nodeId(TEST_NODE_ID)
+                .schema(List.of(DatatableDTO.TableColumnDTO.builder().colName("id").colType("string").build()))
+                .build());
+
+            Mockito.when(psiJobService.listPsiDatatables(any(PsiJobDatatablesRequest.class)))
+                    .thenReturn(responseList);
+
             return MockMvcRequestBuilders
                     .post(getMappingUrl(PsiJobController.class, "listPsiDatatables", PsiJobDatatablesRequest.class))
                     .content(JsonUtils.toJSONString(request));
         });
+    }
+
+    @Test
+    void listPsiDatatablesWithError() throws Exception {
+        assertErrorCode(() -> {
+            PsiJobDatatablesRequest request = PsiJobDatatablesRequest.builder()
+                    .nodeId(TEST_NODE_ID)
+                    .build();
+
+            // 模拟 Service 层抛出异常，例如节点不存在或查询失败
+            Mockito.when(psiJobService.listPsiDatatables(any(PsiJobDatatablesRequest.class)))
+                    .thenThrow(SecretpadException.of(SystemErrorCode.UNKNOWN_ERROR)); // 使用静态工厂方法
+
+            return MockMvcRequestBuilders
+                    .post(getMappingUrl(PsiJobController.class, "listPsiDatatables", PsiJobDatatablesRequest.class))
+                    .content(JsonUtils.toJSONString(request));
+        }, SystemErrorCode.UNKNOWN_ERROR); // 期望捕获到对应的错误码
     }
 
     @Test
@@ -183,10 +219,16 @@ class PsiJobControllerTest extends ControllerTest {
                 .jobIds(List.of(TEST_JOB_ID))
                 .build();
             
+            PsiJobStatusVO.TaskStatus taskStatus = PsiJobStatusVO.TaskStatus.builder()
+                .jobId(TEST_JOB_ID)
+                .taskId(TEST_TASK_ID)
+                .status("Running")
+                .build();
             PsiJobStatusVO response = PsiJobStatusVO.builder()
+                .taskStatusList(List.of(taskStatus))
                 .build();
             
-            Mockito.when(psiJobService.getPsiJobStatus(Mockito.any(PsiJobStatusRequest.class)))
+            Mockito.when(psiJobService.getPsiJobStatus(any(PsiJobStatusRequest.class)))
                     .thenReturn(response);
             
             return MockMvcRequestBuilders
@@ -197,12 +239,13 @@ class PsiJobControllerTest extends ControllerTest {
 
     @Test
     void getPsiJobStatusWithEmptyIds() throws Exception {
-        // 修改期望的错误码为 VALIDATION_ERROR (202011805)
+        // 测试参数校验失败 (jobIds 不能为空)
         assertErrorCode(() -> {
             PsiJobStatusRequest request = PsiJobStatusRequest.builder()
-                .jobIds(List.of())
+                .jobIds(List.of()) // 空列表
                 .build();
             
+            // @NotEmpty 会先校验
             return MockMvcRequestBuilders
                     .post(getMappingUrl(PsiJobController.class, "getPsiJobStatus", PsiJobStatusRequest.class))
                     .content(JsonUtils.toJSONString(request));
@@ -211,15 +254,13 @@ class PsiJobControllerTest extends ControllerTest {
 
     @Test
     void cancelPsiJob() throws Exception {
-        // 为 void 方法使用 assertResponseWithEmptyData 断言
         assertResponseWithEmptyData(() -> {
             CancelPsiJobRequest request = CancelPsiJobRequest.builder()
                 .jobId(TEST_JOB_ID)
                 .nodeId(TEST_NODE_ID)
                 .build();
             
-            // void 方法，不需要 when...thenReturn
-            Mockito.doNothing().when(psiJobService).cancelPsiJob(Mockito.any(CancelPsiJobRequest.class));
+            Mockito.doNothing().when(psiJobService).cancelPsiJob(any(CancelPsiJobRequest.class));
             
             return MockMvcRequestBuilders
                     .post(getMappingUrl(PsiJobController.class, "cancelPsiJob", CancelPsiJobRequest.class))
@@ -229,32 +270,30 @@ class PsiJobControllerTest extends ControllerTest {
 
     @Test
     void cancelPsiJobWithInvalidId() throws Exception {
-        // 修改期望的错误码为 VALIDATION_ERROR (202011100)
         assertErrorCode(() -> {
-            CancelPsiJobRequest request = new CancelPsiJobRequest();
-            request.setJobId("invalid-job-id");
-            request.setNodeId(TEST_NODE_ID);
-            
-            Mockito.doThrow(new RuntimeException("Job not found"))
-                .when(psiJobService).cancelPsiJob(Mockito.any(CancelPsiJobRequest.class));
-            
+            CancelPsiJobRequest request = CancelPsiJobRequest.builder()
+                    .jobId("invalid-job-id")
+                    .nodeId(TEST_NODE_ID)
+                    .build();
+
+            doThrow(SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS))
+                    .when(psiJobService).cancelPsiJob(any(CancelPsiJobRequest.class));
+
             return MockMvcRequestBuilders
                     .post(getMappingUrl(PsiJobController.class, "cancelPsiJob", CancelPsiJobRequest.class))
                     .content(JsonUtils.toJSONString(request));
-        }, SystemErrorCode.UNKNOWN_ERROR);
+        }, JobErrorCode.PROJECT_JOB_NOT_EXISTS);
     }
 
     @Test
     void stopPsiJob() throws Exception {
-        // 为 void 方法使用 assertResponseWithEmptyData 断言
         assertResponseWithEmptyData(() -> {
             StopPsiJobRequest request = StopPsiJobRequest.builder()
                 .jobId(TEST_JOB_ID)
                 .nodeId(TEST_NODE_ID)
                 .build();
             
-            // void 方法，不需要 when...thenReturn
-            Mockito.doNothing().when(psiJobService).stopPsiJob(Mockito.any(StopPsiJobRequest.class));
+            Mockito.doNothing().when(psiJobService).stopPsiJob(any(StopPsiJobRequest.class));
             
             return MockMvcRequestBuilders
                     .post(getMappingUrl(PsiJobController.class, "stopPsiJob", StopPsiJobRequest.class))
@@ -263,16 +302,31 @@ class PsiJobControllerTest extends ControllerTest {
     }
 
     @Test
+    void stopPsiJobWithInvalidId() throws Exception {
+        assertErrorCode(() -> {
+            StopPsiJobRequest request = StopPsiJobRequest.builder()
+                    .jobId("invalid-job-id")
+                    .nodeId(TEST_NODE_ID)
+                    .build();
+
+            doThrow(SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS))
+                    .when(psiJobService).stopPsiJob(any(StopPsiJobRequest.class));
+
+            return MockMvcRequestBuilders
+                    .post(getMappingUrl(PsiJobController.class, "stopPsiJob", StopPsiJobRequest.class))
+                    .content(JsonUtils.toJSONString(request));
+        }, JobErrorCode.PROJECT_JOB_NOT_EXISTS);
+    }
+
+    @Test
     void restartPsiJob() throws Exception {
-        // 为 void 方法使用 assertResponseWithEmptyData 断言
         assertResponseWithEmptyData(() -> {
             RestartPsiJobRequest request = RestartPsiJobRequest.builder()
                 .jobId(TEST_JOB_ID)
                 .nodeId(TEST_NODE_ID)
                 .build();
             
-            // void 方法，不需要 when...thenReturn
-            Mockito.doNothing().when(psiJobService).restartPsiJob(Mockito.any(RestartPsiJobRequest.class));
+            Mockito.doNothing().when(psiJobService).restartPsiJob(any(RestartPsiJobRequest.class));
             
             return MockMvcRequestBuilders
                     .post(getMappingUrl(PsiJobController.class, "restartPsiJob", RestartPsiJobRequest.class))
@@ -281,21 +335,53 @@ class PsiJobControllerTest extends ControllerTest {
     }
 
     @Test
+    void restartPsiJobWithInvalidId() throws Exception {
+        assertErrorCode(() -> {
+            RestartPsiJobRequest request = RestartPsiJobRequest.builder()
+                    .jobId("invalid-job-id")
+                    .nodeId(TEST_NODE_ID)
+                    .build();
+
+            doThrow(SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS))
+                    .when(psiJobService).restartPsiJob(any(RestartPsiJobRequest.class));
+
+            return MockMvcRequestBuilders
+                    .post(getMappingUrl(PsiJobController.class, "restartPsiJob", RestartPsiJobRequest.class))
+                    .content(JsonUtils.toJSONString(request));
+        }, JobErrorCode.PROJECT_JOB_NOT_EXISTS);
+    }
+
+    @Test
     void deletePsiJob() throws Exception {
-        // 为 void 方法使用 assertResponseWithEmptyData 断言
         assertResponseWithEmptyData(() -> {
             DeletePsiJobRequest request = DeletePsiJobRequest.builder()
                 .jobId(TEST_JOB_ID)
                 .nodeId(TEST_NODE_ID)
                 .build();
             
-            // void 方法，不需要 when...thenReturn
-            Mockito.doNothing().when(psiJobService).deletePsiJob(Mockito.any(DeletePsiJobRequest.class));
+            Mockito.doNothing().when(psiJobService).deletePsiJob(any(DeletePsiJobRequest.class));
             
             return MockMvcRequestBuilders
                     .post(getMappingUrl(PsiJobController.class, "deletePsiJob", DeletePsiJobRequest.class))
                     .content(JsonUtils.toJSONString(request));
         });
+    }
+
+    @Test
+    void deletePsiJobWithInvalidId() throws Exception {
+        assertErrorCode(() -> {
+            DeletePsiJobRequest request = DeletePsiJobRequest.builder()
+                    .jobId("invalid-job-id")
+                    .nodeId(TEST_NODE_ID)
+                    .build();
+
+            doThrow(SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS))
+                    .when(psiJobService).deletePsiJob(any(DeletePsiJobRequest.class));
+
+            return MockMvcRequestBuilders
+                    .post(getMappingUrl(PsiJobController.class, "deletePsiJob", DeletePsiJobRequest.class))
+                    .content(JsonUtils.toJSONString(request));
+        }, JobErrorCode.PROJECT_JOB_NOT_EXISTS);
     }
 
     @Test
@@ -307,9 +393,9 @@ class PsiJobControllerTest extends ControllerTest {
                 .build();
             
             List<PsiJobLogVO> response = new ArrayList<>();
-            response.add(PsiJobLogVO.builder().logMessage("Test log content").build());
+            response.add(PsiJobLogVO.builder().logMessage("Test log content").logLevel("INFO").build());
             
-            Mockito.when(psiJobService.getPsiJobLogs(Mockito.any(GetPsiJobLogsRequest.class)))
+            Mockito.when(psiJobService.getPsiJobLogs(any(GetPsiJobLogsRequest.class)))
                     .thenReturn(response);
             
             return MockMvcRequestBuilders
@@ -317,7 +403,24 @@ class PsiJobControllerTest extends ControllerTest {
                     .content(JsonUtils.toJSONString(request));
         });
     }
-    
+
+    @Test
+    void getPsiJobLogsWithInvalidId() throws Exception {
+        assertErrorCode(() -> {
+            GetPsiJobLogsRequest request = GetPsiJobLogsRequest.builder()
+                    .jobId("invalid-job-id")
+                    .nodeId(TEST_NODE_ID)
+                    .build();
+
+            Mockito.when(psiJobService.getPsiJobLogs(any(GetPsiJobLogsRequest.class)))
+                    .thenThrow(SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS)); // 使用静态工厂方法并传递 ErrorCode
+
+            return MockMvcRequestBuilders
+                    .post(getMappingUrl(PsiJobController.class, "getPsiJobLogs", GetPsiJobLogsRequest.class))
+                    .content(JsonUtils.toJSONString(request));
+        }, JobErrorCode.PROJECT_JOB_NOT_EXISTS);
+    }
+
     @Test
     void testPsiJobsWithEmptyResults() throws Exception {
         assertResponse(() -> {
@@ -329,9 +432,11 @@ class PsiJobControllerTest extends ControllerTest {
                 .build();
             
             PsiJobListVO response = PsiJobListVO.builder()
-                .build(); // 创建一个空结果对象
+                .psiJobs(new ArrayList<>())
+                .total(0)
+                .build();
             
-            Mockito.when(psiJobService.listPsiJobs(Mockito.any(PsiJobListRequest.class)))
+            Mockito.when(psiJobService.listPsiJobs(any(PsiJobListRequest.class)))
                     .thenReturn(response);
             
             return MockMvcRequestBuilders
