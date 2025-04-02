@@ -3,24 +3,35 @@ package org.secretflow.secretpad.web.controller;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.common.errorcode.JobErrorCode;
 import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
+import org.secretflow.secretpad.common.errorcode.DataErrorCode;
+import org.secretflow.secretpad.common.errorcode.PsiJobErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.common.util.JsonUtils;
 import org.secretflow.secretpad.common.util.UserContext;
 import org.secretflow.secretpad.service.PsiJobService;
 import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
+import org.secretflow.secretpad.service.model.data.DownloadInfo;
 import org.secretflow.secretpad.service.model.psi.*;
+import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
 /**
@@ -38,6 +49,7 @@ class PsiJobControllerTest extends ControllerTest {
     private static final String TEST_TASK_ID = "test-task-id";
     private static final String TEST_NODE_ID = "test-node-id";
     private static final String TEST_PARTNER_NODE_ID = "test-partner-node-id";
+    private static final String TEST_DOMAIN_DATA_ID_AS_JOB_ID = "psi-result-job-123";
 
     @BeforeEach
     public void setUp() {
@@ -156,7 +168,7 @@ class PsiJobControllerTest extends ControllerTest {
                 .build();
             
             // 构建一个包含数据的响应
-            PsiJobListVO.PsiJobItemVO item = PsiJobListVO.PsiJobItemVO.builder().jobId(TEST_JOB_ID).name("job1").build();
+            PsiJobListVO.PsiJobItemVO item = PsiJobListVO.PsiJobItemVO.builder().jobId(TEST_JOB_ID).jobName("job1").build();
             PsiJobListVO response = PsiJobListVO.builder()
                 .psiJobs(List.of(item))
                 .total(1)
