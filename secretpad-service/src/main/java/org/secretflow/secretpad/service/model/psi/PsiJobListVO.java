@@ -20,7 +20,7 @@ import java.util.Set;
 @AllArgsConstructor
 public class PsiJobListVO {
     private List<PsiJobItemVO> psiJobs;
-    private int total; // 添加总数字段，用于前端分页
+    private long total; // 添加总数字段，用于前端分页
     
     /**
      * PSI任务项
@@ -32,7 +32,7 @@ public class PsiJobListVO {
     public static class PsiJobItemVO {
         // 基本信息
         private String jobId;
-        private String name;
+        private String jobName;
         private String description;
         
         // 状态和时间信息
@@ -59,6 +59,8 @@ public class PsiJobListVO {
         private String initiatorName;                // 发起方名称
         private String error;                        // 错误信息
         private String domainDataId;                 // 域数据ID
+        private String initiatorDatatableName;        // 发起方数据表名称
+        private String partnerDatatableName;          // 参与方数据表名称
     }
     
     /**

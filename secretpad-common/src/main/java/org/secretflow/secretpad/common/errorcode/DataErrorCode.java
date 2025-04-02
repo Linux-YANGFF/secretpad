@@ -48,6 +48,11 @@ public enum DataErrorCode implements ErrorCode {
      */
     NAME_DUPLICATION_ERROR(202011806),
 
+    /**
+     * 权限不足
+     */
+    ACCESS_DENIED(202011807),
+
     ;
 
     private final int code;

@@ -18,6 +18,12 @@ import lombok.Setter;
 public class DownloadPsiResultRequest {
 
     /**
+     * 任务ID
+     */
+    @Schema(description = "任务ID")
+    private String jobId;
+
+    /**
      * 节点ID
      */
     @Schema(description = "节点ID")
