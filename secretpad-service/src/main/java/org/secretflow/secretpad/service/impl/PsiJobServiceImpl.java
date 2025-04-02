@@ -23,9 +23,11 @@ import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
 import org.secretflow.secretpad.common.dto.UserContextDTO;
 import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
 import org.secretflow.secretpad.manager.integration.datatable.AbstractDatatableManager;
+import org.secretflow.secretpad.manager.integration.model.DatatableDTO.NodeDatatableId;
 import org.secretflow.secretpad.service.job.JobContext;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.v1alpha1.kusciaapi.Domaindata;
+import org.secretflow.v1alpha1.kusciaapi.Domaindata.DomainData; 
 import org.secretflow.v1alpha1.common.Common;
 import org.secretflow.secretpad.service.constant.DatatableConstants;
 import org.secretflow.secretpad.kuscia.v1alpha1.service.impl.KusciaGrpcClientAdapter;
@@ -33,17 +35,16 @@ import org.secretflow.v1alpha1.kusciaapi.Job;
 import org.secretflow.secretpad.service.util.NodeSpecificFilterUtils;
 import org.secretflow.secretpad.service.model.data.DownloadInfo;
 import org.secretflow.secretpad.service.model.psi.DownloadPsiResultRequest;
-import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
 import org.secretflow.secretpad.common.errorcode.DataErrorCode;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStream;
+import java.io.*;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.function.Function;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
@@ -54,8 +55,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
-import jakarta.annotation.Resource;
-
 
 /**
  * PSI任务服务实现类
@@ -66,6 +65,68 @@ import jakarta.annotation.Resource;
 @Service
 public class PsiJobServiceImpl implements PsiJobService {
 
+        private final PsiProjectJobRepository psiProjectJobRepository;
+        private final PsiJobConfigRepository psiJobConfigRepository;
+        private final PsiDatatableRepository psiDatatableRepository;
+        private final NodeRepository nodeRepository;
+        private final InstRepository instRepository;
+        private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
+        private final VoteRequestRepository voteRequestRepository;
+        private final AbstractNodeManager nodeManager;
+        private final AbstractNodeRouteManager nodeRouteManager;
+        private final ObjectMapper objectMapper;
+        private final ProjectJobLogService projectJobLogService;
+        private final List<AbstractJobHandler> jobHandlers;
+        private final AbstractDatatableManager datatableManager;
+        private final EnvService envService;
+        private final KusciaGrpcClientAdapter kusciaGrpcClientAdapter;
+        private final NodeSpecificFilterUtils nodeSpecificFilterUtils;
+    
+        @Value("${secretpad.platform-type:EDGE}")
+        private String platformType;
+    
+        @Value("${secretpad.node-id:}")
+        private String localNodeId;
+    
+        @Value("${secretpad.data.dir-path:/app/data/}")
+        private String storeDir;
+    
+        // 构造函数注入，推荐方式
+        @Autowired
+        public PsiJobServiceImpl(PsiProjectJobRepository psiProjectJobRepository,
+                                 PsiJobConfigRepository psiJobConfigRepository,
+                                 PsiDatatableRepository psiDatatableRepository,
+                                 NodeRepository nodeRepository,
+                                 InstRepository instRepository,
+                                 CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository,
+                                 VoteRequestRepository voteRequestRepository,
+                                 AbstractNodeManager nodeManager,
+                                 AbstractNodeRouteManager nodeRouteManager,
+                                 ObjectMapper objectMapper,
+                                 ProjectJobLogService projectJobLogService,
+                                 List<AbstractJobHandler> jobHandlers,
+                                 AbstractDatatableManager datatableManager,
+                                 EnvService envService,
+                                 KusciaGrpcClientAdapter kusciaGrpcClientAdapter,
+                                 NodeSpecificFilterUtils nodeSpecificFilterUtils) {
+            this.psiProjectJobRepository = psiProjectJobRepository;
+            this.psiJobConfigRepository = psiJobConfigRepository;
+            this.psiDatatableRepository = psiDatatableRepository;
+            this.nodeRepository = nodeRepository;
+            this.instRepository = instRepository;
+            this.commonProjectApprovalConfigRepository = commonProjectApprovalConfigRepository;
+            this.voteRequestRepository = voteRequestRepository;
+            this.nodeManager = nodeManager;
+            this.nodeRouteManager = nodeRouteManager;
+            this.objectMapper = objectMapper;
+            this.projectJobLogService = projectJobLogService;
+            this.jobHandlers = jobHandlers;
+            this.datatableManager = datatableManager;
+            this.envService = envService;
+            this.kusciaGrpcClientAdapter = kusciaGrpcClientAdapter;
+            this.nodeSpecificFilterUtils = nodeSpecificFilterUtils;
+    }
+    
     /**
      * PSI任务信息类，包含任务和配置
      */
@@ -92,63 +153,6 @@ public class PsiJobServiceImpl implements PsiJobService {
     private final static Logger LOGGER = LoggerFactory.getLogger(PsiJobServiceImpl.class);
 
     private static final String FILE_SEPETATOR = "/";
-    
-    @Autowired
-    private PsiProjectJobRepository psiProjectJobRepository;
-    
-    @Autowired
-    private PsiJobConfigRepository psiJobConfigRepository;
-
-    @Autowired
-    private PsiDatatableRepository psiDatatableRepository;
-
-    @Autowired
-    private NodeRepository nodeRepository;
-
-    @Autowired
-    private InstRepository instRepository;
-    
-    @Autowired
-    private CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
-
-    @Autowired
-    private VoteRequestRepository voteRequestRepository;
-    
-    @Autowired
-    private AbstractNodeManager nodeManager;
-
-    @Autowired
-    private AbstractNodeRouteManager nodeRouteManager;
-
-    @Autowired
-    private ObjectMapper objectMapper;
-
-    @Autowired
-    private ProjectJobLogService projectJobLogService;
-    
-    @Resource
-    private List<AbstractJobHandler> jobHandlers;
-
-    @Value("${secretpad.platform-type:EDGE}")   
-    private String platformType;
-
-    @Value("${secretpad.node-id:}")
-    private String localNodeId;
-
-    @Autowired
-    private AbstractDatatableManager datatableManager;
-
-    @Autowired
-    private EnvService envService;
-
-    @Autowired
-    private KusciaGrpcClientAdapter kusciaGrpcClientAdapter;
-
-    @Autowired
-    private NodeSpecificFilterUtils nodeSpecificFilterUtils;
-
-    @Value("${secretpad.data.dir-path:/app/data/}")
-    private String storeDir;
 
     /**
      * 创建PSI任务
@@ -236,18 +240,31 @@ public class PsiJobServiceImpl implements PsiJobService {
             JobContext.remove();
         }
     }
-    
+
     @Override
     public PsiJobListVO listPsiJobs(final PsiJobListRequest request) {
         // 获取当前用户信息
         final UserContextDTO user = UserContext.getUser();
         // final String userId = user.getOwnerId();
         
-        // 查询所有PSI任务
-        final List<PsiProjectJobDO> allPsiJobs = psiProjectJobRepository.findAll();
-        
-        // 根据条件过滤任务
-        final List<PsiProjectJobDO> filteredJobs = allPsiJobs.stream()
+        // 1. 获取所有任务 Job DOs
+        List<PsiProjectJobDO> allJobDOs = psiProjectJobRepository.findAll();
+
+        // 2. 获取所有任务对应的 Config DOs
+        List<String> allJobIds = allJobDOs.stream()
+                .map(job -> job.getUpk().getJobId())
+                .distinct() // 去重
+                .collect(Collectors.toList());
+        Map<String, PsiJobConfigDO> configMap = new HashMap<>();
+        if (!CollectionUtils.isEmpty(allJobIds)) {
+            List<PsiJobConfigDO> allConfigs = psiJobConfigRepository.findByJobIdIn(allJobIds);
+            configMap = allConfigs.stream()
+                    .collect(Collectors.toMap(config -> config.getUpk().getJobId(), Function.identity(), (c1, c2) -> c1));
+        }
+
+        // 3. 根据用户类型、请求参数和 Config 信息过滤任务
+        final Map<String, PsiJobConfigDO> finalConfigMap = configMap; // final for lambda
+        final List<PsiProjectJobDO> filteredJobs = allJobDOs.stream()
                 .filter(job -> {
                     // 首先过滤已被当前节点删除的任务
                     if (!isNotDeletedByNode(job.getDeletedByNodes(), localNodeId)) {
@@ -314,10 +331,55 @@ public class PsiJobServiceImpl implements PsiJobService {
         final List<PsiProjectJobDO> pagedJobs = startIndex < filteredJobs.size() 
             ? filteredJobs.subList(startIndex, endIndex) 
             : Collections.emptyList();
+
+        
+        Map<String, String> datatableNameMap = new HashMap<>();
+        if (!CollectionUtils.isEmpty(pagedJobs)) {
+            // 6. 收集分页后任务需要查询名称的 NodeDatatableId
+            Set<NodeDatatableId> nodeDatatableIdsToFetch = new HashSet<>();
+            for (PsiProjectJobDO job : pagedJobs) {
+                // 再次从 Map 获取 config
+                PsiJobConfigDO config = finalConfigMap.get(job.getUpk().getJobId());
+                if (config != null) {
+                    if (!StringUtils.isEmpty(config.getInitiatorDatatableId())) {
+                        nodeDatatableIdsToFetch.add(NodeDatatableId.from(localNodeId, config.getInitiatorDatatableId()));
+                    }
+                    if (!StringUtils.isEmpty(config.getPartnerDatatableId())) {
+                        nodeDatatableIdsToFetch.add(NodeDatatableId.from(localNodeId, config.getPartnerDatatableId()));
+                    }
+                }
+            }
+
+            // 7. 批量从 Kuscia 获取 DomainData
+            if (!nodeDatatableIdsToFetch.isEmpty()) {
+                try {
+                    LOGGER.debug("Batch fetching datatable names for: {}", nodeDatatableIdsToFetch);
+                    List<DomainData> domainDataList = datatableManager.findByIdsBase(
+                            new ArrayList<>(nodeDatatableIdsToFetch),
+                            (currentNodeId, extra) -> currentNodeId // 传递节点ID给底层
+                    );
+
+                    // 8. 创建 nodeId:datatableId -> name 的映射
+                    if (!CollectionUtils.isEmpty(domainDataList)) {
+                        for (DomainData domainData : domainDataList) {
+                            // Kuscia 返回的 DomainData 可能没有直接的 nodeId，需要从请求或上下文获取
+                            // 假设 DomainData 包含 domain_id (节点ID) 和 domaindata_id (表ID)
+                            String key = domainData.getDomainId() + ":" + domainData.getDomaindataId();
+                            datatableNameMap.put(key, domainData.getName());
+                            LOGGER.debug("Fetched datatable name: key={}, name={}", key, domainData.getName());
+                        }
+                    }
+                    LOGGER.debug("Datatable name map populated: {}", datatableNameMap);
+                } catch (Exception e) {
+                    // 记录异常，但不中断列表返回，名称字段会使用默认值
+                    LOGGER.error("批量获取数据表名称失败", e);
+                }
+            }
+        }
         
         // 转换为VO
         final List<PsiJobListVO.PsiJobItemVO> psiJobItemVOs = pagedJobs.stream()
-                .map(this::convertToJobItemVO)
+                .map(psiJob -> convertToJobItemVO(psiJob, datatableNameMap))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
         
@@ -326,7 +388,7 @@ public class PsiJobServiceImpl implements PsiJobService {
                 .total(filteredJobs.size())
                 .build();
     }
-    
+
     @Override
     public List<PsiListDatatableVO> listPsiDatatables(final PsiJobDatatablesRequest request) {
         final String queryNodeId = request.getNodeId();
@@ -426,7 +488,10 @@ public class PsiJobServiceImpl implements PsiJobService {
             final Optional<PsiProjectJobDO> jobOptional = psiProjectJobRepository.findById(
                 new PsiProjectJobDO.UPK(jobId, DatatableConstants.PSI_PROJECT_ID)
             );
-            
+
+            final Optional<PsiJobConfigDO> configOptional = psiJobConfigRepository.findByJobId(jobId);
+            final String domainDataID = "psi-" + configOptional.get().getInitiatorNodeId() + "-" + jobId;
+
             if (jobOptional.isPresent()) {
                 final PsiProjectJobDO jobDO = jobOptional.get();
                 final String status = jobDO.getStatus();
@@ -443,7 +508,8 @@ public class PsiJobServiceImpl implements PsiJobService {
                         .jobId(jobId)
                         .status(status)
                         .progress(null)
-                        .finished(finished)  // 为每个任务单独设置finished状态
+                        .finished(finished)
+                        .domainDataID(domainDataID)
                         .build();
                 
                 taskStatusList.add(taskStatus);
@@ -455,7 +521,8 @@ public class PsiJobServiceImpl implements PsiJobService {
                         .jobId(jobId)
                         .status("NOT_FOUND")
                         .progress(null)
-                        .finished(true)  // 不存在的任务标记为已完成
+                        .finished(true)
+                        .domainDataID(domainDataID)
                         .build();
                 
                 taskStatusList.add(taskStatus);
@@ -612,65 +679,46 @@ public class PsiJobServiceImpl implements PsiJobService {
 
     @Override
     public DownloadInfo downloadPsiResult(DownloadPsiResultRequest request) {
+        String jobId = request.getJobId();
         String nodeId = request.getNodeId();
         String domainDataId = request.getDomainDataId();
-        
-        // 构建文件路径
-        String dirPath = storeDir + nodeId;
-        String dir = dirPath + FILE_SEPETATOR;
-        // String relativeUri = domainDataId;
-        
-        // 检查相对路径有效性
-        relativeUriValidCheck(dir);
-        
-        String filePath = dir;
-        File file = new File(filePath);
-        
+
+        // 1. 参数校验
+        if (StringUtils.isAnyBlank(jobId, nodeId, domainDataId)) {
+            throw SecretpadException.of(DataErrorCode.ILLEGAL_PARAMS_ERROR, "jobId, nodeId, and domainDataId cannot be blank");
+        }
+        // 简单的文件名校验，防止路径遍历
+        relativeUriValidCheck(domainDataId);
+
+        // 2. 构造节点数据基础路径 (恢复之前的拼接方式)
+        // 确保 storeDir 以 '/' 结尾，nodeId 不以 '/' 开头
+        String baseDataPath = storeDir.endsWith(FILE_SEPETATOR) ? storeDir : storeDir + FILE_SEPETATOR;
+        String cleanNodeId = nodeId.startsWith(FILE_SEPETATOR) ? nodeId.substring(1) : nodeId;
+        String nodeDataPath = baseDataPath + cleanNodeId;
+        String fileName = domainDataId + ".csv";
+
+        // 3. 构造完整的文件路径 (使用 Paths.get 进行拼接)
+        Path filePath = Paths.get(nodeDataPath, fileName);
+        File file = filePath.toFile();
+        LOGGER.info("准备下载PSI结果文件: {}", filePath.toString());
+
+        // 4. 检查文件是否存在且不是目录
+        if (!file.exists() || file.isDirectory()) {
+            LOGGER.error("PSI结果文件不存在或为目录: {}", filePath.toString());
+            throw SecretpadException.of(DataErrorCode.FILE_NOT_EXISTS_ERROR, filePath.toString());
+        }
+
+        // 5. 创建文件输入流并返回 DownloadInfo
         try {
-            // 检查文件是否存在
-            if (!file.exists()) {
-                LOGGER.warn("PSI结果文件不存在: {}", filePath);
-                
-                // 如果文件不存在，创建空文件
-                if (!file.getParentFile().exists()) {
-                    file.getParentFile().mkdirs();
-                }
-                if (!file.createNewFile()) {
-                    LOGGER.error("创建空文件失败");
-                    throw SecretpadException.of(SystemErrorCode.UNKNOWN_ERROR, "无法创建返回的空文件");
-                }
-            }
-            
-            // 安全检查：确保文件路径在允许的目录内
-            File dirPathFile = new File(dirPath);
-            if (!file.getCanonicalPath().startsWith(dirPathFile.getCanonicalPath())) {
-                LOGGER.error("PSI结果文件 {} 不在存储目录 {} 中", filePath, dir);
-                throw SecretpadException.of(DataErrorCode.FILE_NOT_EXISTS_ERROR);
-            }
-            
-            String fileName;
-            int fileLength;
-            InputStream inputStream;
-            
-            // 处理CSV文件
-            LOGGER.info("下载CSV格式PSI结果文件: {}", filePath);
-            fileName = domainDataId + ".csv";
-            inputStream = new FileInputStream(filePath);
-            fileLength = inputStream.available();
-            
-            LOGGER.info("PSI结果文件下载: relativeUri={}, realPath={}", filePath, filePath);
-            
+            InputStream inputStream = new FileInputStream(file);
             return DownloadInfo.builder()
-                    .fileName(fileName)
-                    .fileLength(fileLength)
+                    .fileName(file.getName())
+                    .fileLength((int) file.length())
                     .inputStream(inputStream)
                     .build();
         } catch (IOException e) {
-            LOGGER.error("IO异常: {}", e.getMessage());
-            throw SecretpadException.of(SystemErrorCode.UNKNOWN_ERROR, e);
-        } catch (Exception e) {
-            LOGGER.error("发生异常: {}", e.getMessage());
-            throw SecretpadException.of(SystemErrorCode.UNKNOWN_ERROR, e);
+            LOGGER.error("读取PSI结果文件IO异常: {}", filePath.toString(), e);
+            throw SecretpadException.of(DataErrorCode.FILE_NOT_EXISTS_ERROR, e.getMessage());
         }
     }
 
@@ -1030,8 +1078,8 @@ public class PsiJobServiceImpl implements PsiJobService {
             final Set<String> instNodeIds = nodeRepository.findByInstId(UserContext.getUser().getOwnerId())
                     .stream()
                     .map(NodeDO::getNodeId)
-                    .collect(Collectors.toSet());
-            
+                            .collect(Collectors.toSet());
+
             // 保留同时存在于parties和instNodeIds中的节点
             instNodeIds.retainAll(parties);
             
@@ -1123,7 +1171,7 @@ public class PsiJobServiceImpl implements PsiJobService {
     /**
      * 将PSI任务DO转换为VO
      */
-    private PsiJobListVO.PsiJobItemVO convertToJobItemVO(final PsiProjectJobDO psiJob) {
+    private PsiJobListVO.PsiJobItemVO convertToJobItemVO(final PsiProjectJobDO psiJob, Map<String, String> datatableNameMap) {
         final String jobId = psiJob.getUpk().getJobId();
         
         // 获取任务配置
@@ -1138,26 +1186,39 @@ public class PsiJobServiceImpl implements PsiJobService {
         // 获取参与节点信息
         final String initiatorNodeId = config.getInitiatorNodeId();
         final String partnerNodeId = config.getPartnerNodeId();
+        String initiatorDatatableId = config.getInitiatorDatatableId();
+        String partnerDatatableId = config.getPartnerDatatableId();
         final List<String> nodeIds = Arrays.asList(initiatorNodeId, partnerNodeId);
+
+        // --- 获取数据表名称 ---
+        String initiatorDtName = "未知";
+        String partnerDtName = "未知";
+        if (!StringUtils.isEmpty(initiatorNodeId) && !StringUtils.isEmpty(initiatorDatatableId)) {
+            String initiatorKey = initiatorNodeId + ":" + initiatorDatatableId;
+            String partnerKey = initiatorNodeId + ":" + partnerDatatableId;
+            initiatorDtName = datatableNameMap.getOrDefault(initiatorKey, "未找到");
+            partnerDtName = datatableNameMap.getOrDefault(partnerKey, "未找到");
+            LOGGER.debug("JobId: {}, InitiatorKey: {}, FoundName: {}", jobId, initiatorKey, initiatorDtName);
+        }
         
         // 查询节点信息
         final List<NodeDO> nodes = nodeRepository.findAllById(nodeIds);
         
         // 构建节点VO列表
         final List<PsiJobListVO.NodeVO> nodeVOs = nodes.stream()
-                .map(node -> PsiJobListVO.NodeVO.builder()
-                        .nodeId(node.getNodeId())
-                        .nodeName(node.getName())
+                    .map(node -> PsiJobListVO.NodeVO.builder()
+                            .nodeId(node.getNodeId())
+                            .nodeName(node.getName())
                         .nodeType(node.getType())
                         .datatables(null)
-                        .build())
-                .collect(Collectors.toList());
-        
-        // 获取机构信息
+                            .build())
+                    .collect(Collectors.toList());
+
+            // 获取机构信息
         final List<String> instIds = nodes.stream()
-                .map(NodeDO::getInstId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
+                                        .map(NodeDO::getInstId)
+                                        .filter(Objects::nonNull)
+                                        .collect(Collectors.toList());
         
         final List<InstDO> insts = instRepository.findByInstIdIn(instIds);
         final Map<String, InstDO> instMap = insts.stream()
@@ -1165,11 +1226,11 @@ public class PsiJobServiceImpl implements PsiJobService {
         
         // 构建机构VO列表
         final List<PsiJobListVO.InstVO> instVOs = insts.stream()
-                .map(inst -> PsiJobListVO.InstVO.builder()
-                        .instId(inst.getInstId())
-                        .instName(inst.getName())
-                        .build())
-                .collect(Collectors.toList());
+                        .map(inst -> PsiJobListVO.InstVO.builder()
+                                .instId(inst.getInstId())
+                                .instName(inst.getName())
+                                .build())
+                        .collect(Collectors.toList());
         
         // 获取投票ID和投票信息
         String voteId = null;
@@ -1221,12 +1282,12 @@ public class PsiJobServiceImpl implements PsiJobService {
         
         // 获取接收方授权列表
         final List<String> receiverParties = Arrays.asList(config.getReceiverParties().split(","));
-        final String domainDataID = "psi-" + config.getInitiatorNodeId() + "-" + config.getPartnerNodeId() + "-" + jobId;
+        final String domainDataID = "psi-" + config.getInitiatorNodeId() + "-" + jobId;
         
         // 构建并返回任务VO
         return PsiJobListVO.PsiJobItemVO.builder()
                 .jobId(jobId)
-                .name(psiJob.getName())
+                .jobName(psiJob.getName())
                 .description(psiJob.getDescription())
                 .status(psiJob.getStatus())
                 .startTime(psiJob.getStartTime() != null ? DateTimes.toRfc3339(psiJob.getStartTime()) : null)
@@ -1242,6 +1303,8 @@ public class PsiJobServiceImpl implements PsiJobService {
                 .initiatorName(initiatorName)
                 .error(psiJob.getErrMsg())
                 .domainDataId(domainDataID)
+                .initiatorDatatableName(initiatorDtName)
+                .partnerDatatableName(partnerDtName)
                 .build();
     }
 
@@ -1570,9 +1633,27 @@ public class PsiJobServiceImpl implements PsiJobService {
      * 检查相对URI的有效性
      */
     private void relativeUriValidCheck(String relativeUri) {
-        if (relativeUri == null || relativeUri.contains("..") || relativeUri.startsWith("/")) {
-            LOGGER.error("无效的相对URI: {}", relativeUri);
-            throw SecretpadException.of(DataErrorCode.FILE_NOT_EXISTS_ERROR);
+        if (relativeUri == null || "".equals(relativeUri)) {
+            throw SecretpadException.of(DataErrorCode.ILLEGAL_PARAMS_ERROR,
+                    "relative uri is empty!"
+            );
+        }
+        // 检查是否包含路径分隔符，防止传入类似 "subdir/../file" 的情况
+        if (relativeUri.contains("/") || relativeUri.contains("\\")) {
+             throw SecretpadException.of(
+                    DataErrorCode.ILLEGAL_PARAMS_ERROR,
+                    "relative uri " +
+                            relativeUri +
+                            " contains invalid path separator character"
+            );
+        }
+        if (relativeUri.contains("..")) {
+            throw SecretpadException.of(
+                    DataErrorCode.ILLEGAL_PARAMS_ERROR,
+                    "relative uri " +
+                            relativeUri +
+                            " contains invalid character .."
+            );
         }
     }
 } 

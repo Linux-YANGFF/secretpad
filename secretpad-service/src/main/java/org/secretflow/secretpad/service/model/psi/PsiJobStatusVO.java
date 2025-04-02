@@ -53,5 +53,10 @@ public class PsiJobStatusVO {
          * 当前任务是否已完成
          */
         private boolean finished;
+
+        /**
+         * 下载的domainId
+         */
+        private String domainDataID;
     }
 } 
