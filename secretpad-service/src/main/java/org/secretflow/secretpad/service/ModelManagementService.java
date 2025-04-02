@@ -20,6 +20,7 @@ import org.secretflow.secretpad.service.model.model.*;
 import org.secretflow.secretpad.service.model.serving.ServingDetailVO;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * @author chenmingliang
@@ -35,6 +36,8 @@ public interface ModelManagementService {
     ModelPartiesVO modelParties(String projectId, String outputId, String graphNodeId);
 
     void createModelServing(String projectId, String modelId, List<CreateModelServingRequest.PartyConfig> partyConfigs);
+
+    Map<String, List<String>> executeOneTimePrediction(String projectId, String modelId, String resListName, List<PredictModelServingRequest.PartyConfig> partyConfigs);
 
     ServingDetailVO queryModelServingDetail(String servingId);
 

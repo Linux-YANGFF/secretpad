@@ -16,8 +16,14 @@
 
 package org.secretflow.secretpad.service.impl;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.netty.channel.ChannelOption;
+import io.netty.handler.timeout.ReadTimeoutHandler;
+import io.netty.handler.timeout.WriteTimeoutHandler;
 import org.secretflow.secretpad.common.constant.Constants;
 import org.secretflow.secretpad.common.constant.DomainDatasourceConstants;
+import org.secretflow.secretpad.common.constant.KusciaDataSourceConstants;
 import org.secretflow.secretpad.common.constant.ServingConstants;
 import org.secretflow.secretpad.common.enums.ModelStatsEnum;
 import org.secretflow.secretpad.common.errorcode.GraphErrorCode;
@@ -28,9 +34,11 @@ import org.secretflow.secretpad.common.util.*;
 import org.secretflow.secretpad.kuscia.v1alpha1.service.impl.KusciaGrpcClientAdapter;
 import org.secretflow.secretpad.manager.integration.data.DataManager;
 import org.secretflow.secretpad.manager.integration.model.PartyDTO;
+import org.secretflow.secretpad.manager.integration.node.AbstractNodeManager;
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.PartyDataSource;
 import org.secretflow.secretpad.persistence.repository.*;
+import org.secretflow.secretpad.service.DataService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.ModelManagementService;
 import org.secretflow.secretpad.service.constant.JobConstants;
@@ -53,16 +61,24 @@ import jakarta.persistence.criteria.Predicate;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.secretflow.secretpad.service.util.CSVUtils;
 import org.secretflow.v1alpha1.common.Common;
 import org.secretflow.v1alpha1.kusciaapi.Domaindata;
 import org.secretflow.v1alpha1.kusciaapi.Serving;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 import secretflow.serving.ClusterConfigOuterClass;
 import secretflow.serving.FeatureConfig;
 import secretflow.serving.ModelConfigOuterClass;
@@ -70,6 +86,7 @@ import secretflow.serving.ServerConfigOuterClass;
 import secretflow.serving.kuscia.ServingConfig;
 
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -91,6 +108,8 @@ public class ModelManagementServiceImpl implements ModelManagementService {
     private DataManager dataManager;
 
     @Resource
+    private DataService dataService;
+    @Resource
     private ProjectJobTaskRepository taskRepository;
 
     @Resource
@@ -101,12 +120,16 @@ public class ModelManagementServiceImpl implements ModelManagementService {
 
     @Resource
     private ProjectModelServiceRepository projectModelServiceRepository;
-
+    @Autowired
+    private AbstractNodeManager nodeManager;
     @Resource
     private FeatureTableRepository featureTableRepository;
     @Resource
     private EnvService envService;
-
+    @Value("${secretpad.gateway}")
+    private String kusciaLiteGateway;
+    @Value("${secretpad.data.dir-path:/app/data/}")
+    private String storeDir;
     public static String transferKeyword(String keyword) {
         if (StringUtils.isBlank(keyword)) {
             return "";
@@ -418,6 +441,306 @@ public class ModelManagementServiceImpl implements ModelManagementService {
             projectModelPackRepository.save(projectModelPackDO);
         }
 
+    }
+
+    @Override
+    @Transactional
+    public Map<String, List<String>> executeOneTimePrediction(String projectId, String modelId,String resListName, List<PredictModelServingRequest.PartyConfig> partyConfigs) {
+        Optional<ProjectModelPackDO> projectModelPackDOOptional = projectModelPackRepository.findById(modelId);
+        if (projectModelPackDOOptional.isEmpty()) {
+            throw SecretpadException.of(ProjectErrorCode.PROJECT_MODEL_NOT_FOUND);
+        }
+        if (!envService.isAutonomy()) {
+            throw new IllegalArgumentException("Only supports Autonomy mode!");
+        }
+        if (partyConfigs.size()!=2) {
+            throw new IllegalArgumentException("Only supports two parties!");
+        }
+        Map<String, List<String>> resultMap = new HashMap<>();
+
+        JsonFormat.TypeRegistry typeRegistry = JsonFormat.TypeRegistry.newBuilder().add(IndividualTable.getDescriptor()).build();
+        ProjectModelPackDO projectModelPackDO = projectModelPackDOOptional.get();
+        if(projectModelPackDO.getModelStats().equals(ModelStatsEnum.DISCARDED.getCode())) {
+            throw new IllegalArgumentException("废弃模型，无法使用");
+        }
+        List<String> modelFeatures = new ArrayList<>();
+        try {
+            JsonObject jsonObject = JsonParser.parseString(projectModelPackDO.getGraphDetail()).getAsJsonObject();
+            String modelnode = projectModelPackDO.getModelList().get(0);
+            jsonObject.getAsJsonArray("nodes").forEach(node -> {
+                if(modelnode.equals(node.getAsJsonObject().get("graphNodeId").getAsString())){
+                    JsonObject nodeDef = node.getAsJsonObject().getAsJsonObject("nodeDef");
+                    JsonArray attrPathsArray = nodeDef.getAsJsonArray("attrPaths");
+                    JsonArray attrsArray = nodeDef.getAsJsonArray("attrs");
+                    for(int i = 0;i<attrPathsArray.size();i++){
+                        if(attrPathsArray.get(i).getAsString().equals("input/input_ds/feature_selects")){
+                            JsonArray attrSsArray = attrsArray.get(i).getAsJsonObject().getAsJsonArray("ss");
+                            attrSsArray.forEach(attr -> modelFeatures.add(attr.getAsString()));
+                        }
+                    }
+                }
+            });
+        } catch (Exception e) {
+            throw new IllegalArgumentException("解析projectModelPack失败！");
+        }
+
+        List<Serving.ServingParty> servingParties = new ArrayList<>();
+        List<String> servingPartiesStr = new ArrayList<>();
+        AtomicReference<ServingConfig.KusciaServingConfig> kusciaServingConfig = new AtomicReference<>(ServingConfig.KusciaServingConfig.newBuilder()
+                .build());
+
+        if (!CollectionUtils.isEmpty(partyConfigs)) {
+            String targetNode = getTargetNode(partyConfigs.stream().map(PredictModelServingRequest.PartyConfig::getNodeId).collect(Collectors.toSet()));
+            List<String> inputFeaturelist = new ArrayList<>();
+            partyConfigs.forEach(party -> {
+                Map<String, String> featureMapping = new HashMap<>();
+                ServingConfig.KusciaServingConfig.PartyConfig kusciaServingConfigPartyConfig = ServingConfig.KusciaServingConfig.PartyConfig.newBuilder()
+                        .build();
+                String domainId = party.getNodeId();
+                List<PredictModelServingRequest.PartyConfig.Feature> features = party.getFeatures();
+                features.forEach(e -> {
+                    if(!e.getOnlineName().equals(e.getOfflineName())){
+                        throw new IllegalArgumentException(String.format("OnlineName:%s not equal OfflineName: %s . Feature mismatch!",e.getOnlineName(),e.getOfflineName()));
+                    }
+                    inputFeaturelist.add(e.getOfflineName());
+                    featureMapping.put(e.getOnlineName(), e.getOfflineName());
+                });
+                //serving config
+                ServerConfigOuterClass.ServerConfig serverConfig = ServerConfigOuterClass.ServerConfig.newBuilder()
+                        .putAllFeatureMapping(featureMapping)
+                        .build();
+
+                //model config
+                Domaindata.DomainData domainData = dataManager.queryDomainData(domainId, modelId, targetNode);
+                ModelConfigOuterClass.ModelConfig servingModelConfig = ModelConfigOuterClass.ModelConfig.newBuilder()
+                        .setModelId(modelId)
+                        .setBasePath("/")
+                        .setSourcePath(domainData.getDomaindataId())
+                        .setSourceType(ModelConfigOuterClass.SourceType.ST_DP)
+                        .build();
+                FeatureConfig.FeatureSourceConfig servingFeatureSourceConfig = FeatureConfig.FeatureSourceConfig.newBuilder()
+                        .build();
+                String kusciaDataPath = KusciaDataSourceConstants.DEFAULT_DATA_SOURCE_PATH + "/"+party.getFeaturesCscFileName();
+                servingFeatureSourceConfig = servingFeatureSourceConfig.toBuilder().setCsvOpts(FeatureConfig.CsvOptions.newBuilder()
+                        .setFilePath(kusciaDataPath)
+                        .setIdName(party.getJoinId()).build()
+                ).build();
+                //channel_desc
+                ClusterConfigOuterClass.ChannelDesc servingChannelDesc = ClusterConfigOuterClass.ChannelDesc.newBuilder()
+                        .setProtocol("http")
+                        .build();
+                kusciaServingConfigPartyConfig = kusciaServingConfigPartyConfig.toBuilder()
+                        .setServerConfig(serverConfig)
+                        .setModelConfig(servingModelConfig)
+                        .setFeatureSourceConfig(servingFeatureSourceConfig)
+                        .setChannelDesc(servingChannelDesc)
+                        .build();
+                kusciaServingConfig.set(kusciaServingConfig.get().toBuilder()
+                        .putPartyConfigs(domainId, kusciaServingConfigPartyConfig)
+                        .build());
+                Serving.ServingParty.Builder servingPartyBuilder = Serving.ServingParty.newBuilder()
+                        .setDomainId(domainId)
+                        .setAppImage(JobConstants.SECRETFLOW_SERVING_IMAGE);
+                for (ResourceVO resource : party.getResources()) {
+                    validateResourceConfig(resource, party.getNodeId());
+
+                    Serving.Resource.Builder resourceBuilder = Serving.Resource.newBuilder()
+                            .setMinCpu(resource.getMinCPU())
+                            .setMaxCpu(resource.getMaxCPU())
+                            .setMinMemory(resource.getMinMemory())
+                            .setMaxMemory(resource.getMaxMemory());
+                    servingPartyBuilder.addResources(resourceBuilder);
+                }
+                Serving.ServingParty servingParty = servingPartyBuilder.build();
+                servingParties.add(servingParty);
+                servingPartiesStr.add(ProtoUtils.toJsonString(servingParty, typeRegistry));
+            });
+            boolean isSame = new HashSet<>(modelFeatures).equals(new HashSet<>(inputFeaturelist));
+            if(!isSame){
+                throw new IllegalArgumentException("输入的特征与模型参数不一致！");
+            }
+            String servingInputConfig = ProtoUtils.toJsonString(kusciaServingConfig.get(), typeRegistry);
+            String servingId = UUIDUtils.random(8);
+            if (StringUtils.isNotEmpty(servingId) && Objects.equals(projectModelPackDO.getModelStats(), ModelStatsEnum.OFFLINE.getCode())) {
+                servingId = projectModelPackDO.getServingId();
+            }
+            // Filter out non-positive minimum resource values
+            List<Serving.ServingParty> filteredServingParties = servingParties.stream()
+                    .map(originalParty -> {
+                        Serving.ServingParty.Builder filteredServingPartyBuilder = originalParty.toBuilder();
+                        filteredServingPartyBuilder.clearResources();
+                        for (Serving.Resource resource : originalParty.getResourcesList()) {
+                            double minCPU = stringToDouble(resource.getMinCpu(), originalParty.getDomainId());
+                            double maxCPU = stringToDouble(resource.getMaxCpu(), originalParty.getDomainId());
+                            double minMemory = parseMemorySize(resource.getMinMemory(), originalParty.getDomainId());
+                            double maxMemory = parseMemorySize(resource.getMaxMemory(), originalParty.getDomainId());
+                            if (maxCPU == 0 && minCPU == maxCPU && maxMemory == 0 && minMemory == maxMemory) {
+                                log.warn("Invalid resource configuration for node: {}, skipping it", originalParty.getDomainId());
+                                continue;
+                            }
+                            minCPU = buildMinCpuValue(stringToDouble(resource.getMinCpu(), originalParty.getDomainId()));
+                            minMemory = buildMinMemoryValue(parseMemorySize(resource.getMinMemory(), originalParty.getDomainId()));
+                            maxCPU = buildMaxCpuValue(stringToDouble(resource.getMaxCpu(), originalParty.getDomainId()), minCPU);
+                            maxMemory = buildMaxMemoryValue(parseMemorySize(resource.getMaxMemory(), originalParty.getDomainId()), minMemory);
+
+                            Serving.Resource.Builder resourceBuilder = Serving.Resource.newBuilder()
+                                    .setMinCpu(String.valueOf(minCPU))
+                                    .setMaxCpu(String.valueOf(maxCPU))
+                                    .setMinMemory(String.valueOf(minMemory).concat(DEFAULT_MEMORY_UNIT))
+                                    .setMaxMemory(String.valueOf(maxMemory).concat(DEFAULT_MEMORY_UNIT));
+                            log.info("Filtered  node:{}, resources: {}  ", originalParty.getDomainId(), resourceBuilder);
+                            filteredServingPartyBuilder.addResources(resourceBuilder);
+                        }
+                        return filteredServingPartyBuilder.build();
+                    }).collect(Collectors.toList());
+
+            Serving.CreateServingResponse servingResponse;
+            String initiator = servingParties.stream().filter(party -> envService.isNodeInCurrentInst(party.getDomainId())).findFirst().get().getDomainId();
+            Serving.CreateServingRequest createServingRequest = Serving.CreateServingRequest.newBuilder()
+                    .setInitiator(initiator)
+                    .setServingId(servingId)
+                    .setServingInputConfig(servingInputConfig)
+                    .addAllParties(filteredServingParties)
+                    .build();
+
+            servingResponse = kusciaGrpcClientAdapter.createServing(createServingRequest, initiator);
+            log.info("createServing status = {}", servingResponse.getStatus());
+
+            ProjectModelServingDO projectModelServingDO = ProjectModelServingDO.builder()
+                    .servingId(servingId)
+                    .projectId(projectId)
+                    .servingStats("init")
+                    .parties(JsonUtils.toJSONString(servingPartiesStr))
+                    .servingInputConfig(servingInputConfig)
+                    .initiator(initiator)
+                    .build();
+            projectModelServiceRepository.save(projectModelServingDO);
+            projectModelPackDO.setServingId(servingId);
+            projectModelPackDO.setModelStats(ModelStatsEnum.PUBLISHING.getCode());
+            Serving.QueryServingResponse queryServingResponse;
+            List<ProjectModelServingDO.PartyEndpoints> partyEndpointsList = new ArrayList<>();
+            projectModelPackRepository.save(projectModelPackDO);
+
+            try {
+                int limitRange = 20;
+                while (limitRange>0) {
+                    limitRange--;
+                    try {
+                        queryServingResponse = kusciaGrpcClientAdapter.queryServing(Serving.QueryServingRequest.newBuilder().setServingId(servingId).build(), initiator);
+                    } catch (Exception e) {
+                        throw new IllegalArgumentException("queryServing error!", e);
+                    }
+                    if (ObjectUtils.isNotEmpty(queryServingResponse)) {
+                        Serving.ServingStatusDetail status = queryServingResponse.getData().getStatus();
+                        String state = status.getState();
+                        if (Constants.STATUS_AVAILABLE.equals(state)) {
+                            List<Serving.PartyServingStatus> partyStatusesList = queryServingResponse.getData().getStatus().getPartyStatusesList();
+                            partyEndpointsList = partyStatusesList.stream().filter(c -> {
+                                if (envService.isAutonomy()) {
+                                    return StringUtils.equals(projectModelServingDO.getInitiator(), c.getDomainId());
+                                }
+                                return true;
+                            }).map(e -> {
+                                String domainId = e.getDomainId();
+                                String endpoint = e.getEndpointsList().stream().filter(f -> StringUtils.equals(f.getPortName(), "service")).findFirst().get().getEndpoint();
+                                ProjectModelServingDO.PartyEndpoints partyEndpoints = new ProjectModelServingDO.PartyEndpoints();
+                                partyEndpoints.setEndpoints(endpoint);
+                                partyEndpoints.setNodeId(domainId);
+                                return partyEndpoints;
+
+                            }).collect(Collectors.toList());
+                            break;
+                        } else {
+                            try {
+                                TimeUnit.MILLISECONDS.sleep(3000);
+                            } catch (InterruptedException e) {
+                                throw new IllegalArgumentException("TimeUnit.MILLISECONDS.sleep(3000);");
+                            }
+                        }
+                    }
+                }
+
+                if(limitRange==0){
+                    throw new IllegalArgumentException("kusciaGrpcClientAdapter.createServing() timeout!");
+                }
+
+                HttpClient httpClient = HttpClient.create()
+                        //Connected timeout
+                        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 10 * 1000)
+                        .doOnConnected(conn -> {
+                            //read timeout
+                            conn.addHandlerLast(new ReadTimeoutHandler(6));
+                            //write timeout
+                            conn.addHandlerLast(new WriteTimeoutHandler(6));
+                        });
+                if (!kusciaLiteGateway.contains(":")) {
+                    kusciaLiteGateway = kusciaLiteGateway + ":80";
+                }
+                WebClient webClient = WebClient.builder()
+                        .baseUrl("http://" + kusciaLiteGateway)
+                        .clientConnector(new ReactorClientHttpConnector(httpClient))
+                        //error callback
+                        .defaultStatusHandler(HttpStatusCode::isError, clientResponse -> {
+                            log.info("predict error,{}", clientResponse.statusCode().value());
+                            return Mono.error(new RuntimeException("predictService error " + clientResponse.statusCode().value()));
+                        }).build();
+                String endpoint;
+                if (partyEndpointsList.size() == 1) {
+                    endpoint = partyEndpointsList.get(0).getEndpoints();
+                } else {
+                    throw new IllegalArgumentException("Error occurred while partyEndpointsList.size() != 1");
+                }
+                Map<String, Object> requestBody = new HashMap<>();
+                Map<String, Object> serviceSpec = new HashMap<>();
+                serviceSpec.put("id", servingId);
+                requestBody.put("service_spec", serviceSpec);
+
+                String myFeaturesCscFileName = partyConfigs.stream().filter(party -> envService.isNodeInCurrentInst(party.getNodeId())).findFirst().get().getFeaturesCscFileName();
+                String myJoinId = partyConfigs.stream().filter(party -> envService.isNodeInCurrentInst(party.getNodeId())).findFirst().get().getJoinId();
+                String otherNodeidId = partyConfigs.stream().filter(party -> !envService.isNodeInCurrentInst(party.getNodeId())).findFirst().get().getNodeId();
+
+                String filePath = storeDir + initiator + "/" + myFeaturesCscFileName;
+
+                List<String> intersectrions = CSVUtils.getColumnData(filePath, myJoinId);
+                int batchSize = 1000; // 每次处理 1000 条
+                int totalSize = intersectrions.size();
+                List<String> resPredict = new ArrayList<>();
+                for (int start = 0; start < totalSize; start += batchSize) {
+                    int end = Math.min(start + batchSize, totalSize); // 确保不超出范围
+                    List<String> batch = intersectrions.subList(start, end);
+                    Map<String, Object> fsParams = new HashMap<>();
+                    fsParams.put(initiator, Map.of("query_datas", batch));
+                    fsParams.put(otherNodeidId, Map.of("query_datas", batch));
+                    requestBody.put("fs_params", fsParams);
+                    try {
+                        String response = webClient.post()
+                                .uri("/PredictionService/Predict")
+                                .header("Host", endpoint)
+                                .header("Kuscia-Source", initiator)
+                                .header("Content-Type", "application/json")
+                                .bodyValue(requestBody)
+                                .retrieve()
+                                .bodyToMono(String.class)
+                                .block(); // 阻塞等待结果
+                        ObjectMapper objectMapper = new ObjectMapper();
+                        JsonNode rootNode = objectMapper.readTree(response);
+                        for (JsonNode result : rootNode.path("results")) {
+                            for (JsonNode score : result.path("scores")) {
+                                resPredict.add(score.path("value").asText()); // 以字符串形式存入 list
+                            }
+                        }
+                    } catch (Exception e) {
+                        throw new IllegalArgumentException("Error occurred while call /PredictionService/Predict:", e);
+                    }
+                }
+
+                resultMap.put(myJoinId, intersectrions);
+                resultMap.put(resListName, resPredict);
+            } catch (Exception e) {
+                throw new IllegalArgumentException(e);
+            }
+        }
+        return resultMap;
     }
 
     @Override
