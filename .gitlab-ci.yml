@@ -151,12 +151,12 @@ docker-build:
     # 使用 buildx 构建多平台镜像 (如果需要) 或单平台镜像
     # 这里我们直接使用 Docker build，假设 Dockerfile 在 build/Dockerfiles/anolis.Dockerfile
     # 并且 compile-package 阶段的 artifacts 提供了所有需要的文件
-    - echo "Building Docker image: ${FINAL_IMAGE_NAME}"
+    # - echo "Building Docker image: ${FINAL_IMAGE_NAME}"
     # - docker buildx create --use # 如果需要 buildx
     - docker build -t "${FINAL_IMAGE_NAME}" -f ./build/Dockerfiles/anolis.Dockerfile .
 
     # 推送镜像到 GitLab Registry
-    - echo "Pushing Docker image: ${FINAL_IMAGE_NAME}"
+    # - echo "Pushing Docker image: ${FINAL_IMAGE_NAME}"
     - docker push "${FINAL_IMAGE_NAME}"
   rules:
     # 仅在 main 分支或 tags 上构建和推送镜像
