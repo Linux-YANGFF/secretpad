@@ -1,54 +1,176 @@
+# 定义流水线的各个阶段
 stages:
-  - build
-  - test
-  - code_check
-  - docker_image
+  - lint        # 代码风格和静态检查
+  - build       # 编译和打包应用 (包括 Go 服务)
+  - test        # 运行单元测试和集成测试
+  - build_image # 构建 Docker 镜像
 
-# 编译任务
-build_job:
-  stage: build
-  script:
-    - echo "Building the project..."
-    - make build
-    - ls -lh target/
-  artifacts:
+# 定义全局变量
+variables:
+  # Maven 缓存目录
+  MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
+  # Maven 命令行选项 - 使用批处理模式减少日志输出，不传输进度
+  MAVEN_CLI_OPTS: "--batch-mode --errors --fail-at-end --show-version -DinstallAtEnd=true -DdeployAtEnd=true"
+  # Go 服务路径
+  GO_SERVICE_PATH: "third-service/log-system"
+  # Docker 镜像标签 (使用 GitLab 预定义变量)
+  # 如果是 tag 触发，使用 tag 名；否则使用 commit SHA
+  IMAGE_TAG: $CI_COMMIT_TAG:$CI_COMMIT_SHORT_SHA
+
+# 默认设置，应用于所有 job
+default:
+  # 使用包含 Java 17 和 Maven 的镜像作为基础
+  image: maven:3.9-eclipse-temurin-17
+  # 缓存 Maven 依赖项以加速构建
+  cache:
+    key:
+      files:
+        - pom.xml # 当 pom.xml 改变时，缓存失效
     paths:
-      - target/secretpad.jar
-    expire_in: 1 week  # 保存制品的有效期
-  only:
-    - main  # 仅在主分支运行
+      - .m2/repository
 
-# 测试任务
-test_job:
+# --- Lint Stage ---
+code-lint:
+  stage: lint
+  script:
+    # 运行 Maven Checkstyle 插件 (需要你在 pom.xml 中配置好 checkstyle 插件)
+    # 如果没有配置 Checkstyle，可以先注释掉下面这行，或者只运行 mvn validate
+    - echo "Running Checkstyle..."
+    - mvn $MAVEN_CLI_OPTS checkstyle:check || echo "Checkstyle found issues, but continuing pipeline for now."
+    # 运行 Maven PMD 插件 (同样需要配置)
+    # - mvn $MAVEN_CLI_OPTS pmd:check || echo "PMD found issues."
+    # 运行基本的 Maven 验证
+    - echo "Running Maven validate..."
+    - mvn $MAVEN_CLI_OPTS validate
+  allow_failure: true # 暂时允许失败，直到 Checkstyle/PMD 配置完善
+  artifacts:
+    when: always # 无论成功失败都上传报告
+    paths:
+      - target/checkstyle-result.xml
+      # - target/pmd.xml
+    expire_in: 1 week
+
+# --- Build Stage ---
+compile-package:
+  stage: build
+  # 需要一个包含 Java, Maven, Go, Make, tar 的镜像
+  # 这里我们使用 golang 镜像并安装所需工具
+  image: golang:1.21
+  before_script:
+    # 安装 Maven, Make, tar (Alpine Linux)
+    - apk update && apk add --no-cache maven make tar openjdk17-jdk
+    # 设置 JAVA_HOME
+    - export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
+    - export PATH=$JAVA_HOME/bin:$PATH
+    - echo "Java version:" && java -version
+    - echo "Maven version:" && mvn -version
+    - echo "Go version:" && go version
+    - echo "Make version:" && make --version
+  script:
+    # 运行项目提供的构建脚本，包含前端构建 (github_flag=true)
+    # 这个脚本会执行 mvn package -DskipTests 和 Go 服务构建
+    - echo "Running build script (including frontend)..."
+    - ./scripts/build/build.sh true
+  artifacts:
+    # 保存构建产物，用于后续阶段 (测试和镜像构建)
+    paths:
+      # 主要的 Spring Boot 应用 JAR
+      - target/secretpad.jar
+      # Go 服务二进制文件
+      - ${GO_SERVICE_PATH}/log-system
+      # 前端静态文件 (如果 build.sh true 包含此步骤)
+      - secretpad-web/src/main/resources/static/
+      # Dockerfile 和相关构建上下文可能需要的文件
+      - build/Dockerfiles/
+      - scripts/entrypoint.sh # 假设有入口脚本
+      # 其他可能需要的 target 目录内容
+      - secretpad-web/target/
+      - secretpad-api/client-java-kusciaapi/target/
+      # ... 其他模块的 target 目录 (如果需要)
+    expire_in: 1 day # 构建产物保留1天
+
+# --- Test Stage ---
+unit-integration-tests:
   stage: test
   script:
+    # 运行 Maven 测试命令
     - echo "Running tests..."
-    - make test
+    - mvn $MAVEN_CLI_OPTS test
   artifacts:
+    when: always # 总是上传测试报告
+    reports:
+      # 使用 GitLab 的 JUnit 报告集成
+      junit:
+        - "**/target/surefire-reports/TEST-*.xml"
     paths:
-      - test_results/  # 假设测试结果输出到 test_results 文件夹
-    when: always       # 即使测试失败也保存日志
-  only:
-    - main
+      # 也保存原始报告文件
+      - "**/target/surefire-reports/"
+    expire_in: 1 week
 
-# 代码合规检查任务
-code_check_job:
-  stage: code_check
+# --- Build Image Stage ---
+docker-build:
+  stage: build_image
+  # 使用 Docker 镜像来执行 Docker 命令
+  image: docker:24-git
+  services:
+    # 启用 Docker-in-Docker 服务
+    - docker:24-dind
+  variables:
+    # 配置 Docker-in-Docker
+    DOCKER_TLS_CERTDIR: "/certs"
+    # 定义最终镜像名称和标签
+    # CI_REGISTRY_IMAGE 是 GitLab 提供的项目镜像仓库地址
+    FINAL_IMAGE_NAME: ${CI_REGISTRY_IMAGE}:${IMAGE_TAG}
+  before_script:
+    # 等待 Docker daemon 启动
+    - sleep 10
+    - docker info
+    # 登录到 GitLab Container Registry
+    - echo "Logging into GitLab Container Registry..."
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
   script:
-    - echo "Running static code analysis..."
-    - sonar-scanner -Dsonar.projectKey=secretpad -Dsonar.sources=. -Dsonar.host.url=http://sonarqube:9000 -Dsonar.login=$SONAR_TOKEN
-  only:
-    - merge_requests  # 在合并请求时运行
-  allow_failure: true  # 允许失败，不阻断流水线
+    # 注意：这里的 build.sh true 是为了确保前端文件存在于构建上下文中
+    # 如果 compile-package 阶段的 artifacts 已经包含了所有需要的文件，
+    # 并且 Dockerfile 能正确复制它们，则可能不需要再次运行 build.sh
+    # 但为了与 build_image.sh 脚本行为一致，我们先保留它
+    # - ./scripts/build/build.sh true # 确保构建上下文完整
 
-# Docker 镜像构建任务
-docker_image_job:
-  stage: docker_image
-  script:
-    - echo "Building Docker image..."
-    - make image
-    - docker images | grep secretpad
-  only:
-    - main
-  dependencies:
-    - build_job  # 依赖构建阶段的输出
+    # 使用 buildx 构建多平台镜像 (如果需要) 或单平台镜像
+    # 这里我们直接使用 Docker build，假设 Dockerfile 在 build/Dockerfiles/anolis.Dockerfile
+    # 并且 compile-package 阶段的 artifacts 提供了所有需要的文件
+    - echo "Building Docker image: ${FINAL_IMAGE_NAME}"
+    # - docker buildx create --use # 如果需要 buildx
+    - docker build -t "${FINAL_IMAGE_NAME}" -f ./build/Dockerfiles/anolis.Dockerfile .
+
+    # 推送镜像到 GitLab Registry
+    - echo "Pushing Docker image: ${FINAL_IMAGE_NAME}"
+    - docker push "${FINAL_IMAGE_NAME}"
+  rules:
+    # 仅在 main 分支或 tags 上构建和推送镜像
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_TAG'
+
+# --- (可选) Deploy Stage ---
+# deploy-to-staging:
+#   stage: deploy
+#   image: some-deploy-tool:latest # e.g., kubectl, helm, ansible
+#   script:
+#     - echo "Deploying image ${CI_REGISTRY_IMAGE}:${IMAGE_TAG} to staging..."
+#     # Add deployment commands here
+#   environment:
+#     name: staging
+#     url: https://staging.example.com
+#   rules:
+#     - if: '$CI_COMMIT_BRANCH == "main"' # Deploy main branch to staging
+
+# deploy-to-production:
+#   stage: deploy
+#   image: some-deploy-tool:latest
+#   script:
+#     - echo "Deploying image ${CI_REGISTRY_IMAGE}:${IMAGE_TAG} to production..."
+#     # Add deployment commands here
+#   environment:
+#     name: production
+#     url: https://example.com
+#   when: manual # 手动触发部署到生产环境
+#   rules:
+#     - if: '$CI_COMMIT_TAG' # Deploy tags to production
