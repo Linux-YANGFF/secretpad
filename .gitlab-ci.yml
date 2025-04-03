@@ -92,7 +92,7 @@ compile-package:
       # 其他可能需要的 target 目录内容
       - secretpad-web/target/
       - secretpad-api/client-java-kusciaapi/target/
-      # ... 其他模块的 target 目录 (如果需要)
+      # ... 其他模块的 target 目录 (如果需要) 
     expire_in: 1 day # 构建产物保留1天
 
 # --- Test Stage ---
