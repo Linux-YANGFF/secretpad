@@ -36,7 +36,7 @@ default:
 # --- Lint Stage ---
 code-lint:
   stage: lint
-  # tags:
+  # tags: 
   #   - v0.12.x
   before_script:
     - apt-get update -y && apt-get install -y git  # 安装git
