@@ -37,7 +37,7 @@ default:
 code-lint:
   stage: lint
   tags:
-    - docker
+    - v0.12.x
   script:
     # 运行 Maven Checkstyle 插件 (需要你在 pom.xml 中配置好 checkstyle 插件)
     # 如果没有配置 Checkstyle，可以先注释掉下面这行，或者只运行 mvn validate
