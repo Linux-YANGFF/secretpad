@@ -83,6 +83,8 @@ compile-package:
     - echo "Maven version:" && mvn -version
     - echo "Go version:" && go version
     - echo "Make version:" && make --version
+    - echo "文件位置：" && pwd
+    - echo "文件目录：" && ls
   script:
     # 运行项目提供的构建脚本，包含前端构建 (github_flag=true)
     # 这个脚本会执行 mvn package -DskipTests 和 Go 服务构建
