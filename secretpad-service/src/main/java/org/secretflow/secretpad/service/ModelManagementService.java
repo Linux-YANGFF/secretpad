@@ -37,8 +37,6 @@ public interface ModelManagementService {
 
     void createModelServing(String projectId, String modelId, List<CreateModelServingRequest.PartyConfig> partyConfigs);
 
-    Map<String, List<String>> executeOneTimePrediction(String projectId, String modelId, String resListName, List<PredictModelServingRequest.PartyConfig> partyConfigs);
-
     ServingDetailVO queryModelServingDetail(String servingId);
 
     void deleteModelServing(String servingId);

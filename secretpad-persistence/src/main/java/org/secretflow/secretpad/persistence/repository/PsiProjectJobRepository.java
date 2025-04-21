@@ -20,6 +20,13 @@ public interface PsiProjectJobRepository extends BaseRepository<PsiProjectJobDO,
     Optional<PsiProjectJobDO> findByJobId(String jobId);
     
     /**
+     * 查询所有未被删除的PSI任务
+     * @return 未被删除的PSI任务列表
+     */
+    @Query("from PsiProjectJobDO p where p.isDeleted = false")
+    List<PsiProjectJobDO> findAllByIsDeletedFalse();
+    
+    /**
      * 根据项目ID查询任务列表（保留原方法向后兼容性）
      * 注意：此方法不考虑节点特定的删除状态
      */
@@ -28,15 +35,6 @@ public interface PsiProjectJobRepository extends BaseRepository<PsiProjectJobDO,
     
     @Query("update PsiProjectJobDO set status = :status, gmtModified = :now where upk.jobId = :jobId")
     void updateStatus(@Param("jobId") String jobId, @Param("status") String status, @Param("now") Date now);
-    
-    /**
-     * 更新任务删除状态
-     * @param jobId 任务ID
-     * @param deletedByNodes 删除节点JSON数组
-     * @param now 更新时间
-     */
-    @Query("update PsiProjectJobDO set deletedByNodes = :deletedByNodes, gmtModified = :now where upk.jobId = :jobId")
-    void updateDeletedByNodes(@Param("jobId") String jobId, @Param("deletedByNodes") String deletedByNodes, @Param("now") Date now);
 
     /**
      * 检查指定项目中是否存在同名任务

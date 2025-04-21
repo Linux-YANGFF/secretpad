@@ -34,9 +34,4 @@ public interface PsiJobConfigRepository extends BaseRepository<PsiJobConfigDO, P
     @Query("from PsiJobConfigDO p where p.upk.jobId in :jobIds")
     List<PsiJobConfigDO> findByJobIdIn(@Param("jobIds") List<String> jobIds);
     
-    /**
-     * 更新配置删除状态
-     */
-    @Query("update PsiJobConfigDO p set p.deletedByNodes = :deletedByNodes, p.gmtModified = :now where p.upk.jobId = :jobId")
-    void updateDeletedByNodes(@Param("jobId") String jobId, @Param("deletedByNodes") String deletedByNodes, @Param("now") Date now);
 }

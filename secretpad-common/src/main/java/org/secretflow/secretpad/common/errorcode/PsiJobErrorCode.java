@@ -34,7 +34,10 @@ public enum PsiJobErrorCode implements ErrorCode {
     /**
      * 任务名称已存在
      */
-    DUPLICATE_JOB_NAME(202111907);
+    DUPLICATE_JOB_NAME(202111907),
+
+    ;
+    
     private final int code;
 
     PsiJobErrorCode(final int code) {

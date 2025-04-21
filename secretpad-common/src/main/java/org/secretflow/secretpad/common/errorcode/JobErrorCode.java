@@ -148,6 +148,26 @@ public enum JobErrorCode implements ErrorCode {
      * The job restart error
      */
     JOB_RESTART_ERROR(202011926),
+
+    /**
+     * The project model not exists
+     */
+    PROJECT_MODEL_NOT_EXISTS(202011927),
+    
+    /**
+     * The job parameter is invalid
+     */
+    INVALID_PARAM(202011928),
+
+    /**
+     * The project job name is duplicate
+     */
+    PROJECT_JOB_NAME_DUPLICATE(202011929),
+
+    /**
+     * The job service error
+     */
+    JOB_SERVICE_ERROR(202011930),
     
     ;
     private final int code;

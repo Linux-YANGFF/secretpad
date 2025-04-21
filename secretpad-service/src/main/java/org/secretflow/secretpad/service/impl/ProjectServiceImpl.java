@@ -64,12 +64,11 @@ import org.secretflow.secretpad.service.util.DbSyncUtil;
 import org.secretflow.secretpad.service.model.datatable.AddPsiDatatableGrantRequest;
 import org.secretflow.secretpad.service.model.datatable.DeletePsiDatatableRequest;
 import org.secretflow.secretpad.service.DatatableAuthService;
-import org.secretflow.secretpad.service.CommonDatatableConfigService;
-import org.secretflow.secretpad.service.CommonFeatureDatatableConfigService;
 import org.secretflow.secretpad.persistence.datasync.producer.AbstractDataSyncProducerTemplate;
-import org.secretflow.secretpad.persistence.datasync.producer.p2p.P2pDataSyncProducerTemplate;
 import org.secretflow.secretpad.persistence.datasync.listener.EntityChangeListener;
-import org.secretflow.secretpad.persistence.model.DbChangeAction;
+import org.secretflow.secretpad.service.FiDatatableAuthService;
+import org.secretflow.secretpad.service.model.datatable.AddFiDatatableGrantRequest;
+import org.secretflow.secretpad.service.model.datatable.DeleteFiDatatableRequest;
 
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
@@ -80,7 +79,6 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import lombok.extern.slf4j.Slf4j;
 
-import org.apache.arrow.flatbuf.Null;
 import org.apache.commons.compress.utils.Sets;
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.sql.Update;
@@ -185,15 +183,15 @@ public class ProjectServiceImpl implements ProjectService {
     @Autowired
     private PsiFeatureDatatableRepository psiFeatureDatatableRepository;
     @Autowired
+    private FiDatatableRepository fiDatatableRepository;
+    @Autowired
+    private FiDatatableAuthService fiDatatableAuthService;
+    @Autowired
+    private FiFeatureDatatableRepository fiFeatureDatatableRepository;
+    @Autowired
     private DatatableAuthService datatableAuthService;
     @Autowired
-    private CommonDatatableConfigService commonDatatableConfigService;
-    @Autowired
-    private CommonFeatureDatatableConfigService commonFeatureDatatableConfigService;
-    @Autowired
     private AbstractDataSyncProducerTemplate dataSyncProducerTemplate;
-    @Autowired
-    private EntityChangeListener entityChangeListener;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -1118,7 +1116,7 @@ public class ProjectServiceImpl implements ProjectService {
             // 如果没有其他授权,则同步删除被授权方的数据
             if (!hasOtherAuths) {
                 // 创建删除事件并同步到被授权节点
-                syncDeleteFeatureTableToGrantNode(request);
+                syncDeleteFeatureTableToGrantNode(request.getNodeId(), request.getDatatableId(), request.getGrantNodeId());
                 log.info("No other auths found, synced delete feature table to grant node: {}", 
                     request.getGrantNodeId());
             }
@@ -1142,7 +1140,7 @@ public class ProjectServiceImpl implements ProjectService {
             // 如果没有其他授权,则同步删除被授权方的数据
             if (!hasOtherAuths) {
                 // 创建删除事件并同步到被授权节点
-                syncDeleteDatatableToGrantNode(request);
+                syncDeleteDatatableToGrantNode(request.getNodeId(), request.getDatatableId(), request.getGrantNodeId());
                 log.info("No other auths found, synced delete datatable to grant node: {}", 
                     request.getGrantNodeId());
             }
@@ -1164,13 +1162,18 @@ public class ProjectServiceImpl implements ProjectService {
      */
     private boolean checkHasOtherDatatableAuths(String nodeId, String datatableId, String grantNodeId) {
         // 查询是否还有其他授权记录
-        List<PsiDatatableDO> otherAuths = psiDatatableRepository.findOtherAuths(
+        List<PsiDatatableDO> otherPsiAuths = psiDatatableRepository.findOtherAuths(
+            datatableId, nodeId, grantNodeId
+        );
+
+        // 查询是否还有其他授权记录
+        List<FiDatatableDO> otherFiAuths = fiDatatableRepository.findOtherAuths(
             datatableId, nodeId, grantNodeId
         );
         
         // TODO: 后续添加其他项目类型的检查
         
-        return !CollectionUtils.isEmpty(otherAuths);
+        return !CollectionUtils.isEmpty(otherPsiAuths) || !CollectionUtils.isEmpty(otherFiAuths);
     }
     
     /**
@@ -1178,23 +1181,28 @@ public class ProjectServiceImpl implements ProjectService {
      */
     private boolean checkHasOtherFeatureTableAuths(String nodeId, String featureTableId, String grantNodeId) {
         // 查询是否还有其他授权记录
-        List<PsiFeatureDatatableDO> otherAuths = psiFeatureDatatableRepository.findOtherFeatureAuths(
+        List<PsiFeatureDatatableDO> otherPsiAuths = psiFeatureDatatableRepository.findOtherFeatureAuths(
+            featureTableId, nodeId, grantNodeId
+        );
+
+        // 查询是否还有其他授权记录
+        List<FiFeatureDatatableDO> otherFiAuths = fiFeatureDatatableRepository.findOtherFeatureAuths(
             featureTableId, nodeId, grantNodeId
         );
         
         // TODO: 后续添加其他项目类型的检查
         
-        return !CollectionUtils.isEmpty(otherAuths);
+        return !CollectionUtils.isEmpty(otherPsiAuths) || !CollectionUtils.isEmpty(otherFiAuths);
     }
     
     /**
      * 同步删除数据表到被授权节点
      */
-    private void syncDeleteDatatableToGrantNode(DeletePsiDatatableRequest request) {
+    private void syncDeleteDatatableToGrantNode(String nodeId, String datatableId, String grantNodeId) {
         // 收集需要接收同步消息的节点ID
         List<String> nodeIds = new ArrayList<>();
         nodeIds.add(nodeId);
-        nodeIds.add(request.getGrantNodeId());
+        nodeIds.add(grantNodeId);
         
         // 创建删除事件
         EntityChangeListener.DbChangeEvent<BaseAggregationRoot> deleteEvent = new EntityChangeListener.DbChangeEvent<>();
@@ -1205,8 +1213,8 @@ public class ProjectServiceImpl implements ProjectService {
         // 直接使用正常的数据实体作为删除源
         CommonDatatableConfigDO config = new CommonDatatableConfigDO();
         config.setUpk(new CommonDatatableConfigDO.UPK(
-            request.getDatatableId(),
-            request.getNodeId()
+            datatableId,
+            nodeId
         ));
         
         // 设置为事件源
@@ -1219,23 +1227,23 @@ public class ProjectServiceImpl implements ProjectService {
     /**
      * 同步删除特征表到被授权节点
      */
-    private void syncDeleteFeatureTableToGrantNode(DeletePsiDatatableRequest request) {
+    private void syncDeleteFeatureTableToGrantNode(String nodeId, String featureTableId, String grantNodeId) {
         // 创建删除事件
         EntityChangeListener.DbChangeEvent<BaseAggregationRoot> deleteEvent = new EntityChangeListener.DbChangeEvent<>();
         deleteEvent.setAction(DbChangeAction.REMOVE.getVal());
         
         List<String> instIds = new ArrayList<>();
         instIds.add(nodeId);
-        instIds.add(request.getGrantNodeId());
+        instIds.add(grantNodeId);
         deleteEvent.setNodeIds(instIds);
         deleteEvent.setDType(CommonFeatureDatatableConfigDO.class.getTypeName());
         
         // 直接使用正常的数据实体作为删除源
         CommonFeatureDatatableConfigDO config = new CommonFeatureDatatableConfigDO();
         config.setUpk(new CommonFeatureDatatableConfigDO.UPK(
-            request.getDatatableId(),
-            request.getNodeId(),
-            request.getDatasourceId()
+            featureTableId,
+            nodeId,
+            grantNodeId
         ));
         
         // 设置为事件源
@@ -1264,6 +1272,169 @@ public class ProjectServiceImpl implements ProjectService {
             handlePsiHttpDatatableGrant(request, configs);
         } else {
             handleNormalDatatableGrant(request, configs);
+        }
+    }
+
+    /**
+     * 添加联合预测数据表授权
+     *
+     * @param request 添加请求
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void addDatatableFiToProject(final AddFiDatatableGrantRequest request) {
+        // 验证数据表是否存在
+        if (request == null || request.getGrantNodeId().isEmpty()) {
+            throw SecretpadException.of(DatatableErrorCode.QUERY_DATATABLE_GRANT_FAILED, "Invalid request parameters");
+        }
+        
+        // 处理列配置
+        final Map<String, TableColumnConfigParam> configs = new HashMap<>();
+        if (!CollectionUtils.isEmpty(request.getConfigs())) {
+            request.getConfigs().forEach(
+                    it -> configs.put(it.getColName(), it)
+            );
+        }
+
+        if (DataTableTypeEnum.HTTP.name().equals(request.getType())) {
+            handleFiHttpDatatableGrant(request, configs);
+        } else {
+            handleFiNormalDatatableGrant(request, configs);
+        }
+    }
+
+    /**
+     * 处理HTTP类型的联合预测数据表授权
+     */
+    private void handleFiHttpDatatableGrant(AddFiDatatableGrantRequest request, Map<String, TableColumnConfigParam> configs) {
+        final String fiGrantNodeId = request.getGrantNodeId();
+        final FeatureTableDO featureTableDO = openFeatureTable(request.getNodeId(), request.getDatatableId());
+        List<CommonDatatableConfigDO.TableColumnConfig> columnConfigs = featureTableDO.getColumns().stream().map(c ->
+                                        CommonDatatableConfigDO.TableColumnConfig.from(
+                                        new CommonDatatableConfigDO.TableColumn(c.getColName(), c.getColType(), c.getColComment()),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isAssociateKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isGroupKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isLabelKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isProtection()
+                                ))
+                        .collect(Collectors.toList());
+        
+        fiDatatableAuthService.updateFiFeatureDatatableGrant(
+            request.getDatatableId(), 
+            request.getNodeId(), 
+            fiGrantNodeId,
+            columnConfigs,
+            request.getDatasourceId()
+        );
+    }
+
+    /**
+     * 处理普通类型的联合预测数据表授权
+     */
+    private void handleFiNormalDatatableGrant(AddFiDatatableGrantRequest request, Map<String, TableColumnConfigParam> configs) {
+        final String grantNodeId = request.getGrantNodeId();
+        final DatatableDTO datatable = openDatatable(request.getNodeId(), request.getDatatableId());
+        
+        // 为所有被授权节点创建数据授权
+        if (!grantNodeId.isEmpty()) {
+            checkOrCreateDomainDataGrant(request.getNodeId(), grantNodeId, datatable.getDatatableId());
+        }
+
+        List<CommonDatatableConfigDO.TableColumnConfig> columnConfigs = datatable.getSchema().stream().map(c ->
+                                        CommonDatatableConfigDO.TableColumnConfig.from(
+                                        new CommonDatatableConfigDO.TableColumn(c.getColName(), c.getColType(), c.getColComment()),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isAssociateKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isGroupKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isLabelKey(),
+                                        configs.containsKey(c.getColName()) && configs.get(c.getColName()).isProtection()
+                                ))
+                        .collect(Collectors.toList());
+        
+        fiDatatableAuthService.updateDatatableGrant(
+            request.getDatatableId(),
+            request.getNodeId(),
+            grantNodeId,
+            columnConfigs
+        );
+    }
+
+    /**
+     * 从联合预测项目中删除数据表
+     *
+     * @param request 删除请求
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteDatatableFromFiProject(final DeleteFiDatatableRequest request) {
+        // 如果授权节点ID为空，直接返回
+        if (request.getGrantNodeId() == null) {
+            log.warn("grantNodeId is null, skip delete datatable from fi project");
+            return;
+        }
+
+        if (DataTableTypeEnum.HTTP.name().equals(request.getType())) {
+            // 检查是否还有其他项目使用该特征表
+            boolean hasOtherAuths = checkHasOtherFeatureTableAuths(
+                request.getNodeId(), 
+                request.getDatatableId(), 
+                request.getGrantNodeId()
+            );
+            
+            // 删除FI特征表授权
+            fiDatatableAuthService.deleteFeatureDatatableGrant(
+                request.getDatatableId(),
+                request.getNodeId(),
+                request.getGrantNodeId(),
+                request.getDatasourceId()
+            );
+            
+            // 如果没有其他授权，则考虑删除配置
+            if (!hasOtherAuths) {
+                syncDeleteFeatureTableToGrantNode(request.getNodeId(), request.getDatatableId(), request.getGrantNodeId());
+            }
+        } else {
+            // 检查是否还有其他项目使用该数据表
+            boolean hasOtherAuths = checkHasOtherDatatableAuths(
+                request.getNodeId(), 
+                request.getDatatableId(),
+                request.getGrantNodeId()
+            );
+            
+            // 删除FI数据表授权
+            fiDatatableAuthService.deleteDatatableGrant(
+                request.getDatatableId(),
+                request.getNodeId(),
+                request.getGrantNodeId()
+            );
+            
+            // 如果没有其他授权，则考虑删除配置
+            if (!hasOtherAuths) {
+                syncDeleteDatatableToGrantNode(request.getNodeId(), request.getDatatableId(), request.getGrantNodeId());
+            }
+        }
+    }
+
+    /**
+     * 更新联合预测数据表配置
+     *
+     * @param request 更新请求
+     */
+    public void updateFiDatatableConfig(final AddFiDatatableGrantRequest request) {
+        // 验证数据表是否存在
+        if (request == null || request.getGrantNodeId().isEmpty()) {
+            throw SecretpadException.of(DatatableErrorCode.QUERY_DATATABLE_GRANT_FAILED, "Invalid request parameters");
+        }
+        
+        // 处理列配置
+        final Map<String, TableColumnConfigParam> configs = new HashMap<>();
+        if (!CollectionUtils.isEmpty(request.getConfigs())) {
+            request.getConfigs().forEach(
+                    it -> configs.put(it.getColName(), it)
+            );
+        }
+
+        if (DataTableTypeEnum.HTTP.name().equals(request.getType())) {
+            handleFiHttpDatatableGrant(request, configs);
+        } else {
+            handleFiNormalDatatableGrant(request, configs);
         }
     }
 }

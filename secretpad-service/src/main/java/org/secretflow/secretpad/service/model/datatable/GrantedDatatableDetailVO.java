@@ -50,6 +50,11 @@ public class GrantedDatatableDetailVO {
     private String datasourceName;
 
     /**
+     * 数据源类型
+     */
+    private String datasourceType;
+
+    /**
      * 数据表状态
      */
     private String status;
@@ -65,6 +70,11 @@ public class GrantedDatatableDetailVO {
     private int isPsiGranted;
 
     /**
+     * 是否联合预测授权
+     */
+    private int isFiGranted;
+
+    /**
      * Datatable table column view object list
      */
     @Schema(description = "datatable table schema")
@@ -75,5 +85,11 @@ public class GrantedDatatableDetailVO {
      */
     @Schema(description = "PSI数据表信息")
     private PsiDatatableVO psiDatatableVO;
+
+    /**
+     * 联合预测数据表信息
+     */
+    @Schema(description = "联合预测数据表信息")
+    private FiDatatableVO fiDatatableVO;
     
 } 

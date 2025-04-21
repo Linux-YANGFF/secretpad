@@ -166,9 +166,9 @@ public class ApiResourceCodeConstants {
     public static final String PSI_JOB_STOP = "PSI_JOB_STOP";
 
     /**
-     * PSI任务继续
+     * PSI任务重启
      */
-    public static final String PSI_JOB_RESUME = "PSI_JOB_RESUME";
+    public static final String PSI_JOB_RESTART = "PSI_JOB_RESTART";
 
     /**
      * PSI任务删除
@@ -184,6 +184,41 @@ public class ApiResourceCodeConstants {
      * PSI任务日志
      */
     public static final String PSI_JOB_LOGS = "PSI_JOB_LOGS";
+
+    /**
+     * 联合预测数据表授权
+     */
+    public static final String FI_DATATABLE_GRANT = "FI_DATATABLE_GRANT";
+    
+    /**
+     * 联合预测数据表删除
+     */
+    public static final String FI_DATATABLE_DELETE = "FI_DATATABLE_DELETE";
+    
+    /**
+     * 联合预测数据表配置更新
+     */
+    public static final String FI_DATATABLE_CONFIG_UPDATE = "FI_DATATABLE_CONFIG_UPDATE";
+    
+    /**
+     * 联合预测数据表列表查询
+     */
+    public static final String FI_DATATABLE_LIST = "FI_DATATABLE_LIST";
+    
+    /**
+     * 联合预测被授权数据表列表查询
+     */
+    public static final String FI_DATATABLE_GRANTED_LIST = "FI_DATATABLE_GRANTED_LIST";
+
+    /**
+     * 联合预测任务创建
+     */
+    public static final String FI_JOB_CREATE = "FI_JOB_CREATE";
+    
+    /**
+     * 联合预测结果下载
+     */
+    public static final String FI_JOB_RESULT_DOWNLOAD = "FI_JOB_RESULT_DOWNLOAD";
 }
 
 

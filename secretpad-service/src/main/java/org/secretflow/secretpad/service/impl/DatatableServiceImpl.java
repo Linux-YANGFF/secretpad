@@ -50,6 +50,7 @@ import org.secretflow.secretpad.service.util.DbSyncUtil;
 import org.secretflow.secretpad.common.errorcode.DatatableErrorCode;
 import org.secretflow.secretpad.service.model.datatable.GrantedDatatableListVO;
 import org.secretflow.secretpad.service.constant.DatatableConstants;
+import org.secretflow.secretpad.common.util.DateTimes;
 
 import com.google.common.collect.Lists;
 import org.apache.commons.lang3.ObjectUtils;
@@ -64,6 +65,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
+
 
 import javax.annotation.Resource;
 import java.util.*;
@@ -134,6 +136,9 @@ public class DatatableServiceImpl implements DatatableService {
     private PsiDatatableRepository psiDatatableRepository;
 
     @Autowired
+    private FiDatatableRepository fiDatatableRepository;
+
+    @Autowired
     private CommonDatatableConfigRepository commonDatatableConfigRepository;
 
     private List<String> getNodeIds(String instId, List<String> nodeNameFilter) {
@@ -174,6 +179,7 @@ public class DatatableServiceImpl implements DatatableService {
             datatableListVO.getDatatableVOList().forEach(datatableVO -> {
                 // 添加PSI项目数据表信息
                 addPsiTableInfo(datatableVO, nodeId);
+                addFiTableInfo(datatableVO, nodeId);
                 datatableNodeVOList.add(DatatableNodeVO.builder()
                         .datatableVO(datatableVO)
                         .nodeId(nodeId)
@@ -242,7 +248,10 @@ public class DatatableServiceImpl implements DatatableService {
     @Transactional(rollbackFor = Exception.class)
     public DatatableNodeVO getDatatable(GetDatatableRequest request) {
         LOGGER.info("Get datatable detail with nodeID = {}, datatable id = {}", request.getNodeId(), request.getDatatableId());
-        return datatableHandlerMap.get(DataSourceTypeEnum.valueOf(request.getDatasourceType())).queryDatatable(request);
+        DatatableNodeVO datatableNodeVO = datatableHandlerMap.get(DataSourceTypeEnum.valueOf(request.getDatasourceType())).queryDatatable(request);
+        addPsiTableInfo(datatableNodeVO.getDatatableVO(), request.getNodeId());
+        addFiTableInfo(datatableNodeVO.getDatatableVO(), request.getNodeId());
+        return datatableNodeVO;
     }
 
     @Override
@@ -443,10 +452,14 @@ public class DatatableServiceImpl implements DatatableService {
                     .map(PsiDatatableDO::getGrantNodeId)
                     .collect(Collectors.toList());
                 
+                // 获取授权时间
+                String gmtTime = DateTimes.toRfc3339(psiDatatables.get(0).getGmtCreate());
+
                 // 创建PsiDatatableVO对象
                 PsiDatatableVO psiDatatableVO = PsiDatatableVO.builder()
                     .projectType(DatatableConstants.PSI_PROJECT_ID)
                     .grantNodeIds(grantNodeIds)
+                    .gmtTime(gmtTime)
                     .build();
                 
                 // 设置到DatatableVO中
@@ -454,6 +467,38 @@ public class DatatableServiceImpl implements DatatableService {
             }
         } catch (Exception e) {
             LOGGER.error("Error adding PSI table info for datatableId: {}, nodeId: {}", 
+                datatableVO.getDatatableId(), nodeId, e);
+            // 不影响主流程,继续执行
+        }
+    }
+
+    private void addFiTableInfo(DatatableVO datatableVO, String nodeId) {
+        try {
+            // 查询所有与该数据表相关的联合预测授权记录
+            List<FiDatatableDO> fiDatatables = fiDatatableRepository.findAllByDatatableIdAndNodeId(
+                datatableVO.getDatatableId(), nodeId);
+
+            if (!fiDatatables.isEmpty()) {
+                // 提取所有授权节点ID
+                List<String> grantNodeIds = fiDatatables.stream()
+                    .map(FiDatatableDO::getGrantNodeId)
+                    .collect(Collectors.toList());
+
+                // 获取授权时间
+                String gmtTime = DateTimes.toRfc3339(fiDatatables.get(0).getGmtCreate());
+
+                // 创建FiDatatableVO对象
+                FiDatatableVO fiDatatableVO = FiDatatableVO.builder()
+                    .projectType(DatatableConstants.FI_PROJECT_ID)
+                    .grantNodeIds(grantNodeIds)
+                    .gmtTime(gmtTime)
+                    .build();
+
+                // 设置到DatatableVO中  
+                datatableVO.setFiDatatableVO(fiDatatableVO);
+            }
+        } catch (Exception e) {
+            LOGGER.error("Error adding FI table info for datatableId: {}, nodeId: {}", 
                 datatableVO.getDatatableId(), nodeId, e);
             // 不影响主流程,继续执行
         }
@@ -485,6 +530,12 @@ public class DatatableServiceImpl implements DatatableService {
             .findByDatatableIdsAndGrantNodeId(allDatatableIds, request.getNodeId())
             .stream()
             .collect(Collectors.groupingBy(psi -> psi.getUpk().getDatatableId()));
+
+        // 3. 获取联合预测授权信息，使用datatableId和grantNodeId组合查询
+        Map<String, List<FiDatatableDO>> fiGrantMap = fiDatatableRepository
+            .findByDatatableIdsAndGrantNodeId(allDatatableIds, request.getNodeId())
+            .stream()
+            .collect(Collectors.groupingBy(fi -> fi.getUpk().getDatatableId()));
         
         // 收集所有授权数据表信息
         List<GrantedDatatableDetailVO> grantedDatatables = new ArrayList<>();
@@ -496,9 +547,13 @@ public class DatatableServiceImpl implements DatatableService {
             // 检查是否有PSI授权
             List<PsiDatatableDO> psiGrants = psiGrantMap.get(datatableId);
             boolean isPsiGranted = !CollectionUtils.isEmpty(psiGrants);
+
+            // 检查是否有联合预测授权
+            List<FiDatatableDO> fiGrants = fiGrantMap.get(datatableId);
+            boolean isFiGranted = !CollectionUtils.isEmpty(fiGrants);
             
             // 如果没有任何授权记录，跳过该数据表
-            if (!isPsiGranted) {
+            if (!isPsiGranted && !isFiGranted) {
                 // TODO: 如果后续添加其他项目类型，在这里添加检查
                 continue;
             }
@@ -530,6 +585,17 @@ public class DatatableServiceImpl implements DatatableService {
                             .collect(Collectors.toList()))
                         .build();
                 }
+
+                // 构建联合预测授权信息
+                FiDatatableVO fiDatatableVO = null;
+                if (isFiGranted) {
+                    fiDatatableVO = FiDatatableVO.builder()
+                        .projectType(DatatableConstants.FI_PROJECT_ID)
+                        .grantNodeIds(fiGrants.stream()
+                            .map(fi -> fi.getUpk().getGrantNodeId())
+                            .collect(Collectors.toList()))
+                        .build();
+                }
                 
                 // 构建返回对象
                 GrantedDatatableDetailVO detailVO = GrantedDatatableDetailVO.builder()
@@ -540,10 +606,12 @@ public class DatatableServiceImpl implements DatatableService {
                     .nodeId(nodeId)
                     .datasourceId(datatableVO.getDatasourceId())
                     .datasourceName(datatableVO.getDatasourceName())
+                    .datasourceType(datatableVO.getDatasourceType())
                     .status(datatableVO.getStatus())
-                    .createTime(isPsiGranted ? psiGrants.get(0).getGmtCreate().toString() : null)
                     .isPsiGranted(isPsiGranted ? 1 : 0)
+                    .isFiGranted(isFiGranted ? 1 : 0)
                     .psiDatatableVO(psiDatatableVO)
+                    .fiDatatableVO(fiDatatableVO)
                     .build();
                     
                 grantedDatatables.add(detailVO);

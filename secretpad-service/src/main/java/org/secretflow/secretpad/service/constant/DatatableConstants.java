@@ -14,6 +14,11 @@ public class DatatableConstants {
      * PSI任务数据表名称
      */
     public static final String PSI_TASK_DATATABLE_NAME = "psi-task-";
+    
+    /**
+     * 联合预测PSI任务数据表名称前缀
+     */
+    public static final String FI_PSI_TASK_PREFIX = "fi-psi-task-";
 
     /**
      * secretflow-image
@@ -59,4 +64,51 @@ public class DatatableConstants {
      * 列类型键
      */
     public static final String COLUMN_TYPE_KEY = "type";
+
+    /**
+     * 联合预测项目ID
+     */
+    public static final String FI_PROJECT_ID = "FI";
+    
+    /**
+     * 联合预测默认结果数据表名前缀
+     */
+    public static final String FI_RESULT_TABLE_PREFIX = "fi_result_";
+    
+    /**
+     * 联合预测任务类型
+     */
+    public static final String FI_JOB_TYPE = "fi";
+    
+    /**
+     * 联合预测PSI模型引擎类型
+     */
+    public static final String FI_PSI_ENGINE_TYPE = "fi-psi";
+    
+    /**
+     * 联合预测最大并行度
+     */
+    public static final int FI_MAX_PARALLELISM = 1;
+    
+    /**
+     * 联合预测数据源ID前缀
+     */
+    public static final String FI_DATASOURCE_ID_PREFIX = "fi-datasource-";
+    
+    /**
+     * 联合预测PSI输出URI前缀
+     */
+    public static final String FI_PSI_OUTPUT_URI_PREFIX = "fi-psi-";
+
+    /**
+     * 联合预测服务ID前缀
+     */
+    public static final String FI_SERVING_ID_PREFIX = "fi-serving-";
+    
+    /**
+     * 禁止实例化
+     */
+    private DatatableConstants() {
+        throw new IllegalStateException("Utility class");
+    }
 } 

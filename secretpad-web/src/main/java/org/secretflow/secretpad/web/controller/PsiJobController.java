@@ -130,10 +130,10 @@ public class PsiJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "继续PSI任务")
-    @PostMapping("/resume")
+    @Operation(summary = "重启PSI任务")
+    @PostMapping("/restart")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
-    @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_RESUME)
+    @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_RESTART)
     public SecretPadResponse<Void> restartPsiJob(@Valid @RequestBody RestartPsiJobRequest request) {
         psiJobService.restartPsiJob(request);
         return SecretPadResponse.success();

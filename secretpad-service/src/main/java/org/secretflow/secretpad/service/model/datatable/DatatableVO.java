@@ -133,6 +133,12 @@ public class DatatableVO {
     private PsiDatatableVO psiDatatableVO;
 
     /**
+     * FI数据表信息
+     */
+    @Schema(description = "FI数据表信息")
+    private FiDatatableVO fiDatatableVO;
+
+    /**
      * Convert datatable view object from datatable data transfer object and authorized project list
      *
      * @param dto          datatable data transfer object

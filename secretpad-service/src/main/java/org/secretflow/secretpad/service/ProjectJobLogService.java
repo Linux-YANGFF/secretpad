@@ -43,5 +43,12 @@ public interface ProjectJobLogService {
      * @return 任务日志列表
      */
     List<CommonProjectJobTaskLogDO> getJobLogs(String jobId);
-
+    
+    /**
+     * 删除任务的所有日志（逻辑删除）
+     * 
+     * @param jobId 任务ID
+     * @return 删除的日志数量
+     */
+    void deleteJobLogs(String jobId);
 } 

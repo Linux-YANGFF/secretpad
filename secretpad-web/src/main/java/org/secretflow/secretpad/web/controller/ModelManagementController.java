@@ -80,13 +80,6 @@ public class ModelManagementController {
         return SecretPadResponse.success();
     }
 
-    @PostMapping(value = "/serving/predict", consumes = "application/json")
-    @Operation(summary = "creat model serving and predict", description = "creat model serving and predict online")
-    public SecretPadResponse<ModelPartiesVO> executeOneTimePrediction(@RequestBody @Valid PredictModelServingRequest predictModelServingRequest) {
-        Map<String, List<String>> resultMap = modelManagementService.executeOneTimePrediction(predictModelServingRequest.getProjectId(), predictModelServingRequest.getModelId(), predictModelServingRequest.getResListName(),predictModelServingRequest.getPartyConfigs());
-        return SecretPadResponse.success();
-    }
-
     @PostMapping(value = "/serving/detail", consumes = "application/json")
     @Operation(summary = "query model serving", description = "query model serving details")
     public SecretPadResponse<ServingDetailVO> modelServing(@RequestBody @Valid QueryModelServingRequest queryModelServingRequest) {

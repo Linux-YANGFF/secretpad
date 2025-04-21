@@ -59,12 +59,6 @@ public class CommonProjectJobTaskLogDO{
     private String logMessage;
     
     /**
-     * 删除节点JSON数组
-     */
-    @Column(name = "deleted_by_nodes")
-    private String deletedByNodes = "[]";
-    
-    /**
      * 是否删除标记
      */
     @Column(name = "is_deleted")

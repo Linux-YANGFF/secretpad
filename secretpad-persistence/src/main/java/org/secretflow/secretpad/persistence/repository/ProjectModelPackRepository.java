@@ -30,4 +30,12 @@ import java.util.Optional;
 public interface ProjectModelPackRepository extends BaseRepository<ProjectModelPackDO, String> {
 
     Optional<ProjectModelPackDO> findByServingId(String servingId);
+    
+    /**
+     * 通过模型ID查询模型包
+     *
+     * @param modelId 模型ID
+     * @return 模型包信息
+     */
+    Optional<ProjectModelPackDO> findByModelId(String modelId);
 }

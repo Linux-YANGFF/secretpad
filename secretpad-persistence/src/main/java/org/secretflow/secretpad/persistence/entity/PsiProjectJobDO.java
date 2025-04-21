@@ -48,13 +48,6 @@ public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
     @Column(name = "finished_time")
     private LocalDateTime finishedTime;
 
-    /**
-     * 删除该任务的节点列表，JSON格式
-     */
-    @Builder.Default
-    @Column(name = "deleted_by_nodes", columnDefinition = "TEXT DEFAULT '[]' NOT NULL")
-    private String deletedByNodes = "[]";
-
     @Getter
     @Setter
     @AllArgsConstructor
