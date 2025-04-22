@@ -96,6 +96,11 @@ public class DatatableConstants {
     public static final String FI_DATASOURCE_ID_PREFIX = "fi-datasource-";
     
     /**
+     * 联合预测任务表名前缀
+     */
+    public static final String FI_TASK_DATATABLE_NAME = "fi-";
+    
+    /**
      * 联合预测PSI输出URI前缀
      */
     public static final String FI_PSI_OUTPUT_URI_PREFIX = "fi-psi-";

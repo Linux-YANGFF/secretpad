@@ -6,23 +6,28 @@ import org.secretflow.secretpad.common.errorcode.DatatableErrorCode;
 import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.common.util.UUIDUtils;
+import org.secretflow.secretpad.common.util.UserContext;
+import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
+import org.secretflow.secretpad.common.dto.UserContextDTO;
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.FiProjectJobService;
 import org.secretflow.secretpad.service.ProjectJobLogService;
-import org.secretflow.secretpad.service.model.fi.CreateFiProjectJobRequest;
-import org.secretflow.secretpad.service.model.fi.CreateFiProjectJobVO;
+import org.secretflow.secretpad.service.EnvService;
+import org.secretflow.secretpad.service.model.fi.*;
 import org.secretflow.secretpad.service.util.NodeRouteValidationUtils;
 import org.secretflow.secretpad.persistence.entity.FiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
-import org.secretflow.secretpad.persistence.entity.ProjectDO;
-import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
-import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
-import org.secretflow.secretpad.persistence.repository.ProjectRepository;
-import org.secretflow.secretpad.persistence.repository.ProjectModelPackRepository;
+import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
+import org.secretflow.secretpad.manager.integration.datatable.DatatableManager;
+import org.secretflow.v1alpha1.kusciaapi.Domaindata;
+import org.secretflow.v1alpha1.common.Common;
+import org.secretflow.v1alpha1.kusciaapi.Job;
+import org.secretflow.secretpad.kuscia.v1alpha1.service.impl.KusciaGrpcClientAdapter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -31,8 +36,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 
 import java.util.*;
+import java.time.format.DateTimeFormatter;
+import java.util.stream.Collectors;
+import java.util.function.Function;
+import java.time.LocalDateTime;
 
 /**
  * 联合预测任务服务实现
@@ -66,6 +76,15 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     @Autowired
     private FiDatatableRepository fiDatatableRepository;
     
+    @Autowired
+    private DatatableManager datatableManager;
+    
+    @Autowired
+    private EnvService envService;
+
+    @Autowired
+    private KusciaGrpcClientAdapter kusciaGrpcClientAdapter;
+    
     @Value("${secretpad.platform-type:EDGE}")
     private String platformType;
     
@@ -73,6 +92,26 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     private String localNodeId;
     
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Autowired
+    private ProjectModelServiceRepository projectModelServiceRepository;
+    
+    private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    @Autowired
+    private NodeRepository nodeRepository;
+    
+    @Autowired
+    private InstRepository instRepository;
+    
+    @Autowired
+    private CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
+
+    @Autowired
+    private VoteRequestRepository voteRequestRepository;
+
+     // 任务不存在的错误码
+    private static final int JOB_NOT_FOUND_CODE = 11202;
 
     /**
      * 创建联合预测任务
@@ -235,4 +274,749 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                 jobId, initiatorNodeId, initiatorTableId, partnerNodeId, partnerTableId);
     }
 
+    @Override
+    public List<FiListDatatableVO> listFiProjectDatatables(final FiProjectJobDatatablesRequest request) {
+        final String queryNodeId = request.getNodeId();
+        final String localNodeId = envService.getPlatformNodeId();
+        
+        List<FiDatatableDO> fiDatatables;
+        
+        // 根据查询的节点ID进行不同的查询逻辑
+        if (localNodeId.equals(queryNodeId)) {
+            // 场景1: 查询本地节点授权给其他节点的数据表
+            fiDatatables = fiDatatableRepository.findByNodeId(queryNodeId);
+        } else {
+            // 场景2: 查询其他节点授权给本地节点的数据表
+            fiDatatables = fiDatatableRepository.findByNodeIdAndGrantNodeId(queryNodeId, localNodeId);
+        }
+        
+        if (CollectionUtils.isEmpty(fiDatatables)) {
+            return Collections.emptyList();
+        }
+        
+        // 收集所有需要查询详情的数据表ID
+        final List<DatatableDTO.NodeDatatableId> modifiedNodeDatatableIds = new ArrayList<>();
+        final Map<String, String> originalNodeIdMap = new HashMap<>(); // 保存表ID到原始节点ID的映射
+        
+        for (final FiDatatableDO fiDt : fiDatatables) {
+            final String datatableId = fiDt.getUpk().getDatatableId();
+            originalNodeIdMap.put(datatableId, fiDt.getNodeId()); // 保存原始节点ID
+            
+            // 创建新的NodeDatatableId，但使用本地节点ID替代原始节点ID
+            modifiedNodeDatatableIds.add(
+                DatatableDTO.NodeDatatableId.from(localNodeId, datatableId)
+            );
+        }
+        
+        // 直接调用底层方法获取原始的Domain数据，而不是使用Map转换
+        final List<Domaindata.DomainData> domainDataList = datatableManager.findByIdsBase(
+                modifiedNodeDatatableIds, 
+                (currentNodeId, extra) -> currentNodeId // 使用传入的节点ID
+        );
+        
+        if (CollectionUtils.isEmpty(domainDataList)) {
+            LOGGER.warn("没有找到任何数据表详情数据");
+            return Collections.emptyList();
+        }
+        
+        // 直接从domainDataList构建结果，不使用Map转换
+        final List<FiListDatatableVO> result = new ArrayList<>();
+        final Map<String, Domaindata.DomainData> datatableIdToDomainData = new HashMap<>();
+        
+        // 构建表ID到DomainData的映射
+        for (final Domaindata.DomainData domainData : domainDataList) {
+            datatableIdToDomainData.put(domainData.getDomaindataId(), domainData);
+        }
+        
+        // 遍历原始FI授权数据，构建结果
+        for (final FiDatatableDO fiDt : fiDatatables) {
+            final String datatableId = fiDt.getUpk().getDatatableId();
+            final Domaindata.DomainData domainData = datatableIdToDomainData.get(datatableId);
+            
+            if (domainData == null) {
+                LOGGER.warn("无法获取数据表详情: nodeId={}, datatableId={}", fiDt.getNodeId(), datatableId);
+                continue;
+            }
+            
+            // 从DomainData直接构建结果
+            final FiListDatatableVO vo = FiListDatatableVO.builder()
+                    .datatableId(datatableId)
+                    .nodeId(fiDt.getNodeId())  // 使用原始节点ID
+                    .grantNodeId(fiDt.getGrantNodeId())
+                    .datatableName(domainData.getName())
+                    .status(domainData.getStatus())
+                    .type(domainData.getType())
+                    .datasourceId(domainData.getDatasourceId())
+                    .datasourceName(getDatasourceName(domainData))
+                    .datasourceType(getDatasourceType(domainData))
+                    .schema(buildSchemaColumns(domainData.getColumnsList()))
+                    .build();
+            
+            result.add(vo);
+        }
+        
+        return result;
+    }
+    
+    // 从DomainData的属性中获取数据源名称
+    private String getDatasourceName(final Domaindata.DomainData domainData) {
+        final Map<String, String> attributes = domainData.getAttributesMap();
+        if (attributes.containsKey(DatatableConstants.DATASOURCE_NAME_KEY)) {
+            return attributes.get(DatatableConstants.DATASOURCE_NAME_KEY);
+        }
+        return domainData.getDatasourceId(); // 默认返回数据源ID
+    }
+
+    // 从DomainData的属性中获取数据源类型
+    private String getDatasourceType(final Domaindata.DomainData domainData) {
+        final Map<String, String> attributes = domainData.getAttributesMap();
+        if (attributes.containsKey(DatatableConstants.DATASOURCE_TYPE_KEY)) {
+            return attributes.get(DatatableConstants.DATASOURCE_TYPE_KEY);
+        }
+        return DatatableConstants.DEFAULT_DATASOURCE_TYPE; // 默认返回LOCAL类型
+    }
+
+    /**
+     * 构建数据表列结构
+     * @param columns 列定义列表
+     * @return 表列结构列表
+     */
+    private List<DatatableDTO.TableColumnDTO> buildSchemaColumns(final List<Common.DataColumn> columns) {
+        if (CollectionUtils.isEmpty(columns)) {
+            return Collections.emptyList();
+        }
+        
+        final List<DatatableDTO.TableColumnDTO> schema = new ArrayList<>();
+        for (final Common.DataColumn col : columns) {
+            final DatatableDTO.TableColumnDTO columnDTO = DatatableDTO.TableColumnDTO.builder()
+                .colName(col.getName())
+                .colType(col.getType())
+                .colComment(col.getComment())
+                .build();
+            schema.add(columnDTO);
+        }
+        
+        return schema;
+    }
+
+    @Override
+    public FiJobListVO listFiJobs(final FiJobListRequest request) {
+        // 获取当前用户信息
+        final UserContextDTO user = UserContext.getUser();
+        
+        // 1. 获取所有未删除的任务
+        final List<FiProjectJobDO> allJobDOs = fiProjectJobRepository.findAllByIsDeletedFalse();
+
+        // 2. 获取所有任务对应的 Config DOs
+        final List<String> allJobIds = allJobDOs.stream()
+                .map(job -> job.getUpk().getJobId())
+                .distinct() // 去重
+                .collect(Collectors.toList());
+        Map<String, FiJobConfigDO> configMap = new HashMap<>();
+        if (!CollectionUtils.isEmpty(allJobIds)) {
+            final List<FiJobConfigDO> allConfigs = fiJobConfigRepository.findByJobIdIn(allJobIds);
+            configMap = allConfigs.stream()
+                    .filter(config -> !config.getIsDeleted()) // 只保留未删除的配置
+                    .collect(Collectors.toMap(config -> config.getUpk().getJobId(), Function.identity(), (c1, c2) -> c1));
+        }
+
+        // 3. 根据用户类型、请求参数和 Config 信息过滤任务
+        final Map<String, FiJobConfigDO> finalConfigMap = configMap; // final for lambda
+        final List<FiProjectJobDO> filteredJobs = allJobDOs.stream()
+                .filter(job -> {
+                    // 1. 任务名称过滤
+                    if (StringUtils.isNotBlank(request.getTaskName())) {
+                        if (job.getName() == null || !job.getName().toLowerCase().contains(request.getTaskName().toLowerCase())) {
+                            return false;
+                        }
+                    }
+                    
+                    // 2. 状态过滤
+                    if (StringUtils.isNotBlank(request.getStatus())) {
+                        if (job.getStatus() == null || !job.getStatus().equals(request.getStatus())) {
+                            return false;
+                        }
+                    }
+                    
+                    // 3. 获取任务配置信息，用于过滤发起方/参与方
+                    final FiJobConfigDO config = finalConfigMap.get(job.getUpk().getJobId());
+                    if (config == null) {
+                        return false;
+                    }
+                    
+                    final String initiatorNodeId = config.getInitiatorNodeId();
+                    final String partnerNodeId = config.getPartnerNodeId();
+                    
+                    // 4. 发起方/参与方过滤
+                    if (request.getInitiator() == 1 && request.getPartner() == 0) {
+                        // 只显示我发起的任务
+                        return localNodeId.equals(initiatorNodeId);
+                    } else if (request.getInitiator() == 0 && request.getPartner() == 1) {
+                        // 只显示我受邀的任务
+                        return localNodeId.equals(partnerNodeId);
+                    } else {
+                        // 如果是边缘节点用户，只显示与该节点相关的任务
+                        if (UserOwnerTypeEnum.EDGE.equals(user.getOwnerType())) {
+                            return localNodeId.equals(initiatorNodeId) || localNodeId.equals(partnerNodeId);
+                        }
+                        // 否则显示所有任务
+                        return true;
+                    }
+                })
+                .collect(Collectors.toList());
+        
+        // 排序 - 按创建时间倒序
+        filteredJobs.sort(Comparator.comparing(FiProjectJobDO::getGmtCreate).reversed());
+        
+        // 分页
+        final int page = request.getPage();
+        final int pageSize = request.getPageSize();
+        final int startIndex = (page - 1) * pageSize;
+        final int endIndex = Math.min(startIndex + pageSize, filteredJobs.size());
+        
+        final List<FiProjectJobDO> pagedJobs = startIndex < filteredJobs.size() 
+            ? filteredJobs.subList(startIndex, endIndex) 
+            : Collections.emptyList();
+            
+        // 获取数据表名称映射
+        final Map<String, String> datatableNameMap = getDatatableNameMap(pagedJobs, finalConfigMap);
+            
+        // 获取所有需要的模型包信息
+        final Map<String, ProjectModelPackDO> modelPackMap = getModelInfoMap(pagedJobs, finalConfigMap);
+        
+        // 获取所有服务信息
+        final Map<String, ProjectModelServingDO> servingMap = getServingInfoMap(pagedJobs);
+        
+        // 转换为VO
+        final List<FiJobListVO.FiJobItemVO> fiJobItemVOs = pagedJobs.stream()
+                .map(job -> convertToJobItemVO(job, finalConfigMap, datatableNameMap, modelPackMap, servingMap))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        
+        return FiJobListVO.builder()
+                .fiJobs(fiJobItemVOs)
+                .total(filteredJobs.size())
+                .build();
+    }
+
+    @Override
+    public FiJobStatusVO getFiJobStatus(FiJobStatusRequest request) {
+        final List<String> jobIds = request.getJobIds();
+        final List<FiJobStatusVO.TaskStatus> taskStatusList = new ArrayList<>();
+        
+        for (final String jobId : jobIds) {
+            // 从数据库获取任务信息
+            final Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findById(
+                new FiProjectJobDO.UPK(jobId, DatatableConstants.FI_PROJECT_ID)
+            );
+
+            final Optional<FiJobConfigDO> configOptional = fiJobConfigRepository.findByJobId(jobId);
+            final String domainDataID = DatatableConstants.FI_TASK_DATATABLE_NAME + configOptional.get().getInitiatorNodeId() + "-" + jobId + "-output";
+
+            if (jobOptional.isPresent()) {
+                final FiProjectJobDO jobDO = jobOptional.get();
+                final String status = jobDO.getStatus();
+                
+                // 判断单个任务是否完成
+                final boolean finished = CommonJobStatusEnum.SUCCEED.name().equals(status) || 
+                                   CommonJobStatusEnum.FAILED.name().equals(status) ||
+                                   CommonJobStatusEnum.STOPPED.name().equals(status) ||
+                                   CommonJobStatusEnum.CANCELED.name().equals(status);
+                
+                // 构建任务状态
+                final FiJobStatusVO.TaskStatus taskStatus = FiJobStatusVO.TaskStatus.builder()
+                        .taskId(DatatableConstants.FI_TASK_DATATABLE_NAME + jobId)
+                        .jobId(jobId)
+                        .status(status)
+                        .progress(null)
+                        .finished(finished)
+                        .domainDataID(domainDataID)
+                        .build();
+                
+                taskStatusList.add(taskStatus);
+            } else {
+                LOGGER.warn("任务不存在: jobId={}", jobId);
+                // 对于不存在的任务，创建一个状态为"NOT_FOUND"的任务状态
+                final FiJobStatusVO.TaskStatus taskStatus = FiJobStatusVO.TaskStatus.builder()
+                        .taskId("")
+                        .jobId(jobId)
+                        .status(CommonJobStatusEnum.NOT_FOUND.name())
+                        .progress(null)
+                        .finished(true)
+                        .domainDataID(domainDataID)
+                        .build();
+                
+                taskStatusList.add(taskStatus);
+            }
+        }
+        
+        return FiJobStatusVO.builder()
+                .taskStatusList(taskStatusList)
+                .build();
+    }
+
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteFiJob(final DeleteFiJobRequest request) {
+        final String jobId = request.getJobId();
+        final String nodeId = request.getNodeId();
+        LOGGER.info("请求删除联合预测任务: jobId={}, nodeId={}", jobId, nodeId);
+
+        // 获取任务信息
+        final Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByJobId(jobId);
+
+        if (jobOptional.isEmpty()) {
+            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId);
+        }
+
+        final FiProjectJobDO jobDO = jobOptional.get();
+
+        // 检查是否是发起方
+        final Optional<FiJobConfigDO> configOptional = fiJobConfigRepository.findByJobId(jobId);
+        if (configOptional.isEmpty()) {
+            throw SecretpadException.of(JobErrorCode.JOB_CONFIG_NOT_FOUND, "任务配置不存在: " + jobId);
+        }
+        
+        if (!configOptional.get().getInitiatorNodeId().equals(nodeId)) {
+            throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "只有任务发起方才能删除任务");
+        }
+
+        try {
+            // 1. 调用Kuscia API删除任务
+            deleteKusciaJob(jobId);
+            
+            // 2. 更新任务删除状态
+            jobDO.setIsDeleted(true);
+            jobDO.setGmtModified(LocalDateTime.now());
+            fiProjectJobRepository.save(jobDO);
+
+            // 3. 更新任务配置删除状态
+            final FiJobConfigDO configDO = configOptional.get();
+            configDO.setIsDeleted(true);
+            configDO.setGmtModified(LocalDateTime.now());
+            fiJobConfigRepository.save(configDO);
+            
+            // 4. 删除ProjectModelServingDO数据
+            projectModelServiceRepository.findById(jobId).ifPresent(serving -> {
+                serving.setIsDeleted(true);
+                serving.setGmtModified(LocalDateTime.now());
+                projectModelServiceRepository.save(serving);
+            });
+            
+            // 5. 删除相关任务日志
+            projectJobLogService.deleteJobLogs(jobId);
+            
+            LOGGER.info("删除联合预测任务成功: jobId={}, nodeId={}", jobId, nodeId);
+            
+        } catch (final Exception e) {
+            LOGGER.error("删除联合预测任务失败: jobId={}, nodeId={}, error={}", jobId, nodeId, e.getMessage(), e);
+            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_DELETE_ERROR, "删除联合预测任务失败: " + e.getMessage());
+        }
+    }
+    
+    /**
+     * 获取数据表名称映射
+     */
+    private Map<String, String> getDatatableNameMap(List<FiProjectJobDO> jobs, Map<String, FiJobConfigDO> configMap) {
+        // 收集需要查询的数据表ID
+        Set<DatatableDTO.NodeDatatableId> nodeDatatableIdsToFetch = new HashSet<>();
+        
+        for (FiProjectJobDO job : jobs) {
+            FiJobConfigDO config = configMap.get(job.getUpk().getJobId());
+            if (config != null) {
+                if (!StringUtils.isEmpty(config.getInitiatorTableId())) {
+                    nodeDatatableIdsToFetch.add(DatatableDTO.NodeDatatableId.from(localNodeId, config.getInitiatorTableId()));
+                }
+                if (!StringUtils.isEmpty(config.getPartnerTableId())) {
+                    nodeDatatableIdsToFetch.add(DatatableDTO.NodeDatatableId.from(localNodeId, config.getPartnerTableId()));
+                }
+            }
+        }
+        
+        // 批量获取数据表信息
+        Map<String, String> datatableNameMap = new HashMap<>();
+        if (!nodeDatatableIdsToFetch.isEmpty()) {
+            try {
+                final List<Domaindata.DomainData> domainDataList = datatableManager.findByIdsBase(
+                        new ArrayList<>(nodeDatatableIdsToFetch),
+                        (currentNodeId, extra) -> currentNodeId
+                );
+                
+                if (!CollectionUtils.isEmpty(domainDataList)) {
+                    for (final Domaindata.DomainData domainData : domainDataList) {
+                        final String key = domainData.getDomainId() + ":" + domainData.getDomaindataId();
+                        datatableNameMap.put(key, domainData.getName());
+                        LOGGER.debug("Fetched datatable name: key={}, name={}", key, domainData.getName());
+                    }
+                }
+            } catch (Exception e) {
+                LOGGER.error("批量获取数据表名称失败", e);
+            }
+        }
+        
+        return datatableNameMap;
+    }
+    
+    /**
+     * 获取模型信息映射
+     */
+    private Map<String, ProjectModelPackDO> getModelInfoMap(List<FiProjectJobDO> jobs, Map<String, FiJobConfigDO> configMap) {
+        // 收集需要查询的模型ID
+        Set<String> modelIdsToFetch = new HashSet<>();
+        
+        for (FiProjectJobDO job : jobs) {
+            FiJobConfigDO config = configMap.get(job.getUpk().getJobId());
+            if (config != null && !StringUtils.isEmpty(config.getModelId())) {
+                modelIdsToFetch.add(config.getModelId());
+            }
+        }
+        
+        // 批量获取模型包信息
+        Map<String, ProjectModelPackDO> modelPackMap = new HashMap<>();
+        if (!modelIdsToFetch.isEmpty()) {
+            for (String modelId : modelIdsToFetch) {
+                projectModelPackRepository.findByModelId(modelId)
+                    .ifPresent(model -> modelPackMap.put(modelId, model));
+            }
+        }
+        
+        return modelPackMap;
+    }
+    
+    /**
+     * 获取服务信息映射
+     */
+    private Map<String, ProjectModelServingDO> getServingInfoMap(List<FiProjectJobDO> jobs) {
+        // 收集需要查询的服务ID (就是任务ID)
+        Set<String> servingIdsToFetch = new HashSet<>();
+        
+        for (FiProjectJobDO job : jobs) {
+            servingIdsToFetch.add(job.getUpk().getJobId());
+        }
+        
+        // 批量获取服务信息
+        Map<String, ProjectModelServingDO> servingMap = new HashMap<>();
+        if (!servingIdsToFetch.isEmpty()) {
+            for (String servingId : servingIdsToFetch) {
+                projectModelServiceRepository.findById(servingId)
+                    .ifPresent(serving -> servingMap.put(servingId, serving));
+            }
+        }
+        
+        return servingMap;
+    }
+    
+    /**
+     * 格式化JSON字符串，去除\n和多余空格
+     * 
+     * @param jsonStr 原始JSON字符串
+     * @return 格式化后的JSON字符串
+     */
+    public static String formatJsonString(String jsonStr) {
+        if (StringUtils.isEmpty(jsonStr)) {
+            return "";
+        }
+        // 去除所有换行符
+        String result = jsonStr.replace("\n", "");
+        // 去除多余空格，保留JSON格式必要的空格
+        result = result.replaceAll("\\s+(?=([^\"]*\"[^\"]*\")*[^\"]*$)", " ");
+        // 去除冒号后的空格
+        result = result.replaceAll(":\\s+", ":");
+        // 去除逗号后的空格
+        result = result.replaceAll(",\\s+", ",");
+        // 去除括号两边的空格
+        result = result.replaceAll("\\{\\s+", "{").replaceAll("\\s+\\}", "}");
+        result = result.replaceAll("\\[\\s+", "[").replaceAll("\\s+\\]", "]");
+        
+        return result;
+    }
+
+    /**
+     * 将任务实体转换为VO
+     */
+    private FiJobListVO.FiJobItemVO convertToJobItemVO(
+            FiProjectJobDO job, 
+            Map<String, FiJobConfigDO> configMap, 
+            Map<String, String> datatableNameMap,
+            Map<String, ProjectModelPackDO> modelPackMap,
+            Map<String, ProjectModelServingDO> servingMap) {
+        
+        if (job == null) {
+            return null;
+        }
+        
+        final String jobId = job.getUpk().getJobId();
+        final FiJobConfigDO config = configMap.get(jobId);
+        
+        if (config == null) {
+            return null;
+        }
+        
+        // 获取数据表名称
+        final String initiatorNodeId = config.getInitiatorNodeId();
+        final String partnerNodeId = config.getPartnerNodeId();
+        final String initiatorTableId = config.getInitiatorTableId();
+        final String partnerTableId = config.getPartnerTableId();
+        
+        String initiatorDatatableName = datatableNameMap.getOrDefault(
+                initiatorNodeId + ":" + initiatorTableId, 
+                initiatorTableId
+        );
+        String partnerDatatableName = datatableNameMap.getOrDefault(
+                partnerNodeId + ":" + partnerTableId, 
+                partnerTableId
+        );
+        
+        // 获取模型信息
+        String modelName = "";
+        Integer modelStats = 0;
+        final ProjectModelPackDO modelPack = modelPackMap.get(config.getModelId());
+        if (modelPack != null) {
+            modelName = modelPack.getModelName();
+            modelStats = modelPack.getModelStats();
+        }
+        
+        // 获取服务信息
+        String servingInputConfig = "";
+        String projectId = "";
+        List<Map<String, String>> partyEndpoints = new ArrayList<>();
+        
+        final ProjectModelServingDO serving = servingMap.get(jobId);
+        if (serving != null) {
+            servingInputConfig = formatJsonString(serving.getServingInputConfig());
+            projectId = serving.getProjectId();
+            
+            if (serving.getPartyEndpoints() != null) {
+                for (ProjectModelServingDO.PartyEndpoints endpoint : serving.getPartyEndpoints()) {
+                    Map<String, String> endpointMap = new HashMap<>();
+                    endpointMap.put("nodeId", endpoint.getNodeId());
+                    endpointMap.put("endpoints", endpoint.getEndpoints());
+                    partyEndpoints.add(endpointMap);
+                }
+            }
+        }
+        
+        // 接收方列表
+        List<String> receiverParties = new ArrayList<>();
+        try {
+            if (!StringUtils.isEmpty(config.getReceiverParties())) {
+                receiverParties = objectMapper.readValue(config.getReceiverParties(), new TypeReference<List<String>>() {});
+            }
+        } catch (JsonProcessingException e) {
+            LOGGER.error("解析接收方列表失败: {}", e.getMessage());
+        }
+        
+        // 获取相关节点信息
+        List<FiJobListVO.NodeVO> nodes = getNodeVOs(initiatorNodeId, partnerNodeId);
+        
+        // 获取相关机构信息
+        List<FiJobListVO.InstVO> insts = getInstVOs(initiatorNodeId, partnerNodeId);
+        
+        // 获取投票信息
+        Set<FiJobListVO.PartyVoteInfoVO> partyVoteInfos = getVoteInfo(jobId);
+        
+        return FiJobListVO.FiJobItemVO.builder()
+                .jobId(jobId)
+                .jobName(job.getName())
+                .description(job.getDescription())
+                .status(job.getStatus())
+                .createTime(job.getGmtCreate() != null ? job.getGmtCreate().format(DATE_TIME_FORMATTER) : "")
+                .startTime(job.getStartTime() != null ? job.getStartTime().format(DATE_TIME_FORMATTER) : "")
+                .finishedTime(job.getFinishedTime() != null ? job.getFinishedTime().format(DATE_TIME_FORMATTER) : "")
+                .error(job.getErrMsg())
+                .initiator(initiatorNodeId)
+                .initiatorName(initiatorNodeId) // 暂时使用nodeId作为名称
+                .initiatorDatatableName(initiatorDatatableName)
+                .partnerDatatableName(partnerDatatableName)
+                .sourceProjectId(config.getSourceProjectId())
+                .modelId(config.getModelId())
+                .initiatorTableId(config.getInitiatorTableId())
+                .partnerTableId(config.getPartnerTableId())
+                .resultColumns(config.getResultColumns())
+                .initiatorKeyColumns(config.getInitiatorKeyColumns())
+                .partnerKeyColumns(config.getPartnerKeyColumns())
+                .partyConfig(config.getPartyConfig())
+                .modelName(modelName)
+                .modelStats(modelStats)
+                .servingId(jobId)
+                .servingInputConfig(servingInputConfig)
+                .projectId(projectId)
+                .partyEndpoints(partyEndpoints)
+                .receiverParties(receiverParties)
+                .nodes(nodes)
+                .insts(insts)
+                .partyVoteInfos(partyVoteInfos)
+                .build();
+    }
+    
+    /**
+     * 获取节点信息列表
+     */
+    private List<FiJobListVO.NodeVO> getNodeVOs(String... nodeIds) {
+        if (nodeIds == null || nodeIds.length == 0) {
+            return Collections.emptyList();
+        }
+        
+        List<FiJobListVO.NodeVO> result = new ArrayList<>();
+        Set<String> uniqueNodeIds = new HashSet<>(Arrays.asList(nodeIds));
+        
+        // 查询所有相关节点信息
+        for (String nodeId : uniqueNodeIds) {
+            if (StringUtils.isEmpty(nodeId)) {
+                continue;
+            }
+            
+            final NodeDO nodeDO = nodeRepository.findByNodeId(nodeId);
+            if (nodeDO != null) {
+                FiJobListVO.NodeVO nodeVO = FiJobListVO.NodeVO.builder()
+                        .nodeId(nodeDO.getNodeId())
+                        .nodeName(nodeDO.getName())
+                        .nodeType(nodeDO.getType())
+                        .datatables(Collections.emptyList()) // 暂不填充数据表信息
+                        .build();
+                result.add(nodeVO);
+            } else {
+                // 节点不存在，但仍然需要添加基本信息
+                FiJobListVO.NodeVO nodeVO = FiJobListVO.NodeVO.builder()
+                        .nodeId(nodeId)
+                        .nodeName(nodeId)
+                        .nodeType(null)
+                        .datatables(Collections.emptyList())
+                        .build();
+                result.add(nodeVO);
+            }
+        }
+        
+        return result;
+    }
+    
+    /**
+     * 获取机构信息列表
+     */
+    private List<FiJobListVO.InstVO> getInstVOs(String... nodeIds) {
+        if (nodeIds == null || nodeIds.length == 0) {
+            return Collections.emptyList();
+        }
+        
+        List<FiJobListVO.InstVO> result = new ArrayList<>();
+        Set<String> uniqueNodeIds = new HashSet<>(Arrays.asList(nodeIds));
+        Map<String, String> nodeToInstMap = new HashMap<>();
+        
+        // 查询所有相关节点信息，获取机构ID
+        for (String nodeId : uniqueNodeIds) {
+            if (StringUtils.isEmpty(nodeId)) {
+                continue;
+            }
+            
+            final NodeDO nodeDO = nodeRepository.findByNodeId(nodeId);
+            if (nodeDO != null && !StringUtils.isEmpty(nodeDO.getInstId())) {
+                nodeToInstMap.put(nodeId, nodeDO.getInstId());
+            }
+        }
+        
+        // 查询所有相关机构信息
+        Set<String> instIds = new HashSet<>(nodeToInstMap.values());
+        for (String instId : instIds) {
+            if (StringUtils.isEmpty(instId)) {
+                continue;
+            }
+            
+            final InstDO instDO = instRepository.findByInstId(instId);
+            if (instDO != null) {
+                FiJobListVO.InstVO instVO = FiJobListVO.InstVO.builder()
+                        .instId(instDO.getInstId())
+                        .instName(instDO.getName())
+                        .build();
+                result.add(instVO);
+            } else {
+                // 机构不存在，但仍然需要添加基本信息
+                FiJobListVO.InstVO instVO = FiJobListVO.InstVO.builder()
+                        .instId(instId)
+                        .instName(instId)
+                        .build();
+                result.add(instVO);
+            }
+        }
+        
+        return result;
+    }
+    
+    /**
+     * 获取投票信息
+     */
+    private Set<FiJobListVO.PartyVoteInfoVO> getVoteInfo(String jobId) {
+        Set<FiJobListVO.PartyVoteInfoVO> result = new HashSet<>();
+        try {
+            String voteId = null;
+            
+            // 通过CommonProjectApprovalConfig查询投票ID
+            final List<CommonProjectApprovalConfigDO> configList = commonProjectApprovalConfigRepository.findByJobId(jobId);
+            if (configList.size() > 0) {
+                voteId = configList.get(0).getVoteId();
+                
+                // 获取投票详情
+                final Optional<VoteRequestDO> voteRequestOpt = voteRequestRepository.findById(voteId);
+                if (voteRequestOpt.isPresent()) {
+                    final VoteRequestDO voteRequestDO = voteRequestOpt.get();
+                    final Set<VoteRequestDO.PartyVoteInfo> partyVoteInfoSet = voteRequestDO.getPartyVoteInfos();
+                    
+                    // 转换投票信息
+                    if (partyVoteInfoSet != null) {
+                        for (final VoteRequestDO.PartyVoteInfo info : partyVoteInfoSet) {
+                            final List<InstDO> insts = instRepository.findByInstIdIn(Collections.singletonList(info.getPartyId()));
+                            final Map<String, InstDO> instMap = insts.stream()
+                                    .collect(Collectors.toMap(InstDO::getInstId, inst -> inst));
+                            final String partyName = instMap.get(info.getPartyId()).getName();
+
+
+                            FiJobListVO.PartyVoteInfoVO voteInfo = FiJobListVO.PartyVoteInfoVO.builder()
+                                .partyId(info.getPartyId())
+                                .partyName(partyName)
+                                .action(info.getAction())
+                                .reason(info.getReason())
+                                .build();
+                            result.add(voteInfo);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            LOGGER.error("获取投票信息失败: {}", e.getMessage());
+        }
+        
+        return result;
+    }
+
+    /**
+     * 调用Kuscia API删除任务
+     * @param jobId 任务ID
+     */
+    private void deleteKusciaJob(final String jobId) {
+        try {
+            Job.QueryJobRequest queryRequest = Job.QueryJobRequest.newBuilder()
+                .setJobId(jobId)
+                .build();
+                
+            Job.QueryJobResponse queryResponse = kusciaGrpcClientAdapter.queryJob(queryRequest);
+            if (queryResponse.getStatus().getCode() == JOB_NOT_FOUND_CODE) {
+                return;
+            }
+
+            final Job.DeleteJobRequest deleteRequest = Job.DeleteJobRequest.newBuilder()
+                .setJobId(jobId)
+                .build();
+            
+            final Job.DeleteJobResponse response = kusciaGrpcClientAdapter.deleteJob(deleteRequest);
+            
+            if (response.getStatus().getCode() != 0) {
+                LOGGER.warn("Kuscia删除任务失败: jobId={}, code={}, message={}", 
+                    jobId, response.getStatus().getCode(), response.getStatus().getMessage());
+            } else {
+                LOGGER.info("Kuscia成功删除任务: jobId={}", jobId);
+            }
+        } catch (final Exception e) {
+            LOGGER.warn("调用Kuscia API异常: jobId={}, error={}", jobId, e.getMessage(), e);
+        }
+    }
 } 

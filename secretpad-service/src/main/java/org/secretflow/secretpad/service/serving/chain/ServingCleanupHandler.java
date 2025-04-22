@@ -40,8 +40,6 @@ public class ServingCleanupHandler extends AbstractServingHandler {
         }
         
         try {
-            log.info("开始清理联合预测服务: servingId={}", servingId);
-            
             // 删除服务
             fiServingService.deleteServing(servingId);
             

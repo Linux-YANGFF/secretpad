@@ -1,7 +1,8 @@
 package org.secretflow.secretpad.service;
 
-import org.secretflow.secretpad.service.model.fi.CreateFiProjectJobRequest;
-import org.secretflow.secretpad.service.model.fi.CreateFiProjectJobVO;
+import org.secretflow.secretpad.service.model.fi.*;
+
+import java.util.List;
 
 /**
  * 联合预测任务服务接口
@@ -27,5 +28,35 @@ public interface FiProjectJobService {
      * @return 创建的任务信息
      */
     CreateFiProjectJobVO createJob(CreateFiProjectJobRequest request);
+    
+    /**
+     * 获取联合预测授权数据表列表
+     *
+     * @param request 含有节点ID的请求
+     * @return 联合预测数据表列表
+     */
+    List<FiListDatatableVO> listFiProjectDatatables(FiProjectJobDatatablesRequest request);
+    
+    /**
+     * 获取联合预测任务列表
+     *
+     * @param request 任务列表请求
+     * @return 联合预测任务列表视图对象
+     */
+    FiJobListVO listFiJobs(FiJobListRequest request);
 
+    /**
+     * 获取联合预测任务状态
+     *
+     * @param request 任务状态请求
+     * @return 联合预测任务状态视图对象
+     */
+    FiJobStatusVO getFiJobStatus(FiJobStatusRequest request);
+
+    /**
+     * 删除联合预测任务
+     *
+     * @param request 包含jobId和nodeId的请求
+     */
+    void deleteFiJob(DeleteFiJobRequest request);
 } 

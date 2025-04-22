@@ -50,7 +50,7 @@ public class FiPredictionJobListener {
                 jobId, fromStatus, toStatus);
         FiJobConfigDO jobConfig = fiJobConfigRepository.findByJobId(jobId)
                 .orElseThrow(() -> new RuntimeException("联合预测任务配置不存在: " + jobId));
-        // 只处理进入FI_PSI_COMPLETED状态的任务
+        // 只处理进入FI_PSI_COMPLETED状态的任务, 并且当前节点是发起方节点
         if (CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(toStatus) && 
             envService.isCurrentNodeEnvironment(jobConfig.getInitiatorNodeId())) {
             log.info("联合预测任务PSI阶段已完成，开始执行预测模型推理阶段: jobId={}", jobId);

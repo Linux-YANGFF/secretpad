@@ -79,4 +79,14 @@ public interface FiDatatableRepository extends BaseRepository<FiDatatableDO, FiD
     boolean existsOtherAuthsExcept(@Param("datatableId") String datatableId, 
                                   @Param("nodeId") String nodeId, 
                                   @Param("grantNodeId") String grantNodeId);
+                                  
+    /**
+     * 根据节点ID查询其授权给其他节点的所有FI数据表
+     *
+     * @param nodeId 数据所属节点ID
+     * @return FI数据表列表
+     */
+    @Query("from FiDatatableDO p where p.upk.nodeId = :nodeId and p.isDeleted = false")
+    List<FiDatatableDO> findByNodeId(
+            @Param("nodeId") String nodeId);
 }

@@ -67,6 +67,11 @@ public enum CommonJobStatusEnum {
      * 已失败
      */
     FAILED("Failed", "失败"),
+
+    /**
+     * 未找到
+     */
+    NOT_FOUND("NotFound", "未找到"),
     
     /**
      * 联合预测隐私求交阶段已完成

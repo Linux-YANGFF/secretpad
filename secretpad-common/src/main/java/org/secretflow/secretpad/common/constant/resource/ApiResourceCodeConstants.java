@@ -216,6 +216,21 @@ public class ApiResourceCodeConstants {
     public static final String FI_JOB_CREATE = "FI_JOB_CREATE";
     
     /**
+     * 联合预测任务列表
+     */
+    public static final String FI_JOB_LIST = "FI_JOB_LIST";
+
+    /**
+     * 联合预测任务状态查询
+     */
+    public static final String FI_JOB_STATUS = "FI_JOB_STATUS";
+
+    /**
+     * 联合预测任务删除
+     */
+    public static final String FI_JOB_DELETE = "FI_JOB_DELETE";
+    
+    /**
      * 联合预测结果下载
      */
     public static final String FI_JOB_RESULT_DOWNLOAD = "FI_JOB_RESULT_DOWNLOAD";
