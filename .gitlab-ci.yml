@@ -89,7 +89,7 @@ compile-package:
     # 运行项目提供的构建脚本，包含前端构建 (github_flag=true)
     # 这个脚本会执行 mvn package -DskipTests 和 Go 服务构建
     - echo "Running build script (including frontend)..."
-    - ./scripts/build/build.sh true
+    - make build
   artifacts:
     # 保存构建产物，用于后续阶段 (测试和镜像构建)
     paths:
