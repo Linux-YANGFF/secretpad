@@ -876,24 +876,6 @@ CREATE TABLE IF NOT EXISTS `fi_job_config` (
 );
 CREATE UNIQUE INDEX `upk_fi_job_config_id` ON `fi_job_config` (`job_id`, `initiator_node_id`, `partner_node_id`);
 
--- 联合预测结果表
-CREATE TABLE IF NOT EXISTS `fi_prediction_result` (
-    `id`              INTEGER PRIMARY KEY AUTOINCREMENT,
-    `job_id`          VARCHAR(64) NOT NULL,
-    `serving_id`      VARCHAR(64) NOT NULL,
-    `result_data`     TEXT NOT NULL,
-    `request_data`    TEXT,
-    `status_code`     INT NOT NULL,
-    `status_message`  VARCHAR(255),
-    `is_success`      TINYINT(1) NOT NULL DEFAULT 0,
-    `record_time`     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `is_deleted`      TINYINT(1) NOT NULL DEFAULT 0,
-    `gmt_create`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `gmt_modified`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX `idx_fi_prediction_result_job_id` ON `fi_prediction_result` (`job_id`);
-CREATE INDEX `idx_fi_prediction_result_serving_id` ON `fi_prediction_result` (`serving_id`);
-
 -- 联合预测PSI参数模板表
 CREATE TABLE IF NOT EXISTS `fi_psi_template` (
     `id`              INTEGER PRIMARY KEY AUTOINCREMENT,

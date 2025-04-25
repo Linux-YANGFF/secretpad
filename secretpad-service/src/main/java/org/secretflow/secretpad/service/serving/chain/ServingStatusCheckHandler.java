@@ -11,6 +11,7 @@ import org.secretflow.secretpad.service.model.serving.ServingStatusVO;
 import org.secretflow.secretpad.service.serving.context.ServingContextDTO;
 import org.secretflow.secretpad.persistence.entity.ProjectModelServingDO;
 import org.secretflow.secretpad.persistence.repository.ProjectModelServiceRepository;
+import org.secretflow.secretpad.service.EnvService;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +43,9 @@ public class ServingStatusCheckHandler extends AbstractServingHandler {
     @Resource
     private ProjectModelServiceRepository projectModelServiceRepository;
     
+    @Resource
+    private EnvService envService;
+    
     @Value("${secretpad.serving.ready-timeout-seconds:180}")
     private int serviceReadyTimeoutSeconds;
     
@@ -58,15 +62,45 @@ public class ServingStatusCheckHandler extends AbstractServingHandler {
             // 准备参与方信息
             determinePartyNodeIds(context);
             
-            // 查询服务状态
-            ServingStatusVO statusVO = fiServingService.queryServingStatus(servingId);
+            // 重试机制：等待服务创建完成
+            boolean serviceAvailable = false;
+            long startTime = System.currentTimeMillis();
+            long timeoutMillis = TimeUnit.SECONDS.toMillis(serviceReadyTimeoutSeconds);
+            ServingStatusVO statusVO = null;
+            
+            while (!serviceAvailable) {
+                try {
+                    // 查询服务状态
+                    statusVO = fiServingService.queryServingStatus(servingId);
+                    serviceAvailable = true;
+                } catch (SecretpadException e) {
+                    // 判断是否是服务不存在的错误
+                    if (e.getMessage() != null && e.getMessage().contains("Serving不存在")) {
+                        // 检查是否超时
+                        long elapsed = System.currentTimeMillis() - startTime;
+                        if (elapsed > timeoutMillis) {
+                            throw SecretpadException.of(ServingErrorCode.SERVING_TIMEOUT, 
+                                "等待联合预测服务创建超时，请稍后重试");
+                        }
+                        
+                        // 等待一段时间后重试
+                        log.info("服务尚未创建，等待后重试: servingId={}, 已等待{}秒", 
+                                servingId, elapsed / 1000);
+                        try {
+                            Thread.sleep(3000); // 3秒后重试
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                        }
+                        continue;
+                    }
+                    throw e; // 其他错误直接抛出
+                }
+            }
+            
             context.setServingStatus(statusVO);
             
             // 等待服务就绪
             log.info("等待联合预测服务就绪: servingId={}, 当前状态={}", servingId, statusVO.getState());
-            
-            long startTime = System.currentTimeMillis();
-            long timeoutMillis = TimeUnit.SECONDS.toMillis(serviceReadyTimeoutSeconds);
             
             // 循环检查服务状态
             while (!statusVO.isAvailable()) {
@@ -79,8 +113,10 @@ public class ServingStatusCheckHandler extends AbstractServingHandler {
                     
                     try {
                         // 清理资源 - 删除服务
-                        log.info("清理超时服务: servingId={}", servingId);
-                        fiServingService.deleteServing(servingId);
+                        if (envService.isCurrentNodeEnvironment(context.getInitiatorNodeId())) {
+                            log.info("清理超时服务: servingId={}", servingId);
+                            fiServingService.deleteServing(servingId);
+                        }
                     } catch (Exception cleanupEx) {
                         log.warn("删除超时服务失败: servingId={}, error={}", servingId, cleanupEx.getMessage());
                     }
@@ -107,11 +143,12 @@ public class ServingStatusCheckHandler extends AbstractServingHandler {
             
             log.info("联合预测服务已就绪: servingId={}", servingId);
             
-            // 更新服务的端点信息
-            updateServingEndpoints(servingId, statusVO);
-            
-            // 更新模型状态为在线
-            updateModelStatus(context.getModelId(), ModelStatsEnum.PUBLISHED);
+            if (envService.isCurrentNodeEnvironment(context.getInitiatorNodeId())) {
+                // 更新服务的端点信息
+                updateServingEndpoints(servingId, statusVO);
+                // 更新模型状态为在线
+                updateModelStatus(context.getModelId(), ModelStatsEnum.PUBLISHED);
+            }
             
             // 继续处理链
             if (next != null) {

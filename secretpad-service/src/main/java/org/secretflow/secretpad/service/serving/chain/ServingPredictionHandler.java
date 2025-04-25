@@ -5,6 +5,8 @@ import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.service.FiServingService;
 import org.secretflow.secretpad.service.model.model.PredictModelServingRequest;
 import org.secretflow.secretpad.service.serving.context.ServingContextDTO;
+import org.secretflow.secretpad.service.constant.DatatableConstants;
+import org.secretflow.secretpad.service.EnvService;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +29,9 @@ public class ServingPredictionHandler extends AbstractServingHandler {
     
     @Resource
     private FiServingService fiServingService;
+
+    @Resource
+    private EnvService envService;
     
     @Value("${secretpad.data.dir-path:/app/data/}")
     private String storeDir;
@@ -34,6 +39,16 @@ public class ServingPredictionHandler extends AbstractServingHandler {
     @Override
     public void doHandler(ServingContextDTO context) {
         if (context == null || context.isError()) {
+            return;
+        }
+
+        if (!envService.isCurrentNodeEnvironment(context.getInitiatorNodeId())) {
+            log.info("当前节点不是发起方，跳过预测");
+            // 继续处理链
+            if (next != null) {
+                next.doHandler(context);
+            }
+
             return;
         }
         
@@ -55,7 +70,7 @@ public class ServingPredictionHandler extends AbstractServingHandler {
             String filePath = Paths.get(storeDir, initiatorNodeId, initiatorNodeFeatureFile).toString();
             
             // 构建输出文件路径
-            String outputFileName = "prediction_result_" + servingId + "_" + System.currentTimeMillis() + ".csv";
+            String outputFileName = DatatableConstants.FI_RESULT_TABLE_PREFIX + servingId + DatatableConstants.FI_RESULT_TABLE_SUFFIX;
             String outputFilePath = Paths.get(storeDir, initiatorNodeId, outputFileName).toString();
             log.info("预测输出文件: {}", outputFilePath);
             

@@ -1,5 +1,6 @@
 package org.secretflow.secretpad.service;
 
+import org.secretflow.secretpad.service.model.data.DownloadInfo;
 import org.secretflow.secretpad.service.model.fi.*;
 
 import java.util.List;
@@ -59,4 +60,27 @@ public interface FiProjectJobService {
      * @param request 包含jobId和nodeId的请求
      */
     void deleteFiJob(DeleteFiJobRequest request);
+
+    /**
+     * 取消联合预测任务
+     *
+     * @param request 包含jobId和nodeId的请求
+     */
+    void cancelFiJob(CancelFiJobRequest request);
+
+    /**
+     * 获取联合预测任务日志
+     *
+     * @param request 获取日志请求
+     * @return 日志列表
+     */
+    List<FiJobLogVO> getFiJobLogs(GetFiJobLogsRequest request);
+    
+    /**
+     * 下载联合预测结果
+     *
+     * @param request 下载结果请求
+     * @return 下载信息
+     */
+    DownloadInfo downloadFiResult(DownloadFiResultRequest request);
 } 

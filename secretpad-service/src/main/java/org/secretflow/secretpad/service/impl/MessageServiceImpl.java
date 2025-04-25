@@ -39,6 +39,9 @@ import org.secretflow.secretpad.service.model.approval.VoteRequestMessage;
 import org.secretflow.secretpad.service.model.datasync.vote.DbSyncRequest;
 import org.secretflow.secretpad.service.model.message.*;
 import org.secretflow.secretpad.service.util.DbSyncUtil;
+import org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO;
+import org.secretflow.secretpad.service.ProjectJobLogService;
+import org.secretflow.secretpad.service.constant.DatatableConstants;
 
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -86,6 +89,11 @@ public class MessageServiceImpl implements MessageService {
     private final EnvService envService;
 
     private final CertificateService certificateService;
+
+    private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
+
+    private final ProjectJobLogService projectJobLogService;
+
     private final NodeRouteManager nodeRouteManager;
 
 
@@ -171,6 +179,21 @@ public class MessageServiceImpl implements MessageService {
                 }
                 voteRequestDO.setGmtModified(LocalDateTime.now());
                 voteRequestRepository.saveAndFlush(voteRequestDO);
+            }
+        }
+
+        String type = voteInviteDO.getType();
+        if (VoteTypeEnum.valueOf(type).equals(VoteTypeEnum.COMMON_JOB_CREATE)) {
+            Optional<CommonProjectApprovalConfigDO> commonProjectApprovalConfigDOOptional = commonProjectApprovalConfigRepository.findByVoteId(voteId);
+            if (commonProjectApprovalConfigDOOptional.isPresent()) {
+                CommonProjectApprovalConfigDO commonProjectApprovalConfigDO = commonProjectApprovalConfigDOOptional.get();
+                String jobId = commonProjectApprovalConfigDO.getJobId();
+                String safeProjectId = commonProjectApprovalConfigDO.getProjectId();
+                if (DatatableConstants.PSI_PROJECT_ID.equals(safeProjectId)) {
+                    projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, safeProjectId, String.format("PSI任务审批通过，准备启动"));
+                } else if (DatatableConstants.FI_PROJECT_ID.equals(safeProjectId)) {
+                    projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, safeProjectId, String.format("联合预测任务审批通过，准备启动"));
+                }
             }
         }
     }

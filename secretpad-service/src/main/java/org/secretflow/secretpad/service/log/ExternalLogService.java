@@ -74,7 +74,7 @@ public class ExternalLogService {
      */
     public void logJobStatus(JsonObject logContent, String status) {
         // 只在任务成功或失败时写入外部日志
-        if (!"SUCCEEDED".equals(status) && !"FAILED".equals(status)) {
+        if (!"SUCCEEDED".equals(status) && !"SUCCEED".equals(status) && !"FAILED".equals(status)) {
             return;
         }
         

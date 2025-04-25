@@ -215,7 +215,7 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
             }
             
             ProjectModelServingDO serving = servingOpt.get();
-            String initiator = serving.getInitiator();
+            // String initiator = serving.getInitiator();
             
             // 查询Kuscia API
             Serving.QueryServingRequest queryRequest = Serving.QueryServingRequest.newBuilder()
@@ -223,11 +223,7 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
                     .build();
             
             Serving.QueryServingResponse response;
-            if (envService.isAutonomy()) {
-                response = kusciaGrpcClientAdapter.queryServing(queryRequest, initiator);
-            } else {
-                response = kusciaGrpcClientAdapter.queryServing(queryRequest);
-            }
+            response = kusciaGrpcClientAdapter.queryServing(queryRequest);
 
             log.info("查询联合预测返回: {}", response);
             

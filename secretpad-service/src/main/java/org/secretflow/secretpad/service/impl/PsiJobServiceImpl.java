@@ -734,7 +734,7 @@ public class PsiJobServiceImpl implements PsiJobService {
         try {
             final InputStream inputStream = new FileInputStream(file);
             return DownloadInfo.builder()
-                    .fileName(file.getName())
+                    .fileName(file.getName() + ".csv")
                     .fileLength((int) file.length())
                     .inputStream(inputStream)
                     .build();
@@ -1105,13 +1105,11 @@ public class PsiJobServiceImpl implements PsiJobService {
         // --- 获取数据表名称 ---
         String initiatorDtName = "未知";
         String partnerDtName = "未知";
-        if (!StringUtils.isEmpty(initiatorNodeId) && !StringUtils.isEmpty(initiatorDatatableId)) {
-            final String initiatorKey = initiatorNodeId + ":" + initiatorDatatableId;
-            final String partnerKey = initiatorNodeId + ":" + partnerDatatableId;
-            initiatorDtName = datatableNameMap.getOrDefault(initiatorKey, "未找到");
-            partnerDtName = datatableNameMap.getOrDefault(partnerKey, "未找到");
-            LOGGER.debug("JobId: {}, InitiatorKey: {}, FoundName: {}", jobId, initiatorKey, initiatorDtName);
-        }
+        final String initiatorKey = localNodeId + ":" + initiatorDatatableId;
+        final String partnerKey = localNodeId + ":" + partnerDatatableId;
+        initiatorDtName = datatableNameMap.getOrDefault(initiatorKey, "未找到");
+        partnerDtName = datatableNameMap.getOrDefault(partnerKey, "未找到");
+        LOGGER.debug("JobId: {}, InitiatorKey: {}, FoundName: {}", jobId, initiatorKey, initiatorDtName);
         
         // 查询节点信息
         final List<NodeDO> nodes = nodeRepository.findAllById(nodeIds);
@@ -1194,7 +1192,7 @@ public class PsiJobServiceImpl implements PsiJobService {
         
         // 获取接收方授权列表
         final List<String> receiverParties = Arrays.asList(config.getReceiverParties().split(","));
-        final String domainDataID = "psi-" + config.getInitiatorNodeId() + "-" + jobId;
+        final String domainDataID = "psi-" + config.getInitiatorNodeId() + "-" + jobId + "-" + "result-output";
         
         // 构建并返回任务VO
         return PsiJobListVO.PsiJobItemVO.builder()

@@ -71,11 +71,6 @@ public class DatatableConstants {
     public static final String FI_PROJECT_ID = "FI";
     
     /**
-     * 联合预测默认结果数据表名前缀
-     */
-    public static final String FI_RESULT_TABLE_PREFIX = "fi_result_";
-    
-    /**
      * 联合预测任务类型
      */
     public static final String FI_JOB_TYPE = "fi";
@@ -99,6 +94,16 @@ public class DatatableConstants {
      * 联合预测任务表名前缀
      */
     public static final String FI_TASK_DATATABLE_NAME = "fi-";
+
+    /**
+     * 联合预测结果数据表名前缀
+     */
+    public static final String FI_RESULT_TABLE_PREFIX = "prediction_result_";
+
+    /**
+     * 联合预测结果数据表名后缀
+     */
+    public static final String FI_RESULT_TABLE_SUFFIX = ".csv";
     
     /**
      * 联合预测PSI输出URI前缀
@@ -109,6 +114,12 @@ public class DatatableConstants {
      * 联合预测服务ID前缀
      */
     public static final String FI_SERVING_ID_PREFIX = "fi-serving-";
+
+
+    /**
+     * 文件分隔符
+     */
+    public static final String FILE_SEPARATOR = "/";
     
     /**
      * 禁止实例化

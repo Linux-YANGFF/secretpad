@@ -57,12 +57,13 @@ public class FiJobListVO {
         
         // 发起方相关信息
         private String initiator;                    // 发起方ID
-        private String initiatorName;                // 发起方名称
+        private String partner;                      // 参与方ID
         private String initiatorDatatableName;       // 发起方数据表名称
         private String partnerDatatableName;         // 参与方数据表名称
         
         // FiJobConfigDO中的信息
         private String sourceProjectId;              // 模型来源项目ID
+        private String sourceProjectName;            // 模型来源项目名称
         private String modelId;                      // 模型ID
         private String initiatorTableId;             // 发起方预测数据集ID
         private String partnerTableId;               // 参与方预测数据集ID
@@ -79,6 +80,7 @@ public class FiJobListVO {
         private String servingId;                    // 服务ID
         private String servingInputConfig;           // 服务输入配置
         private String projectId;                    // 项目ID
+        private String domainDataId;                 // 下载数据源ID
         private List<Map<String, String>> partyEndpoints; // 服务端点信息
     }
     

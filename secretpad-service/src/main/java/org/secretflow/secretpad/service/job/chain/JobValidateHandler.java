@@ -152,15 +152,6 @@ public class JobValidateHandler extends AbstractJobHandler {
             throw SecretpadException.of(JobErrorCode.JOB_STATUS_ERROR, 
                 "任务状态不正确，当前状态: " + currentStatus + "，需要是已审批或隐私求交完成状态");
         }
-
-        // 查找任务配置
-        Optional<FiJobConfigDO> configOptional = fiJobConfigRepository.findByJobId(jobId);
-        if (configOptional.isEmpty()) {
-            log.error("找不到联合预测任务配置: {}", jobId);
-            throw SecretpadException.of(JobErrorCode.JOB_CONFIG_NOT_FOUND, "找不到联合预测任务配置");
-        }
-
-        // 暂时不使用JobContext，后续可以添加FiJobContext
     }
 
     @Override

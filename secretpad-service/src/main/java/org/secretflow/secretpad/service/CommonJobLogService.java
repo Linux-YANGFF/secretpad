@@ -58,19 +58,23 @@ public class CommonJobLogService {
         log.info("处理任务状态变更: type={}, jobId={}, fromStatus={}, toStatus={}", 
                 jobType, jobId, fromStatus, toStatus);
         
-        // 只记录终态（成功或失败）的日志 - 内部和外部日志使用相同的规则
-        if (CommonJobStatusEnum.SUCCEED.name().equals(toStatus) || 
-            CommonJobStatusEnum.FAILED.name().equals(toStatus)) {
-            
-            // 1. 记录内部日志库
-            recordInternalLog(event);
-            
-            // 2. 记录外部日志库
-            recordExternalLog(event);
-        } else {
-            // 对于非终态，仍然调用内部日志策略处理，但依赖各策略自己的判断
-            // 例如，对于Running状态，可能需要记录"任务开始执行"的日志
-            recordInternalLog(event);
+        // 将字符串转换为枚举
+        CommonJobStatusEnum status = CommonJobStatusEnum.valueOf(toStatus);
+        switch (status) {
+            case RUNNING:
+                recordInternalLog(event);
+                break;
+            case SUCCEED:
+            case FAILED:
+                recordInternalLog(event);
+                recordExternalLog(event);
+                break;
+            case FI_PSI_COMPLETED:
+                recordInternalLog(event);
+                break;
+            default:
+                recordInternalLog(event);
+                break;
         }
     }
     
