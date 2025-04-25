@@ -73,7 +73,7 @@ public class PsiJobSyncProcessor {
             return processFiPsiJob(response);
         }
         
-        log.debug("不是PSI或联合预测PSI任务，或任务不存在: jobId={}", jobId);
+        log.info("不是PSI或联合预测PSI任务，或任务不存在: jobId={}", jobId);
         return false;
     }
     
@@ -151,11 +151,11 @@ public class PsiJobSyncProcessor {
         final FiProjectJobDO fiJob = fiJobOptional.get();
         
         // 检查任务是否已经处于终态，避免重复处理
-        if (CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(fiJob.getStatus()) 
-                || CommonJobStatusEnum.FAILED.name().equals(fiJob.getStatus())) {
-            log.debug("联合预测任务PSI阶段已处于终态，跳过更新: jobId={}, currentStatus={}", jobId, fiJob.getStatus());
-            return true;
-        }
+        // if (CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(fiJob.getStatus()) 
+        //         || CommonJobStatusEnum.FAILED.name().equals(fiJob.getStatus())) {
+        //     log.info("联合预测任务PSI阶段已处于终态，跳过更新: jobId={}, currentStatus={}", jobId, fiJob.getStatus());
+        //     return true;
+        // }
         
         log.info("处理联合预测任务PSI阶段状态更新: jobId={}, event={}", jobId, ProtoUtils.toJsonString(response));
         
@@ -181,11 +181,7 @@ public class PsiJobSyncProcessor {
      */
     private void handleDeletedPsiEvent(final PsiProjectJobDO psiJob) {
         final String oldStatus = psiJob.getStatus();
-        final String newStatus = CommonJobStatusEnum.STOPPED.name();
-        
-        psiJob.setStatus(newStatus);
-        psiJob.setGmtModified(LocalDateTime.now());
-        psiProjectJobRepository.save(psiJob);
+        final String newStatus = CommonJobStatusEnum.DELETED.name();
         
         // 发布状态变更事件
         if (!oldStatus.equals(newStatus)) {
@@ -195,6 +191,10 @@ public class PsiJobSyncProcessor {
             log.debug("已发布PSI任务状态变更事件: jobId={}, fromStatus={}, toStatus={}", 
                     psiJob.getUpk().getJobId(), oldStatus, newStatus);
         }
+
+        psiJob.setStatus(newStatus);
+        psiJob.setGmtModified(LocalDateTime.now());
+        psiProjectJobRepository.save(psiJob);
         
         log.info("PSI任务已停止: jobId={}", psiJob.getUpk().getJobId());
     }
@@ -206,10 +206,6 @@ public class PsiJobSyncProcessor {
         final String oldStatus = fiJob.getStatus();
         final String newStatus = CommonJobStatusEnum.STOPPED.name();
         
-        fiJob.setStatus(newStatus);
-        fiJob.setGmtModified(LocalDateTime.now());
-        fiProjectJobRepository.save(fiJob);
-        
         // 发布状态变更事件
         if (!oldStatus.equals(newStatus)) {
             final FiProjectJobDO.StatusChangeEvent event = 
@@ -218,6 +214,10 @@ public class PsiJobSyncProcessor {
             log.debug("已发布联合预测PSI阶段状态变更事件: jobId={}, fromStatus={}, toStatus={}", 
                     fiJob.getJobId(), oldStatus, newStatus);
         }
+
+        fiJob.setStatus(newStatus);
+        fiJob.setGmtModified(LocalDateTime.now());
+        fiProjectJobRepository.save(fiJob);
         
         log.info("联合预测PSI阶段已停止: jobId={}", fiJob.getJobId());
     }
@@ -244,57 +244,33 @@ public class PsiJobSyncProcessor {
         final PsiProjectJobDO psiJob = psiJobOpt.get();
         final String oldStatus = psiJob.getStatus();
         
-        // 如果状态没变，不处理
-        if (newStatus.equals(oldStatus)) {
-            return;
-        }
-        
         // 获取任务结束时间
         final boolean hasEndTime = !Strings.isNullOrEmpty(kusciaJobStatus.getEndTime());
         
-        // 如果是终态（成功或失败）且没有结束时间，则不更新状态
-        // 这可以防止因为Kuscia多次回调导致的重复记录
-        if ((CommonJobStatusEnum.SUCCEED.name().equals(newStatus) || 
-             CommonJobStatusEnum.FAILED.name().equals(newStatus)) && 
-            !hasEndTime) {
-            return;
-        }
-        
-        // 更新状态
-        psiJob.setStatus(newStatus);
-        
-        // 如果任务失败，获取错误信息
-        String errMsg = "";
-        if (CommonJobStatusEnum.FAILED.name().equals(newStatus)) {
-            errMsg = extractTaskErrorMessage(kusciaJobStatus);
-            psiJob.setErrMsg(errMsg);
-        }
-        
-        // 更新任务信息
-        psiProjectJobRepository.save(psiJob);
-        log.info("PSI任务状态已更新: jobId={}, fromStatus={}, toStatus={}", 
-                jobId, oldStatus, newStatus);
-                
         // 发布状态变更事件 - 仅在有结束时间时发布终态事件
         if ((CommonJobStatusEnum.SUCCEED.name().equals(newStatus) || 
             CommonJobStatusEnum.FAILED.name().equals(newStatus)) && 
             hasEndTime) {
+            // 更新状态
+            psiJob.setStatus(newStatus);
             psiJob.setFinishedTime(LocalDateTime.now());
+            // 如果任务失败，获取错误信息
+            String errMsg = "";
+            if (CommonJobStatusEnum.FAILED.name().equals(newStatus)) {
+                errMsg = extractTaskErrorMessage(kusciaJobStatus);
+                psiJob.setErrMsg(errMsg);
+            }
+
             psiProjectJobRepository.save(psiJob);
+            
             // 发布任务状态变更事件
             final PsiProjectJobDO.StatusChangeEvent event = 
                     new PsiProjectJobDO.StatusChangeEvent(psiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
             eventPublisher.publishEvent(event);
-            log.debug("已发布PSI任务状态变更事件: jobId={}, fromStatus={}, toStatus={}", 
-                    jobId, oldStatus, newStatus);
-        } else {
-            // 非终态或没有结束时间的状态变更也发布事件，但可能不会被记录到日志
-            final PsiProjectJobDO.StatusChangeEvent event = 
-                    new PsiProjectJobDO.StatusChangeEvent(psiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
-            eventPublisher.publishEvent(event);
-            log.debug("已发布PSI任务状态变更事件(非终态): jobId={}, fromStatus={}, toStatus={}", 
-                    jobId, oldStatus, newStatus);
-        }
+            
+            log.info("PSI任务状态已更新: jobId={}, fromStatus={}, toStatus={}", 
+                jobId, oldStatus, newStatus);
+        } 
     }
     
     /**
@@ -321,64 +297,32 @@ public class PsiJobSyncProcessor {
         final FiProjectJobDO fiJob = fiJobOpt.get();
         final String oldStatus = fiJob.getStatus();
         
-        // // 如果状态没变或者已经是PSI完成状态，不处理
-        // if (newStatus.equals(oldStatus) || CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(oldStatus)) {
-        //     return;
-        // }
-        
         // 获取任务结束时间
         final boolean hasEndTime = !Strings.isNullOrEmpty(kusciaJobStatus.getEndTime());
         
         // 如果是终态（成功=FI_PSI_COMPLETED或失败）且没有结束时间，则不更新状态
         if ((CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(newStatus) || 
-             CommonJobStatusEnum.FAILED.name().equals(newStatus)) && 
-            !hasEndTime) {
-            return;
-        }
-        
-        // 更新状态
-        fiJob.setStatus(newStatus);
-        
-        // 如果任务失败，获取错误信息
-        String errMsg = "";
-        if (CommonJobStatusEnum.FAILED.name().equals(newStatus)) {
-            errMsg = extractTaskErrorMessage(kusciaJobStatus);
-            fiJob.setErrMsg(errMsg);
-        }
-        
-        // 更新任务信息
-        fiProjectJobRepository.save(fiJob);
-        log.info("联合预测PSI阶段状态已更新: jobId={}, fromStatus={}, toStatus={}", 
-                jobId, oldStatus, newStatus);
-                
-        // 发布状态变更事件 - 仅在有结束时间时发布终态事件
-        if ((CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(newStatus) || 
-            CommonJobStatusEnum.FAILED.name().equals(newStatus)) && 
-            hasEndTime) {
-            
-            // 如果是成功状态，设置完成时间，但不是整个任务的完成时间
-            // 仅表示PSI阶段完成，整个任务还需要继续训练
-            if (CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(newStatus)) {
-                // 不设置finishedTime，因为整个任务还未完成
-                log.info("联合预测PSI阶段已完成，任务将进入联合训练阶段: jobId={}", jobId);
-            } else if (CommonJobStatusEnum.FAILED.name().equals(newStatus)) {
-                // 失败时才设置finishedTime
-                fiJob.setFinishedTime(LocalDateTime.now());
-                fiProjectJobRepository.save(fiJob);
+             CommonJobStatusEnum.FAILED.name().equals(newStatus)) && hasEndTime) {
+            // 更新状态
+            fiJob.setStatus(newStatus);
+            fiJob.setFinishedTime(LocalDateTime.now());
+            // 如果任务失败，获取错误信息
+            String errMsg = "";
+            if (CommonJobStatusEnum.FAILED.name().equals(newStatus)) {
+                errMsg = extractTaskErrorMessage(kusciaJobStatus);
+                fiJob.setErrMsg(errMsg);
             }
-            
+
+            // 更新任务信息
+            fiProjectJobRepository.save(fiJob);
+            log.info("联合预测PSI阶段状态已更新: jobId={}, fromStatus={}, toStatus={}", 
+                    jobId, oldStatus, newStatus);
+
             // 发布任务状态变更事件
             final FiProjectJobDO.StatusChangeEvent event = 
                     new FiProjectJobDO.StatusChangeEvent(fiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
             eventPublisher.publishEvent(event);
             log.debug("已发布联合预测PSI阶段状态变更事件: jobId={}, fromStatus={}, toStatus={}", 
-                    jobId, oldStatus, newStatus);
-        } else {
-            // 非终态或没有结束时间的状态变更也发布事件
-            final FiProjectJobDO.StatusChangeEvent event = 
-                    new FiProjectJobDO.StatusChangeEvent(fiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
-            eventPublisher.publishEvent(event);
-            log.debug("已发布联合预测PSI阶段状态变更事件(非终态): jobId={}, fromStatus={}, toStatus={}", 
                     jobId, oldStatus, newStatus);
         }
     }

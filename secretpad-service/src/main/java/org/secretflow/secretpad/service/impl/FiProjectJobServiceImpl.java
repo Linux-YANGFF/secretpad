@@ -1,9 +1,7 @@
 package org.secretflow.secretpad.service.impl;
 
 import org.secretflow.secretpad.service.constant.DatatableConstants;
-import org.secretflow.secretpad.common.errorcode.JobErrorCode;
-import org.secretflow.secretpad.common.errorcode.DatatableErrorCode;
-import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
+import org.secretflow.secretpad.common.errorcode.*;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.common.util.UUIDUtils;
 import org.secretflow.secretpad.common.util.UserContext;
@@ -16,6 +14,7 @@ import org.secretflow.secretpad.service.FiProjectJobService;
 import org.secretflow.secretpad.service.ProjectJobLogService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.model.fi.*;
+import org.secretflow.secretpad.service.model.data.DownloadInfo;
 import org.secretflow.secretpad.service.util.NodeRouteValidationUtils;
 import org.secretflow.secretpad.persistence.entity.FiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
@@ -39,10 +38,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import java.util.*;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.stream.Collectors;
 import java.util.function.Function;
 import java.time.LocalDateTime;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 
 /**
  * 联合预测任务服务实现
@@ -110,6 +116,9 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     @Autowired
     private VoteRequestRepository voteRequestRepository;
 
+    @Value("${secretpad.data.dir-path:/app/data/}")
+    private String storeDir;
+
      // 任务不存在的错误码
     private static final int JOB_NOT_FOUND_CODE = 11202;
 
@@ -124,7 +133,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             request.getInitiatorNodeId(), request.getPartnerNodeId());
 
         // 2. 检查来源项目是否存在
-        ProjectDO sourceProject = projectRepository.findById(request.getSourceProjectId())
+        projectRepository.findById(request.getSourceProjectId())
                 .orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, 
                         "模型来源项目不存在: " + request.getSourceProjectId()));
                 
@@ -510,8 +519,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                 new FiProjectJobDO.UPK(jobId, DatatableConstants.FI_PROJECT_ID)
             );
 
-            final Optional<FiJobConfigDO> configOptional = fiJobConfigRepository.findByJobId(jobId);
-            final String domainDataID = DatatableConstants.FI_TASK_DATATABLE_NAME + configOptional.get().getInitiatorNodeId() + "-" + jobId + "-output";
+            final String domainDataID = DatatableConstants.FI_RESULT_TABLE_PREFIX + jobId + DatatableConstants.FI_RESULT_TABLE_SUFFIX;
 
             if (jobOptional.isPresent()) {
                 final FiProjectJobDO jobDO = jobOptional.get();
@@ -614,6 +622,141 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             throw SecretpadException.of(JobErrorCode.PROJECT_JOB_DELETE_ERROR, "删除联合预测任务失败: " + e.getMessage());
         }
     }
+
+    /**
+     * 取消联合预测任务
+     * @param request 包含jobId和nodeId的请求
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void cancelFiJob(final CancelFiJobRequest request) {
+        final String jobId = request.getJobId();
+        final String nodeId = request.getNodeId();
+        
+        LOGGER.info("请求取消联合预测任务: jobId={}, nodeId={}", jobId, nodeId);
+
+        // 获取任务信息
+        final Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByJobId(jobId);
+        if (jobOptional.isEmpty()) {
+            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId);
+        }
+        final FiProjectJobDO job = jobOptional.get();
+
+        // 获取任务配置
+        final Optional<FiJobConfigDO> configOptional = fiJobConfigRepository.findByJobId(jobId);
+        if (configOptional.isEmpty()) {
+            throw SecretpadException.of(JobErrorCode.JOB_CONFIG_NOT_FOUND, "任务配置不存在: " + jobId);
+        }
+        final FiJobConfigDO config = configOptional.get();
+
+        // 检查权限
+        checkCancelPermission(nodeId, config);
+        
+        // 检查任务状态
+        checkJobStatus(job);
+        
+        try {
+            // 如需要，取消Kuscia任务
+            cancelKusciaJobIfNeeded(job);
+            
+            // 更新任务状态为已取消
+            updateJobStatusToCanceled(job);
+            
+            LOGGER.info("联合预测任务[{}]已成功取消", jobId);
+            projectJobLogService.addJobLog(
+                ProjectJobLogService.LogLevel.INFO, 
+                jobId, 
+                DatatableConstants.FI_PROJECT_ID, 
+                "联合预测任务已成功取消"
+            );
+        } catch (final Exception e) {
+            handleCancelException(jobId, e);
+        }
+    }
+
+
+    /**
+     * 获取联合预测任务日志
+     */
+    @Override
+    public List<FiJobLogVO> getFiJobLogs(GetFiJobLogsRequest request) {
+        final String jobId = request.getJobId();
+        
+        // 验证联合预测任务是否存在
+        final Optional<FiProjectJobDO> fiJobOpt = fiProjectJobRepository.findByJobId(jobId);
+        if (fiJobOpt.isEmpty()) {
+            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "联合预测任务不存在: " + jobId);
+        }
+        
+        // 获取任务日志
+        final List<CommonProjectJobTaskLogDO> logs = projectJobLogService.getJobLogs(jobId);
+        
+        // 转换为前端VO对象 - 处理时间格式
+        return logs.stream()
+                .map(log -> {
+                    // 将数据库时间转换为Date对象
+                    Date logTime = null;
+                    if (log.getLogTime() != null) {
+                        logTime = Date.from(((LocalDateTime)log.getLogTime()).atZone(ZoneId.systemDefault()).toInstant());
+                    } else {
+                        logTime = new Date();
+                    }
+
+                    return FiJobLogVO.builder()
+                            .logLevel(log.getLogLevel()) 
+                            .logTime(logTime)
+                            .logMessage(log.getLogMessage())
+                            .build();
+                })
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public DownloadInfo downloadFiResult(final DownloadFiResultRequest request) {
+        final String jobId = request.getJobId();
+        final String nodeId = request.getNodeId();
+        final String domainDataId = request.getDomainDataId();
+
+        // 1. 参数校验
+        if (StringUtils.isAnyBlank(jobId, nodeId, domainDataId)) {
+            throw SecretpadException.of(DataErrorCode.ILLEGAL_PARAMS_ERROR, "jobId, nodeId, and domainDataId cannot be blank");
+        }
+        // 简单的文件名校验，防止路径遍历
+        relativeUriValidCheck(domainDataId);
+
+        // 2. 构造节点数据基础路径 (恢复之前的拼接方式)
+        // 确保 storeDir 以 '/' 结尾，nodeId 不以 '/' 开头
+        final String baseDataPath = storeDir.endsWith(DatatableConstants.FILE_SEPARATOR) ? storeDir : storeDir + DatatableConstants.FILE_SEPARATOR;
+        final String cleanNodeId = nodeId.startsWith(DatatableConstants.FILE_SEPARATOR) ? nodeId.substring(1) : nodeId;
+        final String nodeDataPath = baseDataPath + cleanNodeId;
+
+        // 3. 确定下载类型并构造文件名
+        String fileName = domainDataId;
+        
+        // 4. 构造完整的文件路径 (使用 Paths.get 进行拼接)
+        final Path filePath = Paths.get(nodeDataPath, fileName);
+        final File file = filePath.toFile();
+        LOGGER.info("准备下载联合预测文件: {}", filePath.toString());
+
+        // 5. 检查文件是否存在且不是目录
+        if (!file.exists() || file.isDirectory()) {
+            LOGGER.error("联合预测文件不存在或为目录: {}", filePath.toString());
+            throw SecretpadException.of(DataErrorCode.FILE_NOT_EXISTS_ERROR, filePath.toString());
+        }
+
+        // 6. 创建文件输入流并返回 DownloadInfo
+        try {
+            final InputStream inputStream = new FileInputStream(file);
+            return DownloadInfo.builder()
+                    .fileName(file.getName())
+                    .fileLength((int) file.length())
+                    .inputStream(inputStream)
+                    .build();
+        } catch (final IOException e) {
+            LOGGER.error("读取联合预测文件IO异常: {}", filePath.toString(), e);
+            throw SecretpadException.of(DataErrorCode.FILE_NOT_EXISTS_ERROR, e.getMessage());
+        }
+    }
     
     /**
      * 获取数据表名称映射
@@ -713,7 +856,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
      * @param jsonStr 原始JSON字符串
      * @return 格式化后的JSON字符串
      */
-    public static String formatJsonString(String jsonStr) {
+    private static String formatJsonString(String jsonStr) {
         if (StringUtils.isEmpty(jsonStr)) {
             return "";
         }
@@ -816,6 +959,17 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         // 获取投票信息
         Set<FiJobListVO.PartyVoteInfoVO> partyVoteInfos = getVoteInfo(jobId);
         
+        // 获取源项目名称
+        final String[] sourceProjectNameArr = {""};
+        if (!StringUtils.isEmpty(config.getSourceProjectId())) {
+            projectRepository.findById(config.getSourceProjectId())
+                .ifPresent(project -> sourceProjectNameArr[0] = project.getName());
+        }
+        final String sourceProjectName = sourceProjectNameArr[0];
+        
+        // 构建domainDataId
+        String domainDataId = DatatableConstants.FI_RESULT_TABLE_PREFIX + jobId + DatatableConstants.FI_RESULT_TABLE_SUFFIX;
+        
         return FiJobListVO.FiJobItemVO.builder()
                 .jobId(jobId)
                 .jobName(job.getName())
@@ -826,10 +980,11 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                 .finishedTime(job.getFinishedTime() != null ? job.getFinishedTime().format(DATE_TIME_FORMATTER) : "")
                 .error(job.getErrMsg())
                 .initiator(initiatorNodeId)
-                .initiatorName(initiatorNodeId) // 暂时使用nodeId作为名称
                 .initiatorDatatableName(initiatorDatatableName)
+                .partner(partnerNodeId)
                 .partnerDatatableName(partnerDatatableName)
                 .sourceProjectId(config.getSourceProjectId())
+                .sourceProjectName(sourceProjectName)
                 .modelId(config.getModelId())
                 .initiatorTableId(config.getInitiatorTableId())
                 .partnerTableId(config.getPartnerTableId())
@@ -842,6 +997,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                 .servingId(jobId)
                 .servingInputConfig(servingInputConfig)
                 .projectId(projectId)
+                .domainDataId(domainDataId)
                 .partyEndpoints(partyEndpoints)
                 .receiverParties(receiverParties)
                 .nodes(nodes)
@@ -1017,6 +1173,149 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             }
         } catch (final Exception e) {
             LOGGER.warn("调用Kuscia API异常: jobId={}, error={}", jobId, e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 检查取消权限
+     * @param requestNodeId 请求节点ID
+     * @param config 任务配置
+     */
+    private void checkCancelPermission(final String requestNodeId, final FiJobConfigDO config) {
+        final String initiatorNodeId = config.getInitiatorNodeId();
+        
+        if (!requestNodeId.equals(initiatorNodeId)) {
+            LOGGER.warn("节点[{}]无权取消任务[{}]，只有发起方[{}]才能取消", 
+                    requestNodeId, config.getJobId(), initiatorNodeId);
+            throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "只有任务发起方才能取消任务");
+        }
+    }
+
+    /**
+     * 检查任务状态是否允许取消
+     * @param job 任务对象
+     */
+    private void checkJobStatus(final FiProjectJobDO job) {
+        final String currentStatus = job.getStatus();
+        final String jobId = job.getUpk().getJobId();
+        
+        // 检查任务是否已处于终态
+        if (CommonJobStatusEnum.SUCCEED.name().equals(currentStatus) || 
+            CommonJobStatusEnum.FAILED.name().equals(currentStatus) || 
+            CommonJobStatusEnum.CANCELED.name().equals(currentStatus) ||
+            CommonJobStatusEnum.STOPPED.name().equals(currentStatus) ||
+            CommonJobStatusEnum.REJECTED.name().equals(currentStatus)) {
+            
+            LOGGER.warn("任务[{}]已处于终态[{}]，无法取消", jobId, currentStatus);
+            throw SecretpadException.of(JobErrorCode.JOB_STATUS_ERROR, 
+                String.format("任务已处于[%s]状态，无法取消", currentStatus));
+        }
+        
+        // 检查是否已经进入预测阶段
+        if (CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(currentStatus)) {
+            LOGGER.warn("任务[{}]已进入预测阶段，无法取消", jobId);
+            throw SecretpadException.of(JobErrorCode.JOB_STATUS_ERROR, 
+                "任务已进入预测阶段，无法取消");
+        }
+    }
+
+    /**
+     * 如果需要，取消Kuscia任务
+     * @param job 任务对象
+     */
+    private void cancelKusciaJobIfNeeded(final FiProjectJobDO job) {
+        final String currentStatus = job.getStatus();
+        final String jobId = job.getUpk().getJobId();
+        
+        // 如果任务正在运行或已审批，需要调用Kuscia API取消底层任务
+        if (CommonJobStatusEnum.RUNNING.name().equals(currentStatus) ||
+            CommonJobStatusEnum.APPROVE.name().equals(currentStatus) ||
+            CommonJobStatusEnum.CREATED.name().equals(currentStatus) ||
+            CommonJobStatusEnum.PENDING.name().equals(currentStatus) ||
+            CommonJobStatusEnum.PENDING_APPROVAL.name().equals(currentStatus)) {
+            
+            LOGGER.info("任务[{}]状态为[{}]，开始调用Kuscia API取消任务", jobId, currentStatus);
+            
+            // 构建取消请求
+            final Job.CancelJobRequest cancelRequest = Job.CancelJobRequest.newBuilder()
+                .setJobId(jobId)
+                .build();
+            
+            // 调用Kuscia API取消任务
+            final Job.CancelJobResponse response = kusciaGrpcClientAdapter.cancelJob(cancelRequest);
+            
+            // 检查取消结果
+            if (response.getStatus().getCode() != 0) {
+                // 任务不存在，可能是尚未提交到Kuscia，或已经被清理，直接跳过
+                if (response.getStatus().getCode() == JOB_NOT_FOUND_CODE) {
+                    LOGGER.warn("Kuscia任务[{}]不存在，跳过取消", jobId);
+                    return;
+                }
+                
+                LOGGER.error("Kuscia取消任务[{}]失败: code={}, message={}", 
+                    jobId, response.getStatus().getCode(), response.getStatus().getMessage());
+                
+                // 严格保证一致性，如果Kuscia取消失败，直接抛出异常，中断后续操作
+                throw SecretpadException.of(JobErrorCode.JOB_CANCEL_ERROR, 
+                    "Kuscia取消任务失败: " + response.getStatus().getMessage() + 
+                    "，状态保持不变，等待Kuscia状态同步更新");
+            }
+            
+            LOGGER.info("Kuscia成功取消任务[{}]", jobId);
+        }
+    }
+
+    /**
+     * 更新任务状态为已取消
+     * @param job 任务对象
+     */
+    private void updateJobStatusToCanceled(final FiProjectJobDO job) {
+        job.setStatus(CommonJobStatusEnum.CANCELED.name());
+        job.setGmtModified(LocalDateTime.now());
+        fiProjectJobRepository.save(job);
+    }
+
+    /**
+     * 处理取消任务过程中的异常
+     * @param jobId 任务ID
+     * @param e 捕获的异常
+     */
+    private void handleCancelException(final String jobId, final Exception e) {
+        LOGGER.error("取消联合预测任务[{}]失败", jobId, e);
+        
+        // 对于Kuscia API调用失败以外的其他异常，使用通用错误码
+        if (!(e instanceof SecretpadException)) {
+            throw SecretpadException.of(JobErrorCode.JOB_CANCEL_ERROR, "取消联合预测任务失败: " + e.getMessage());
+        }
+        
+        throw (SecretpadException) e;
+    }
+
+    /**
+     * 检查相对URI的有效性
+     */
+    private void relativeUriValidCheck(final String relativeUri) {
+        if (relativeUri == null || "".equals(relativeUri)) {
+            throw SecretpadException.of(DataErrorCode.ILLEGAL_PARAMS_ERROR,
+                    "relative uri is empty!"
+            );
+        }
+        // 检查是否包含路径分隔符，防止传入类似 "subdir/../file" 的情况
+        if (relativeUri.contains("/") || relativeUri.contains("\\")) {
+             throw SecretpadException.of(
+                    DataErrorCode.ILLEGAL_PARAMS_ERROR,
+                    "relative uri " +
+                            relativeUri +
+                            " contains invalid path separator character"
+            );
+        }
+        if (relativeUri.contains("..")) {
+            throw SecretpadException.of(
+                    DataErrorCode.ILLEGAL_PARAMS_ERROR,
+                    "relative uri " +
+                            relativeUri +
+                            " contains invalid character .."
+            );
         }
     }
 } 

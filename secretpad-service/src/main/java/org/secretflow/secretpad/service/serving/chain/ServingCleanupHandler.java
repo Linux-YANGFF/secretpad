@@ -4,6 +4,7 @@ import org.secretflow.secretpad.common.enums.ModelStatsEnum;
 import org.secretflow.secretpad.persistence.entity.ProjectModelPackDO;
 import org.secretflow.secretpad.persistence.repository.ProjectModelPackRepository;
 import org.secretflow.secretpad.service.FiServingService;
+import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.serving.context.ServingContext;
 import org.secretflow.secretpad.service.serving.context.ServingContextDTO;
 
@@ -26,6 +27,9 @@ public class ServingCleanupHandler extends AbstractServingHandler {
     
     @Resource
     private ProjectModelPackRepository projectModelPackRepository;
+
+    @Resource
+    private EnvService envService;
     
     @Override
     public void doHandler(ServingContextDTO context) {
@@ -41,10 +45,12 @@ public class ServingCleanupHandler extends AbstractServingHandler {
         
         try {
             // 删除服务
-            fiServingService.deleteServing(servingId);
+            if (envService.isCurrentNodeEnvironment(context.getInitiatorNodeId())) {
+                fiServingService.deleteServing(servingId);
+            }
             
             // 更新模型状态
-            if (!context.isError() && context.getModelId() != null) {
+            if (!context.isError() && context.getModelId() != null && envService.isCurrentNodeEnvironment(context.getInitiatorNodeId())) {
                 // 如果预测成功，更新模型状态为已发布
                 updateModelStatus(context.getModelId(), ModelStatsEnum.PUBLISHED);
             }

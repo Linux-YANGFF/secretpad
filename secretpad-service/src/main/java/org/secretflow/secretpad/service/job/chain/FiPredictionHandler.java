@@ -17,6 +17,7 @@ import org.secretflow.secretpad.service.model.serving.ResourceVO;
 import org.secretflow.secretpad.service.model.fi.CreateFiProjectJobRequest;
 import org.secretflow.secretpad.service.serving.ServingChain;
 import org.secretflow.secretpad.service.serving.context.ServingContextDTO;
+import org.springframework.context.ApplicationEventPublisher;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
@@ -56,6 +57,9 @@ public class FiPredictionHandler extends AbstractJobHandler {
 
     @Resource
     private ModelManagementService modelManagementService;
+
+    @Resource
+    private ApplicationEventPublisher eventPublisher;
     
     @Resource
     private ServingChain servingChain;
@@ -74,6 +78,8 @@ public class FiPredictionHandler extends AbstractJobHandler {
             }
             return;
         }
+        // 记录当前状态用于事件发布
+        String fromStatus = null;
         
         try {
             // 查找任务
@@ -84,6 +90,7 @@ public class FiPredictionHandler extends AbstractJobHandler {
             }
 
             FiProjectJobDO jobDO = jobOptional.get();
+            fromStatus = jobDO.getStatus(); // 保存原始状态
             
             // 仅处理FI_PSI_COMPLETED状态的任务
             if (!CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(jobDO.getStatus())) {
@@ -111,18 +118,11 @@ public class FiPredictionHandler extends AbstractJobHandler {
             try {
                 // 执行模型预测
                 executeModelPrediction(jobId, jobDO, config);
-                
-                // 更新任务状态为成功
-                updateJobStatus(jobDO, CommonJobStatusEnum.SUCCEED.name(), null);
                 projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, projectId, "模型推理阶段执行成功，任务完成");
-                
+                // 更新任务状态为成功
+                updateJobStatusAndPublishEvent(jobDO, CommonJobStatusEnum.SUCCEED.name(), fromStatus, null);
             } catch (Exception e) {
                 log.error("联合预测任务模型推理阶段执行失败: ", e);
-                
-                // 更新任务状态为失败
-                updateJobStatus(jobDO, CommonJobStatusEnum.FAILED.name(), e.getMessage());
-                projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.ERROR, jobId, projectId, "模型推理阶段执行失败: " + e.getMessage());
-                
                 throw e;
             }
             
@@ -133,6 +133,12 @@ public class FiPredictionHandler extends AbstractJobHandler {
             
         } catch (Exception e) {
             log.error("联合预测任务处理失败: {}", e.getMessage(), e);
+            // 获取任务，更新状态为FAILED
+            Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByJobId(jobId);
+            if (jobOptional.isPresent()) {
+                FiProjectJobDO job = jobOptional.get();
+                updateJobStatusAndPublishEvent(job, CommonJobStatusEnum.FAILED.name(), fromStatus, e.getMessage());
+            }
             throw e;
         }
     }
@@ -214,6 +220,7 @@ public class FiPredictionHandler extends AbstractJobHandler {
                 .projectId(request.getProjectId())
                 .modelId(request.getModelId())
                 .jobId(jobId)
+                .servingId(jobId)
                 .resultName(resultColumnName)
                 .initiatorNodeId(initiatorNodeId)
                 .partnerNodeId(partnerNodeId)
@@ -239,28 +246,31 @@ public class FiPredictionHandler extends AbstractJobHandler {
     /**
      * 更新任务状态
      */
-    private void updateJobStatus(FiProjectJobDO jobDO, String newStatus, String errMsg) {
-        String oldStatus = jobDO.getStatus();
-        
+    private void updateJobStatusAndPublishEvent(FiProjectJobDO jobDO, String toStatus, String fromStatus, String errMsg) {
         // 更新状态
-        jobDO.setStatus(newStatus);
+        jobDO.setStatus(toStatus);
         
-        // 设置错误信息
+        // 设置错误信息toStatus
         if (errMsg != null) {
             jobDO.setErrMsg(errMsg);
         }
         
         // 如果是成功或失败状态，设置完成时间
-        if (CommonJobStatusEnum.SUCCEED.name().equals(newStatus) || 
-            CommonJobStatusEnum.FAILED.name().equals(newStatus)) {
+        if (CommonJobStatusEnum.SUCCEED.name().equals(toStatus) || 
+            CommonJobStatusEnum.FAILED.name().equals(toStatus)) {
             jobDO.setFinishedTime(LocalDateTime.now());
         }
         
         // 保存到数据库
         fiProjectJobRepository.save(jobDO);
         
-        log.info("联合预测任务状态已更新: jobId={}, fromStatus={}, toStatus={}", 
-                jobDO.getJobId(), oldStatus, newStatus);
+        // 发布状态变更事件
+        FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
+            jobDO, fromStatus, toStatus, errMsg);
+        eventPublisher.publishEvent(event);
+        
+        log.info("联合预测任务状态已更新并发布事件: jobId={}, fromStatus={}, toStatus={}", 
+            jobDO.getJobId(), fromStatus, toStatus);
     }
 
     @Override

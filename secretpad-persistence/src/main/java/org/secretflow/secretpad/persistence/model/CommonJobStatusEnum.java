@@ -59,6 +59,11 @@ public enum CommonJobStatusEnum {
     REJECTED("Rejected", "已拒绝"),
     
     /**
+     * 已删除
+     */
+    DELETED("Deleted", "已删除"),
+
+    /**
      * 已成功
      */
     SUCCEED("Succeed", "成功"),

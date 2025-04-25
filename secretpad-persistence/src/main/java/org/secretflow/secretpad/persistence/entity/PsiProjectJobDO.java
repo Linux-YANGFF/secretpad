@@ -1,6 +1,7 @@
 package org.secretflow.secretpad.persistence.entity;
 
 import org.secretflow.secretpad.persistence.event.JobStatusChangeEvent;
+import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
 import org.springframework.context.ApplicationEvent;
 
 import java.io.Serializable;
@@ -47,6 +48,10 @@ public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
     
     @Column(name = "finished_time")
     private LocalDateTime finishedTime;
+
+    public boolean isFinished() {
+        return CommonJobStatusEnum.SUCCEED.name().equals(this.status) || CommonJobStatusEnum.FAILED.name().equals(this.status) || CommonJobStatusEnum.STOPPED.name().equals(this.status);
+    }
 
     @Getter
     @Setter

@@ -4,16 +4,25 @@ import org.secretflow.secretpad.common.annotation.resource.ApiResource;
 import org.secretflow.secretpad.common.annotation.resource.DataResource;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
+import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
+import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.service.FiProjectJobService;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
+import org.secretflow.secretpad.service.model.data.DownloadInfo;
 import org.secretflow.secretpad.service.model.fi.*;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.InputStream;
 import java.util.List;
 
 /**
@@ -26,6 +35,8 @@ import java.util.List;
 @RequestMapping("/api/v1alpha1/fi/job")
 @Tag(name = "联合预测任务管理")
 public class FiProjectJobController {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(FiProjectJobController.class);
 
     @Autowired
     private FiProjectJobService fiProjectJobService;
@@ -84,5 +95,75 @@ public class FiProjectJobController {
     public SecretPadResponse<Void> deleteFiJob(@Valid @RequestBody DeleteFiJobRequest request) {
         fiProjectJobService.deleteFiJob(request);
         return SecretPadResponse.success();
+    }
+
+    /**
+     * 取消联合预测任务
+     *
+     * @param request 包含jobId和nodeId的请求
+     * @return 操作结果
+     */
+    @Operation(summary = "取消联合预测任务")
+    @PostMapping("/cancel")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.FI_JOB_CANCEL)
+    public SecretPadResponse<Void> cancelFiJob(@Valid @RequestBody CancelFiJobRequest request) {
+        fiProjectJobService.cancelFiJob(request);
+        return SecretPadResponse.success();
+    }
+
+    /**
+     * 获取联合预测任务日志
+     *
+     * @param request 包含jobId和nodeId的请求
+     * @return 操作结果
+     */
+    @Operation(summary = "获取联合预测任务日志")
+    @PostMapping("/logs")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.FI_JOB_LOGS)
+    public SecretPadResponse<List<FiJobLogVO>> getFiJobLogs(@Valid @RequestBody GetFiJobLogsRequest request) {
+        return SecretPadResponse.success(fiProjectJobService.getFiJobLogs(request));
+    }
+
+    /**
+     * 下载联合预测结果文件
+     *
+     * @param response HTTP响应
+     * @param request 下载联合预测结果请求
+     */
+    @ResponseBody
+    @Operation(summary = "下载联合预测结果文件")
+    @PostMapping(value = "/downloadResult")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.FI_JOB_RESULT_DOWNLOAD)
+    public void downloadResult(HttpServletResponse response, @Valid @RequestBody DownloadFiResultRequest request) {
+        DownloadInfo downloadInfo = fiProjectJobService.downloadFiResult(request);
+        
+        response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
+        response.setHeader("Content-Disposition", "attachment;filename*=UTF-8''" + downloadInfo.getFileName());
+        response.setContentLength(downloadInfo.getFileLength());
+        
+        try {
+            ServletOutputStream outputStream = response.getOutputStream();
+            InputStream inputStream = downloadInfo.getInputStream();
+            
+            if (downloadInfo.getFileLength() == 0) {
+                response.setContentLength("No data".getBytes().length);
+                outputStream.write("No data".getBytes());
+            } else {
+                byte[] buf = new byte[1024];
+                int len;
+                while ((len = inputStream.read(buf)) > 0) {
+                    outputStream.write(buf, 0, len);
+                }
+            }
+            
+            inputStream.close();
+            outputStream.close();
+        } catch (Exception e) {
+            LOGGER.error("下载联合预测结果文件失败: {}", e.getMessage());
+            throw SecretpadException.of(SystemErrorCode.UNKNOWN_ERROR, e);
+        }
     }
 }

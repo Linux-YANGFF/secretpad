@@ -125,6 +125,10 @@ public class JobManager extends AbstractJobManager {
     private ProjectScheduleTaskRepository projectScheduleTaskRepository;
     @Resource
     private PsiJobSyncProcessor psiJobSyncProcessor;
+    @Resource
+    private PsiProjectJobRepository psiProjectJobRepository;
+    @Resource
+    private FiProjectJobRepository fiProjectJobRepository;
     private volatile boolean scheduleJob = false;
 
     public JobManager(ProjectJobRepository projectJobRepository,
@@ -290,6 +294,16 @@ public class JobManager extends AbstractJobManager {
         }
         
         // sync psi job or fi psi job
+        Optional<PsiProjectJobDO> psiProjectJobOpt = psiProjectJobRepository.findByJobId(it.getObject().getJobId());
+        if (psiProjectJobOpt.isPresent() && psiProjectJobOpt.get().isFinished()) {
+            LOGGER.debug("psi or fi-psi job exist, sync psi/fi-psi job status");
+            return;
+        }
+        Optional<FiProjectJobDO> fiProjectJobOpt = fiProjectJobRepository.findByJobId(it.getObject().getJobId());
+        if (fiProjectJobOpt.isPresent() && fiProjectJobOpt.get().isFinished()) {
+            LOGGER.debug("fi-psi job exist, sync fi-psi job status");
+            return;
+        }
         if (psiJobSyncProcessor.tryProcessPsiJob(it)) {
             LOGGER.debug("psi or fi-psi job exist, sync psi/fi-psi job status");
             return;

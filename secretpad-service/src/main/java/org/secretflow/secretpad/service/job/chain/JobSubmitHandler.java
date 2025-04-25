@@ -21,6 +21,7 @@ import org.secretflow.secretpad.service.job.convert.FiKusciaJobConverter;
 import org.secretflow.secretpad.service.EnvService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.context.ApplicationEventPublisher;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -72,6 +73,9 @@ public class JobSubmitHandler extends AbstractJobHandler {
 
     @Resource
     private FiPsiTemplateManager fiPsiTemplateManager;
+
+    @Resource
+    private ApplicationEventPublisher eventPublisher;
 
     @Override
     public void doHandler(String jobId, String projectId) {
@@ -125,6 +129,11 @@ public class JobSubmitHandler extends AbstractJobHandler {
         // 提交任务到Kuscia
         jobManager.createJob(request);
 
+        // 发布任务状态变更事件
+        final PsiProjectJobDO.StatusChangeEvent event = 
+        new PsiProjectJobDO.StatusChangeEvent(jobDO, jobDO.getStatus(), CommonJobStatusEnum.RUNNING.name(), "");
+        eventPublisher.publishEvent(event);
+
         // 更新任务状态
         jobDO.setStatus(CommonJobStatusEnum.RUNNING.name());
         jobDO.setStartTime(LocalDateTime.now());
@@ -170,6 +179,11 @@ public class JobSubmitHandler extends AbstractJobHandler {
             
             // 提交任务到Kuscia
             jobManager.createJob(request);
+
+            // 发布任务状态变更事件
+            final FiProjectJobDO.StatusChangeEvent event = 
+                    new FiProjectJobDO.StatusChangeEvent(job, job.getStatus(), CommonJobStatusEnum.RUNNING.name(), "");
+            eventPublisher.publishEvent(event);
             
             // 更新任务状态
             job.setStatus(CommonJobStatusEnum.RUNNING.name());

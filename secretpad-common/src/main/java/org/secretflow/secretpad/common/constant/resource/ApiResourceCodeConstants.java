@@ -234,6 +234,16 @@ public class ApiResourceCodeConstants {
      * 联合预测结果下载
      */
     public static final String FI_JOB_RESULT_DOWNLOAD = "FI_JOB_RESULT_DOWNLOAD";
+
+    /**
+     * 联合预测任务取消
+     */
+    public static final String FI_JOB_CANCEL = "FI_JOB_CANCEL";
+
+    /**
+     * 联合预测任务日志
+     */
+    public static final String FI_JOB_LOGS = "FI_JOB_LOGS";
 }
 
 

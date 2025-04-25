@@ -58,6 +58,9 @@ public class ServingCreateHandler extends AbstractServingHandler {
             if (ModelStatsEnum.DISCARDED.getCode().equals(modelPack.getModelStats())) {
                 throw SecretpadException.of(ServingErrorCode.PROJECT_MODEL_DISCARDED, "模型已废弃,无法使用");
             }
+
+            // 更新上下文
+            context.setServingId(context.getJobId());
             
             // 创建服务
             if (envService.isCurrentNodeEnvironment(context.getInitiatorNodeId())) {
@@ -71,9 +74,6 @@ public class ServingCreateHandler extends AbstractServingHandler {
             } else {
                 log.info("当前节点不是发起方，跳过创建服务");
             }
-            
-            // 更新上下文
-            context.setServingId(context.getJobId());
             
             // 继续责任链
             if (next != null) {
