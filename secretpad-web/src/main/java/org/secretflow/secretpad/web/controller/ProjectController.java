@@ -31,6 +31,7 @@ import org.secretflow.secretpad.service.model.node.NodeVO;
 import org.secretflow.secretpad.service.model.project.*;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -363,6 +364,54 @@ public class ProjectController {
     @ApiResource(code = ApiResourceCodeConstants.PRJ_PSI_UPDATE_TABLE)
     public SecretPadResponse<Void> updatePsiDatatableConfig(@Valid @RequestBody AddPsiDatatableGrantRequest request) {
         projectService.updatePsiDatatableConfig(request);
+        return SecretPadResponse.success();
+    }
+
+    /**
+     * 添加联合预测数据表授权
+     *
+     * @param request 添加请求
+     * @return 响应
+     */
+    @PostMapping("/datatable/add_fi_auth")
+    @Operation(summary = "添加联合预测数据表授权", description = "将数据表授权给联合预测项目")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.FI_DATATABLE_GRANT)
+    public SecretPadResponse<Void> grantDatatableToFiProject(
+            @RequestBody @Valid @Parameter(description = "授权请求") AddFiDatatableGrantRequest request) {
+        projectService.addDatatableFiToProject(request);
+        return SecretPadResponse.success();
+    }
+
+    /**
+     * 从联合预测项目中删除数据表授权
+     *
+     * @param request 删除请求
+     * @return 响应
+     */
+    @PostMapping("/datatable/delete_fi_auth")
+    @Operation(summary = "删除联合预测数据表授权", description = "从联合预测项目中移除数据表授权")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.FI_DATATABLE_DELETE)
+    public SecretPadResponse<Void> deleteDatatableFromFiProject(
+            @RequestBody @Valid @Parameter(description = "删除请求") DeleteFiDatatableRequest request) {
+        projectService.deleteDatatableFromFiProject(request);
+        return SecretPadResponse.success();
+    }
+
+    /**
+     * 更新联合预测数据表配置
+     *
+     * @param request 更新请求
+     * @return 响应
+     */
+    @PostMapping("/datatable/update_fi_auth")
+    @Operation(summary = "更新联合预测数据表配置", description = "更新联合预测项目中的数据表配置")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.FI_DATATABLE_CONFIG_UPDATE)
+    public SecretPadResponse<Void> updateFiDatatableConfig(
+            @RequestBody @Valid @Parameter(description = "更新请求") AddFiDatatableGrantRequest request) {
+        projectService.updateFiDatatableConfig(request);
         return SecretPadResponse.success();
     }
 

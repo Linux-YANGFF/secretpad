@@ -68,8 +68,8 @@ public class EdgeDataSyncConfigurable {
     private String retry;
 
     @Bean("p2pPaddingNodeService")
-    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository, PsiJobConfigRepository psiJobConfigRepository, CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository, CacheManager cacheManager, NodeRepository nodeRepository) {
-        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, psiJobConfigRepository, cacheManager, nodeRepository);
+    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository, FiDatatableRepository fiDatatableRepository, FiFeatureDatatableRepository fiFeatureDatatableRepository, PsiJobConfigRepository psiJobConfigRepository, CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository, CacheManager cacheManager, NodeRepository nodeRepository, FiJobConfigRepository fiJobConfigRepository) {
+        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, fiDatatableRepository, fiFeatureDatatableRepository, psiJobConfigRepository, cacheManager, nodeRepository, fiJobConfigRepository);
     }
 
     @Bean("dataSyncProducerTemplate")

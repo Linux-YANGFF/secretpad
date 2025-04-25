@@ -1,6 +1,7 @@
 package org.secretflow.secretpad.service.job.chain;
 
 import org.springframework.core.Ordered;
+import org.secretflow.secretpad.service.constant.DatatableConstants;
 
 /**
  * 任务处理器抽象基类，构建责任链处理任务
@@ -15,8 +16,19 @@ public abstract class AbstractJobHandler implements Ordered {
      * 执行处理逻辑
      *
      * @param jobId 任务ID
+     * @param projectId 项目ID, 用于区分不同类型的任务
      */
-    public abstract void doHandler(String jobId);
+    public abstract void doHandler(String jobId, String projectId);
+    
+    /**
+     * 兼容旧版本，默认调用新方法
+     * 
+     * @param jobId 任务ID
+     */
+    public void doHandler(String jobId) {
+        // 默认使用PSI项目ID
+        doHandler(jobId, DatatableConstants.PSI_PROJECT_ID);
+    }
 
     /**
      * 设置下一个处理器

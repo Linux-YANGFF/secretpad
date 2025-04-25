@@ -255,6 +255,10 @@ data:
     - org.secretflow.secretpad.persistence.entity.PsiProjectJobDO
     - org.secretflow.secretpad.persistence.entity.PsiJobConfigDO
     - org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO
+    - org.secretflow.secretpad.persistence.entity.FiDatatableDO
+    - org.secretflow.secretpad.persistence.entity.FiFeatureDatatableDO
+    - org.secretflow.secretpad.persistence.entity.FiProjectJobDO
+    - org.secretflow.secretpad.persistence.entity.FiJobConfigDO
 
 
 inner-port:
@@ -281,6 +285,4 @@ go:
   apis:
     services:
       log-service:
-        base-url: http://127.0.0.1:50052
-      other-service:
-        base-url: http://127.0.0.1:9002
+        base-url: http://host.docker.internal:50052

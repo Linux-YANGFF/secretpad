@@ -26,6 +26,7 @@ import org.secretflow.secretpad.persistence.model.DataSyncConfig;
 import org.secretflow.secretpad.persistence.model.DbChangeAction;
 import org.secretflow.secretpad.persistence.model.GraphJobStatus;
 import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
+import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.scheduling.annotation.Async;
@@ -39,13 +40,15 @@ import java.util.*;
 @Slf4j
 public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplate {
     private final PsiJobConfigRepository psiJobConfigRepository;
+    private final FiJobConfigRepository fiJobConfigRepository;
     public static final Map<String, String> ownerId_cache = new HashMap<>();
     public static Set<String> nodeIds = new HashSet<>();
     public static String instId;
 
-    public P2pDataSyncProducerTemplate(DataSyncConfig dataSyncConfig, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PaddingNodeService p2pPaddingNodeServiceImpl, PsiJobConfigRepository psiJobConfigRepository) {
+    public P2pDataSyncProducerTemplate(DataSyncConfig dataSyncConfig, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PaddingNodeService p2pPaddingNodeServiceImpl, PsiJobConfigRepository psiJobConfigRepository, FiJobConfigRepository fiJobConfigRepository) {
         super(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeServiceImpl);
         this.psiJobConfigRepository = psiJobConfigRepository;
+        this.fiJobConfigRepository = fiJobConfigRepository;
     }
 
     @Override
@@ -77,6 +80,10 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             case "PsiProjectJobDO" -> filterPsiProjectJobDO(event);
             case "PsiJobConfigDO" -> filterPsiJobConfigDO(event);
             case "CommonProjectApprovalConfigDO" -> filterCommonProjectApprovalConfigDO(event);
+            case "FiDatatableDO" -> filterFiDatatableDO(event);
+            case "FiFeatureDatatableDO" -> filterFiFeatureDatatableDO(event);
+            case "FiProjectJobDO" -> filterFiProjectJobDO(event);
+            case "FiJobConfigDO" -> filterFiJobConfigDO(event);
             default -> false;
         };
     }
@@ -312,4 +319,29 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             dataSyncDataBufferTemplate.push(event);
         }
     }
+
+    private boolean filterFiDatatableDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        FiDatatableDO source = (FiDatatableDO) event.getSource();
+        String nodeId = source.getNodeId();
+        return !nodeIds.contains(nodeId);
+    }
+
+    private boolean filterFiFeatureDatatableDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        FiFeatureDatatableDO source = (FiFeatureDatatableDO) event.getSource();
+        String nodeId = source.getNodeId();
+        return !nodeIds.contains(nodeId);
+    }
+
+    private boolean filterFiProjectJobDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        FiProjectJobDO source = (FiProjectJobDO) event.getSource();
+        String nodeId = fiJobConfigRepository.findByJobId(source.getUpk().getJobId()).map(FiJobConfigDO::getNodeId).orElse(null);
+        return !nodeIds.contains(nodeId);
+    }
+
+    private boolean filterFiJobConfigDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        FiJobConfigDO source = (FiJobConfigDO) event.getSource();
+        String nodeId = source.getNodeId();
+        return !nodeIds.contains(nodeId);
+    }
+    
 }

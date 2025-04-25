@@ -52,3 +52,8 @@ data:
     - org.secretflow.secretpad.persistence.entity.PsiProjectJobDO
     - org.secretflow.secretpad.persistence.entity.PsiJobConfigDO
     - org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO
+    - org.secretflow.secretpad.persistence.entity.FiDatatableDO
+    - org.secretflow.secretpad.persistence.entity.FiFeatureDatatableDO
+    - org.secretflow.secretpad.persistence.entity.FiProjectJobDO
+    - org.secretflow.secretpad.persistence.entity.FiJobConfigDO
+    

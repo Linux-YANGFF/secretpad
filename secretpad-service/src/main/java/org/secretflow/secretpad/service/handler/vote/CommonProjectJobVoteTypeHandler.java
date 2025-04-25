@@ -67,6 +67,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
     private final PsiProjectJobRepository psiProjectJobRepository;
     private final ProjectJobLogService projectJobLogService;
     private final PsiJobConfigRepository psiJobConfigRepository;
+    private final FiProjectJobRepository fiProjectJobRepository;
 
     @Autowired
     private List<AbstractJobHandler> jobHandlers;
@@ -83,13 +84,15 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                                           PsiProjectJobRepository psiProjectJobRepository,
                                           NodeManager nodeManager,
                                           ProjectJobLogService projectJobLogService,
-                                          PsiJobConfigRepository psiJobConfigRepository) {
+                                          PsiJobConfigRepository psiJobConfigRepository,
+                                          FiProjectJobRepository fiProjectJobRepository) {
         super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, certificateService, projectRepository);
         this.commonProjectApprovalConfigRepository = commonProjectApprovalConfigRepository;
         this.psiProjectJobRepository = psiProjectJobRepository;
         this.nodeManager = nodeManager;
         this.projectJobLogService = projectJobLogService;
         this.psiJobConfigRepository = psiJobConfigRepository;
+        this.fiProjectJobRepository = fiProjectJobRepository;
     }
 
     @Override
@@ -289,6 +292,10 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                     projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.ERROR, jobId, safeProjectId, "任务自动启动出现系统错误");
                 }
             }
+            else if (DatatableConstants.FI_PROJECT_ID.equals(projectId)) {
+                // 处理联合预测任务
+                handleFiJobApproved(jobId, projectId, voteRequestDO);
+            }
             else {
                 String errMsg = String.format("任务审批通过回调执行失败: 不支持的任务类型, projectId=%s", projectId);
                 LOGGER.error(errMsg);
@@ -363,6 +370,10 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                 // 处理PSI任务
                 handlePsiJobRejected(jobId, projectId, voteRequestDO);
             } 
+            else if (DatatableConstants.FI_PROJECT_ID.equals(jobType)) {
+                // 处理联合预测任务
+                handleFiJobRejected(jobId, projectId, voteRequestDO);
+            }
             // 可以添加其他任务类型的处理
             // else if ("PIR".equalsIgnoreCase(jobType)) {
             //     // 处理PIR任务
@@ -521,12 +532,32 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
     @Override
     protected String getInviteDesc(String nodeId, AbstractVoteConfig voteConfig) {
         CommonProjectJobVoteConfig config = (CommonProjectJobVoteConfig) voteConfig;
-        // 获取任务对象
-        PsiProjectJobDO jobDO = psiProjectJobRepository.findByJobId(config.getJobId())
-            .orElseThrow(() -> SecretpadException.of(PsiJobErrorCode.PSI_JOB_NOT_EXISTS));
+        String jobId = config.getJobId();
+        String projectId = config.getProjectId();
         
-        // 返回任务名称
-        return jobDO.getName();
+        // 获取任务名称
+        String jobName;
+        
+        // 根据projectId判断任务类型并查询对应表
+        if (DatatableConstants.FI_PROJECT_ID.equals(projectId)) {
+            // 查询联合预测(FI)任务
+            FiProjectJobDO fiJobDO = fiProjectJobRepository.findByJobId(jobId)
+                .orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, 
+                        "联合预测任务不存在: " + jobId));
+            jobName = fiJobDO.getName();
+        } else if (DatatableConstants.PSI_PROJECT_ID.equals(projectId)) {
+            // 查询PSI任务
+            PsiProjectJobDO psiJobDO = psiProjectJobRepository.findByJobId(jobId)
+                .orElseThrow(() -> SecretpadException.of(PsiJobErrorCode.PSI_JOB_NOT_EXISTS, 
+                        "PSI任务不存在: " + jobId));
+            jobName = psiJobDO.getName();
+        } else {
+            // 未知的任务类型
+            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, 
+                    "未知的任务类型: " + projectId);
+        }
+        
+        return jobName;
     }
     
     @Override
@@ -573,6 +604,10 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         if (DatatableConstants.PSI_PROJECT_ID.equals(projectId)) {
             Optional<PsiProjectJobDO> jobOptional = psiProjectJobRepository.findByJobId(jobId);
             return jobOptional.map(PsiProjectJobDO::getName).orElse(jobId);
+        }
+        else if (DatatableConstants.FI_PROJECT_ID.equals(projectId)) {
+            Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByJobId(jobId);
+            return jobOptional.map(FiProjectJobDO::getName).orElse(jobId);
         }
         // 可以添加其他任务类型的处理
         
@@ -622,6 +657,46 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         // 标记投票成功
         success(voteRequestDO);
         LOGGER.info("PSI任务审批拒绝回调执行成功: jobId={}, projectId={}", jobId, safeProjectId);
+    }
+
+    /**
+     * 处理联合预测任务被拒绝
+     */
+    private void handleFiJobRejected(String jobId, String projectId, VoteRequestDO voteRequestDO) {
+        // 获取联合预测任务信息
+        Optional<FiProjectJobDO> jobOpt = fiProjectJobRepository.findByJobId(jobId);
+        if (!jobOpt.isPresent()) {
+            String errMsg = String.format("联合预测任务审批拒绝回调执行失败: 任务不存在, jobId=%s", jobId);
+            LOGGER.error(errMsg);
+            voteRequestDO.setMsg(errMsg);
+            failed(voteRequestDO);
+            return;
+        }
+        
+        FiProjectJobDO job = jobOpt.get();
+        
+        // 检查任务状态
+        if (!CommonJobStatusEnum.PENDING_APPROVAL.name().equals(job.getStatus())) {
+            String errMsg = String.format("联合预测任务审批拒绝回调执行失败: 任务状态不是审批中, jobId=%s, status=%s", 
+                    jobId, job.getStatus());
+            LOGGER.error(errMsg);
+            voteRequestDO.setMsg(errMsg);
+            failed(voteRequestDO);
+            return;
+        }
+        
+        // 更新任务状态为拒绝
+        job.setStatus(CommonJobStatusEnum.REJECTED.name());
+        job.setErrMsg("任务审批被拒绝");
+        fiProjectJobRepository.save(job);
+        
+        // 记录日志
+        projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.ERROR, jobId, 
+                DatatableConstants.FI_PROJECT_ID, "联合预测任务审批拒绝，已拒绝");
+        
+        // 标记投票成功
+        success(voteRequestDO);
+        LOGGER.info("联合预测任务审批拒绝回调执行成功: jobId={}, projectId={}", jobId, DatatableConstants.FI_PROJECT_ID);
     }
 
     private VoteRequestBody getVoteRequestBody(VoteRequestDO voteRequestDO) {
@@ -721,5 +796,35 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
 
     public void setJobHandlers(List<AbstractJobHandler> jobHandlers) {
         this.jobHandlers = jobHandlers;
+    }
+
+    private void handleFiJobApproved(String jobId, String projectId, VoteRequestDO voteRequestDO) {
+        // 更新任务状态为已审批
+        Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByJobId(jobId);
+        if (jobOptional.isPresent()) {
+            FiProjectJobDO job = jobOptional.get();
+            job.setStatus(CommonJobStatusEnum.APPROVE.name());
+            job.setGmtModified(LocalDateTime.now());
+            fiProjectJobRepository.save(job);
+            
+            // 记录日志
+            projectJobLogService.addJobLog(
+                ProjectJobLogService.LogLevel.INFO,
+                jobId, 
+                DatatableConstants.FI_PROJECT_ID,
+                "联合预测任务审批通过"
+            );
+            
+            // 审批通过后立即启动任务
+            try {
+                // 使用任务责任链启动任务，传入FI项目ID
+                JobChain jobChain = new JobChain(jobHandlers);
+                jobChain.proceed(jobId, DatatableConstants.FI_PROJECT_ID);
+                
+                LOGGER.info("联合预测任务已自动启动: jobId={}", jobId);
+            } catch (SecretpadException e) {
+                LOGGER.error("联合预测任务自动启动失败: jobId={}, error={}", jobId, e.getMessage(), e);
+            }
+        }
     }
 }

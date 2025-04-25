@@ -36,7 +36,6 @@ import org.secretflow.secretpad.persistence.datasync.producer.p2p.P2pDataSyncPro
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.*;
 import org.secretflow.secretpad.persistence.repository.*;
-import org.secretflow.secretpad.manager.integration.job.PsiJobSyncProcessor;
 
 import com.google.common.base.Strings;
 import com.google.gson.Gson;
@@ -290,9 +289,9 @@ public class JobManager extends AbstractJobManager {
             return;
         }
         
-        // sync psi job
+        // sync psi job or fi psi job
         if (psiJobSyncProcessor.tryProcessPsiJob(it)) {
-            LOGGER.debug("psi job exist, sync psi job status");
+            LOGGER.debug("psi or fi-psi job exist, sync psi/fi-psi job status");
             return;
         }
         

@@ -63,6 +63,10 @@ data:
     - org.secretflow.secretpad.persistence.entity.PsiProjectJobDO
     - org.secretflow.secretpad.persistence.entity.PsiJobConfigDO
     - org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO
+    - org.secretflow.secretpad.persistence.entity.FiDatatableDO
+    - org.secretflow.secretpad.persistence.entity.FiFeatureDatatableDO
+    - org.secretflow.secretpad.persistence.entity.FiProjectJobDO
+    - org.secretflow.secretpad.persistence.entity.FiJobConfigDO
 
 # path which do not use in this mode ,config this mvc return 404 to user
 # @see DynamicBeanRegisterInit

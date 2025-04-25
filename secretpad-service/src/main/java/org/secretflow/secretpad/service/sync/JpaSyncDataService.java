@@ -102,11 +102,14 @@ public class JpaSyncDataService {
 
     private final PsiDatatableRepository psiDatatableRepository;
     private final PsiFeatureDatatableRepository psiFeatureDatatableRepository;
+    private final FiDatatableRepository fiDatatableRepository;
+    private final FiFeatureDatatableRepository fiFeatureDatatableRepository;
     private final CommonDatatableConfigRepository commonDatatableConfigRepository;
     private final PsiJobConfigRepository psiJobConfigRepository;
     private final PsiProjectJobRepository psiProjectJobRepository;
     private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
-    
+    private final FiJobConfigRepository fiJobConfigRepository;
+    private final FiProjectJobRepository fiProjectJobRepository;
     @PersistenceContext
     private final EntityManager entityManager;
 
@@ -154,6 +157,10 @@ public class JpaSyncDataService {
         doAndRepository.put(PsiJobConfigDO.class.getTypeName(), psiJobConfigRepository);
         doAndRepository.put(PsiProjectJobDO.class.getTypeName(), psiProjectJobRepository);
         doAndRepository.put(CommonProjectApprovalConfigDO.class.getTypeName(), commonProjectApprovalConfigRepository);
+        doAndRepository.put(FiDatatableDO.class.getTypeName(), fiDatatableRepository);
+        doAndRepository.put(FiFeatureDatatableDO.class.getTypeName(), fiFeatureDatatableRepository);
+        doAndRepository.put(FiProjectJobDO.class.getTypeName(), fiProjectJobRepository);
+        doAndRepository.put(FiJobConfigDO.class.getTypeName(), fiJobConfigRepository);
     }
 
     @SuppressWarnings(value = {"rawtypes"})
@@ -263,6 +270,19 @@ public class JpaSyncDataService {
                                 log.warn("psi featureTableDOOptional is empty");
                             }
                             ((PsiFeatureDatatableDO) r).setFeatureTable(featureTableDOOptional.get());
+                        }
+                        if (r instanceof FiFeatureDatatableDO) {
+                            Optional<FeatureTableDO> featureTableDOOptional = featureTableRepository.findById(
+                                new FeatureTableDO.UPK(
+                                    ((FiFeatureDatatableDO) r).getFeatureTableId(),
+                                    ((FiFeatureDatatableDO) r).getNodeId(),
+                                    ((FiFeatureDatatableDO) r).getDatasourceId()
+                                )
+                            );
+                            if (featureTableDOOptional.isEmpty()) {
+                                log.warn("fi featureTableDOOptional is empty");
+                            }
+                            ((FiFeatureDatatableDO) r).setFeatureTable(featureTableDOOptional.get());
                         }
                         if (SseSendFlag(r, nodeId)) {
                             SseSession.send(nodeId, SyncDataDTO.builder()

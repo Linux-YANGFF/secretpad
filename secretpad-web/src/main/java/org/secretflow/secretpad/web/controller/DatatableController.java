@@ -100,7 +100,7 @@ public class DatatableController {
     @PostMapping(value = "/delete", consumes = "application/json")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.DATATABLE_DELETE)
-    public SecretPadResponse deleteDatatable(@RequestBody @Valid DeleteDatatableRequest request) {
+    public SecretPadResponse<Void> deleteDatatable(@RequestBody @Valid DeleteDatatableRequest request) {
         datatableService.deleteDatatable(request);
         return SecretPadResponse.success();
     }
@@ -112,7 +112,7 @@ public class DatatableController {
      * @return successful SecretPadResponse with null data
      */
     @PostMapping(value = "/pushToTee", consumes = "application/json")
-    public SecretPadResponse pushDatatableToTeeNode(@RequestBody @Valid PushDatatableToTeeRequest request) {
+    public SecretPadResponse<Void> pushDatatableToTeeNode(@RequestBody @Valid PushDatatableToTeeRequest request) {
         datatableService.pushDatatableToTeeNode(request);
         return SecretPadResponse.success();
     }

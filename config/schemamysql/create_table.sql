@@ -715,6 +715,31 @@ CREATE TABLE `psi_feature_datatable`
 );
 CREATE UNIQUE INDEX `upk_psi_feature_datatable_id` on psi_feature_datatable (`feature_table_id`, `node_id`, `grant_node_id`);
 
+CREATE TABLE `fi_datatable`
+(
+    id              integer primary key autoincrement,
+    datatable_id    varchar(64)                          not null,
+    node_id         varchar(64)                          not null,
+    grant_node_id   varchar(64)                          not null, -- 联合预测项目授权节点
+    is_deleted      tinyint(1) default '0'               not null, -- delete flag
+    gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
+    gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
+);
+CREATE UNIQUE INDEX `upk_fi_datatable_id` on fi_datatable (`datatable_id`, `node_id`, `grant_node_id`);
+
+CREATE TABLE `fi_feature_datatable`
+(
+    id              integer primary key autoincrement,
+    node_id         varchar(64)                          not null,
+    feature_table_id varchar(64)                         not null,
+    datasource_id   varchar(64)                          not null, -- feature datasource id
+    grant_node_id  varchar(64)                           not null, -- 联合预测项目授权节点
+    is_deleted      tinyint(1) default '0'               not null, -- delete flag
+    gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
+    gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
+);
+CREATE UNIQUE INDEX `upk_fi_feature_datatable_id` on fi_feature_datatable (`feature_table_id`, `node_id`, `grant_node_id`);
+
 CREATE TABLE `common_datatable_config`
 (
     id              integer primary key autoincrement,
@@ -814,10 +839,96 @@ create table if not exists `common_project_approval_config`
     `gmt_modified`   datetime default current_timestamp not null
 );
 
---用于创建不同类型项目的kusia通用模板，如psi
-create table if not exists `kusia_param`
-(
-    `id`        int auto_increment primary key,
-    `type`      varchar(64) not null,
-    `config`    text not null
+CREATE TABLE IF NOT EXISTS `fi_project_job` (
+    `id`                INTEGER PRIMARY KEY AUTOINCREMENT,
+    `project_id`        VARCHAR(64) NOT NULL DEFAULT 'FI',          -- 固定为"FI"
+    `job_id`            VARCHAR(64) NOT NULL,                        -- Kuscia任务ID
+    `name`              VARCHAR(40) NOT NULL,                        -- 任务名称
+    `description`       VARCHAR(256) DEFAULT '',                     -- 任务描述
+    `status`            VARCHAR(32) NOT NULL,                        -- 任务状态: CREATED, RUNNING, SUCCEEDED, FAILED
+    `err_msg`           TEXT,                                        -- 错误信息
+    `start_time`        DATETIME DEFAULT NULL,                       -- 开始时间
+    `finished_time`     DATETIME DEFAULT NULL,                       -- 完成时间
+    `is_deleted`        TINYINT(1) DEFAULT '0' NOT NULL,             -- 删除标记
+    `gmt_create`        DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
+    `gmt_modified`      DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL  -- 修改时间
 );
+create unique index `upk_fi_project_job_id` on fi_project_job (`project_id`, `job_id`);
+
+-- 联合预测任务配置表
+CREATE TABLE IF NOT EXISTS `fi_job_config` (
+    `id`                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    `job_id`                VARCHAR(64) NOT NULL,
+    `initiator_node_id`     VARCHAR(64) NOT NULL,
+    `partner_node_id`       VARCHAR(64) NOT NULL,
+    `source_project_id`     VARCHAR(64) NOT NULL,
+    `model_id`              VARCHAR(64) NOT NULL,
+    `initiator_table_id`    VARCHAR(64) NOT NULL,
+    `partner_table_id`      VARCHAR(64) NOT NULL,
+    `receiver_parties`      VARCHAR(255) NOT NULL,
+    `result_columns`        VARCHAR(255) NOT NULL,
+    `initiator_key_columns` TEXT NOT NULL,
+    `partner_key_columns`   TEXT NOT NULL,
+    `party_config`          TEXT,                          -- 前端传递的参与方配置(JSON)
+    `is_deleted`            TINYINT(1) DEFAULT '0' NOT NULL,             -- 删除标记
+    `gmt_create`            DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    `gmt_modified`          DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+CREATE UNIQUE INDEX `upk_fi_job_config_id` ON `fi_job_config` (`job_id`, `initiator_node_id`, `partner_node_id`);
+
+-- 联合预测结果表
+CREATE TABLE IF NOT EXISTS `fi_prediction_result` (
+    `id`              INTEGER PRIMARY KEY AUTOINCREMENT,
+    `job_id`          VARCHAR(64) NOT NULL,
+    `serving_id`      VARCHAR(64) NOT NULL,
+    `result_data`     TEXT NOT NULL,
+    `request_data`    TEXT,
+    `status_code`     INT NOT NULL,
+    `status_message`  VARCHAR(255),
+    `is_success`      TINYINT(1) NOT NULL DEFAULT 0,
+    `record_time`     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_deleted`      TINYINT(1) NOT NULL DEFAULT 0,
+    `gmt_create`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `gmt_modified`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX `idx_fi_prediction_result_job_id` ON `fi_prediction_result` (`job_id`);
+CREATE INDEX `idx_fi_prediction_result_serving_id` ON `fi_prediction_result` (`serving_id`);
+
+-- 联合预测PSI参数模板表
+CREATE TABLE IF NOT EXISTS `fi_psi_template` (
+    `id`              INTEGER PRIMARY KEY AUTOINCREMENT,
+    `name`            VARCHAR(64) NOT NULL,                -- 模板名称
+    `template_type`   VARCHAR(32) NOT NULL,                -- 模板类型(如basic, advanced)
+    `config`          TEXT NOT NULL,                       -- PSI配置JSON
+    `description`     VARCHAR(255),                        -- 模板描述
+    `is_default`      TINYINT(1) DEFAULT '0' NOT NULL,     -- 是否默认模板
+    `is_deleted`      TINYINT(1) DEFAULT '0' NOT NULL,     -- 删除标记
+    `gmt_create`      DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    `gmt_modified`    DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+CREATE UNIQUE INDEX `idx_fi_psi_template_name` ON `fi_psi_template` (`name`);
+
+INSERT INTO fi_psi_template 
+(name, template_type, config, description, is_default, is_deleted) 
+VALUES 
+('联合预测PSI默认模板', 
+'basic-psi',
+'{
+  "jobId": "${jobId}",
+  "initiator": "${initiatorNodeId}",
+  "maxParallelism": 1,
+  "tasks": [
+    {
+      "taskId": "${taskId}",
+      "alias": "${taskId}",
+      "appImage": "secretflow-image",
+      "parties": [
+        {"domainId": "${partnerNodeId}"},
+        {"domainId": "${initiatorNodeId}"}
+      ],
+      "dependencies": [],
+      "task_input_config": "{\"sf_datasource_config\":{\"${partnerNodeId}\":{\"id\":\"default-data-source\"},\"${initiatorNodeId}\":{\"id\":\"default-data-source\"}},\"sf_cluster_desc\":{\"parties\":[\"${partnerNodeId}\",\"${initiatorNodeId}\"],\"devices\":[{\"name\":\"spu\",\"type\":\"spu\",\"parties\":[\"${partnerNodeId}\",\"${initiatorNodeId}\"],\"config\":\"{\\\"runtime_config\\\":{\\\"protocol\\\":\\\"SEMI2K\\\",\\\"field\\\":\\\"FM128\\\"},\\\"link_desc\\\":{\\\"connect_retry_times\\\":60,\\\"connect_retry_interval_ms\\\":1000,\\\"brpc_channel_protocol\\\":\\\"http\\\",\\\"brpc_channel_connection_type\\\":\\\"pooled\\\",\\\"recv_timeout_ms\\\":1200000,\\\"http_timeout_ms\\\":1200000}}\"},{\"name\":\"heu\",\"type\":\"heu\",\"parties\":[\"${partnerNodeId}\",\"${initiatorNodeId}\"],\"config\":\"{\\\"mode\\\":\\\"PHEU\\\",\\\"schema\\\":\\\"paillier\\\",\\\"key_size\\\":2048}\"}],\"ray_fed_config\":{\"cross_silo_comm_backend\":\"brpc_link\"}},\"sf_node_eval_param\":{\"domain\":\"data_prep\",\"name\":\"psi\",\"version\":\"1.0.0\",\"attr_paths\":[\"input/input_ds1/keys\",\"input/input_ds2/keys\",\"protocol\",\"sort_result\",\"receiver_parties\",\"allow_empty_result\",\"join_type\",\"input_ds1_keys_duplicated\",\"input_ds2_keys_duplicated\"],\"attrs\":[{\"ss\":[\"${partnerKeyColumn}\"],\"isNa\":false},{\"ss\":[\"${initiatorKeyColumn}\"],\"isNa\":false},{\"s\":\"PROTOCOL_RR22\",\"isNa\":false},{\"b\":true,\"isNa\":false},{\"ss\":[\"${initiatorNodeId}\",\"${partnerNodeId}\"],\"isNa\":false},{\"isNa\":true},{\"s\":\"inner_join\",\"isNa\":false},{\"b\":true,\"isNa\":false},{\"b\":true,\"isNa\":false}]},\"sf_output_uris\":[\"${outputUri1}\",\"${outputUri2}\"],\"sf_input_ids\":[\"${initiatorTableId}\",\"${partnerTableId}\"],\"sf_input_partitions_spec\":[\"\",\"\"],\"sf_output_ids\":[\"${initiatorOutputId}\",\"${partnerOutputId}\"]}"
+    }
+  ]
+}', 
+'联合预测PSI默认模板', 1, 0);

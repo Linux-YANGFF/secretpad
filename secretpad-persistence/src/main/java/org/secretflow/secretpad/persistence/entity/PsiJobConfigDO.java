@@ -70,13 +70,6 @@ public class PsiJobConfigDO extends BaseAggregationRoot<PsiJobConfigDO> {
 
     @Column(name = "version", nullable = false)
     private String version;
-
-    /**
-     * 删除该任务的节点列表，JSON格式
-     */
-    @Builder.Default
-    @Column(name = "deleted_by_nodes", columnDefinition = "TEXT DEFAULT '[]' NOT NULL")
-    private String deletedByNodes = "[]";
     
     @Override
     @JsonIgnore

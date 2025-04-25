@@ -36,8 +36,11 @@ import org.secretflow.secretpad.persistence.repository.ProjectInstRepository;
 import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
 import org.secretflow.secretpad.persistence.repository.PsiDatatableRepository;
 import org.secretflow.secretpad.persistence.repository.PsiFeatureDatatableRepository;
+import org.secretflow.secretpad.persistence.repository.FiDatatableRepository;
+import org.secretflow.secretpad.persistence.repository.FiFeatureDatatableRepository;
 import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
 import org.secretflow.secretpad.persistence.repository.CommonProjectApprovalConfigRepository;
+import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -93,7 +96,16 @@ public class DataSyncJobTest {
     private PsiJobConfigRepository psiJobConfigRepository;
 
     @Mock
+    private FiDatatableRepository fiDatatableRepository;
+
+    @Mock
+    private FiFeatureDatatableRepository fiFeatureDatatableRepository;
+
+    @Mock
     private CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
+
+    @Mock
+    private FiJobConfigRepository fiJobConfigRepository;
 
     @Mock
     private MeterRegistry meterRegistry;
@@ -121,7 +133,7 @@ public class DataSyncJobTest {
         P2PDataSyncDataBufferTemplate dataSyncDataBufferTemplate = new P2PDataSyncDataBufferTemplate(applicationEventPublisher);
         dataSyncDataBufferTemplate.setSyncPath("./config/test");
 
-        P2pPaddingNodeServiceImpl p2pPaddingNodeService = new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, psiJobConfigRepository, cacheManager, nodeRepository);
+        P2pPaddingNodeServiceImpl p2pPaddingNodeService = new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, fiDatatableRepository, fiFeatureDatatableRepository, psiJobConfigRepository, cacheManager, nodeRepository, fiJobConfigRepository);
         /*
          * case "ProjectDO"
          * case "ProjectGraphDO"
@@ -172,7 +184,8 @@ public class DataSyncJobTest {
             dataSyncConfig, 
             dataSyncDataBufferTemplate,
             p2pPaddingNodeService,
-            psiJobConfigRepository
+            psiJobConfigRepository,
+            fiJobConfigRepository
         );
         p2pDataSyncProducerTemplate.setPlatformType(PlatformTypeEnum.AUTONOMY.name());
         p2pDataSyncProducerTemplate.push(buildProjectDO());
@@ -216,7 +229,7 @@ public class DataSyncJobTest {
         P2PDataSyncDataBufferTemplate dataSyncDataBufferTemplate = new P2PDataSyncDataBufferTemplate(applicationEventPublisher);
         dataSyncDataBufferTemplate.setSyncPath("./config/test");
 
-        P2pPaddingNodeServiceImpl p2pPaddingNodeService = new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, psiJobConfigRepository, cacheManager, nodeRepository);
+        P2pPaddingNodeServiceImpl p2pPaddingNodeService = new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, fiDatatableRepository, fiFeatureDatatableRepository, psiJobConfigRepository, cacheManager, nodeRepository, fiJobConfigRepository);
         /*
          * case "ProjectDO"
          * case "ProjectGraphDO"
@@ -279,7 +292,8 @@ public class DataSyncJobTest {
             dataSyncConfig, 
             dataSyncDataBufferTemplate,
             p2pPaddingNodeService,
-            psiJobConfigRepository
+            psiJobConfigRepository,
+            fiJobConfigRepository
         );
         p2pDataSyncProducerTemplate.setPlatformType(PlatformTypeEnum.AUTONOMY.name());
         p2pDataSyncProducerTemplate.push(buildProjectDO());

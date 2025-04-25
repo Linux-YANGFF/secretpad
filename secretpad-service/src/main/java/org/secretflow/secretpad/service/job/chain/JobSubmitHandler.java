@@ -2,21 +2,33 @@ package org.secretflow.secretpad.service.job.chain;
 
 import org.secretflow.secretpad.common.errorcode.JobErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
+import org.secretflow.secretpad.persistence.entity.FiJobConfigDO;
+import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
 import org.secretflow.secretpad.persistence.entity.PsiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.PsiProjectJobDO;
 import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
+import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
+import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
+import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
 import org.secretflow.secretpad.persistence.repository.PsiProjectJobRepository;
 import org.secretflow.secretpad.service.ProjectJobLogService;
+import org.secretflow.secretpad.service.constant.DatatableConstants;
 import org.secretflow.secretpad.service.job.JobContext;
 import org.secretflow.secretpad.service.job.convert.PsiKusciaJobConverter;
 import org.secretflow.secretpad.manager.integration.job.AbstractJobManager;
-import org.secretflow.secretpad.service.constant.DatatableConstants;
+import org.secretflow.secretpad.service.fi.manager.FiPsiTemplateManager;
+import org.secretflow.secretpad.service.job.convert.FiKusciaJobConverter;
+import org.secretflow.secretpad.service.EnvService;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * 任务提交处理器 - 将任务提交到Kuscia执行
@@ -30,19 +42,40 @@ public class JobSubmitHandler extends AbstractJobHandler {
 
     @Resource
     private PsiKusciaJobConverter psiKusciaJobConverter;
+    
+    @Resource
+    private FiKusciaJobConverter fiKusciaJobConverter;
 
     @Resource
     private AbstractJobManager jobManager;
 
     @Resource
     private PsiProjectJobRepository psiProjectJobRepository;
+    
+    @Resource
+    private FiProjectJobRepository fiProjectJobRepository;
+    
+    @Resource
+    private PsiJobConfigRepository psiJobConfigRepository;
+    
+    @Resource
+    private FiJobConfigRepository fiJobConfigRepository;
 
     @Resource
     private ProjectJobLogService projectJobLogService;
 
+    @Resource
+    private ObjectMapper objectMapper;
+
+    @Resource
+    private EnvService envService;
+
+    @Resource
+    private FiPsiTemplateManager fiPsiTemplateManager;
+
     @Override
-    public void doHandler(String jobId) {
-        log.info("开始提交任务: {}", jobId);
+    public void doHandler(String jobId, String projectId) {
+        log.info("开始提交任务: {}, 项目类型: {}", jobId, projectId);
 
         // 如果任务已完成，跳过处理
         if (JobContext.isAlreadyCompleted()) {
@@ -50,38 +83,104 @@ public class JobSubmitHandler extends AbstractJobHandler {
             
             // 继续处理链
             if (next != null) {
-                next.doHandler(jobId);
+                next.doHandler(jobId, projectId);
             }
             return;
         }
 
         try {
-            // 从上下文获取数据
-            PsiProjectJobDO jobDO = JobContext.getJobDO();
-            PsiJobConfigDO jobConfig = JobContext.getJobConfig();
-
-            // 构建Kuscia请求
-            var request = psiKusciaJobConverter.convert(jobId, jobConfig);
-            JobContext.setKusciaRequest(request);
-
-            // 提交任务到Kuscia
-            jobManager.createJob(request);
-
-            // 更新任务状态
-            jobDO.setStatus(CommonJobStatusEnum.RUNNING.name());
-            jobDO.setStartTime(LocalDateTime.now());
-            jobDO.setGmtModified(LocalDateTime.now());
-            psiProjectJobRepository.save(jobDO);
-
-            log.info("任务提交成功: {}", jobId);
-
+            if (DatatableConstants.PSI_PROJECT_ID.equals(projectId)) {
+                // 处理PSI任务
+                handlePsiJob(jobId);
+            } else if (DatatableConstants.FI_PROJECT_ID.equals(projectId)) {
+                // 处理联合预测任务
+                handleFiJob(jobId);
+            } else {
+                log.error("不支持的项目类型: {}", projectId);
+                throw SecretpadException.of(JobErrorCode.JOB_START_ERROR, "不支持的项目类型: " + projectId);
+            }
+            
             // 继续处理链
             if (next != null) {
-                next.doHandler(jobId);
+                next.doHandler(jobId, projectId);
             }
         } catch (Exception e) {
             log.error("提交任务失败: {}", e.getMessage(), e);
             throw SecretpadException.of(JobErrorCode.JOB_START_ERROR, e.getMessage());
+        }
+    }
+    
+    /**
+     * 处理PSI任务
+     */
+    private void handlePsiJob(String jobId) {
+        // 从上下文获取数据
+        PsiProjectJobDO jobDO = JobContext.getJobDO();
+        PsiJobConfigDO jobConfig = JobContext.getJobConfig();
+
+        // 构建Kuscia请求
+        var request = psiKusciaJobConverter.convert(jobId, jobConfig);
+        JobContext.setKusciaRequest(request);
+
+        // 提交任务到Kuscia
+        jobManager.createJob(request);
+
+        // 更新任务状态
+        jobDO.setStatus(CommonJobStatusEnum.RUNNING.name());
+        jobDO.setStartTime(LocalDateTime.now());
+        jobDO.setGmtModified(LocalDateTime.now());
+        psiProjectJobRepository.save(jobDO);
+
+        log.info("PSI任务提交成功: {}", jobId);
+    }
+    
+    /**
+     * 处理联合预测任务
+     */
+    private void handleFiJob(String jobId) {
+        // 查找任务和配置
+        Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByJobId(jobId);
+        if (jobOptional.isEmpty()) {
+            log.error("找不到联合预测任务: {}", jobId);
+            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "找不到联合预测任务: " + jobId);
+        }
+        FiProjectJobDO job = jobOptional.get();
+
+         Optional<FiJobConfigDO> configOptional = fiJobConfigRepository.findByJobId(jobId);
+         if (configOptional.isEmpty()) {
+             log.error("找不到联合预测任务配置: {}", jobId);
+             throw SecretpadException.of(JobErrorCode.JOB_CONFIG_NOT_FOUND, "找不到联合预测任务配置");
+         }
+         FiJobConfigDO config = configOptional.get();
+
+        // 如果任务已处于预测阶段，跳过任务提交
+        // 只由发起方节点提交任务
+        if (CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(job.getStatus())) {
+            log.info("联合预测任务已处于预测阶段，跳过任务提交: {}", jobId);
+            // 继续执行责任链中下一个处理器
+            if (next != null) {
+                next.doHandler(jobId, DatatableConstants.FI_PROJECT_ID);
+            }
+            return;
+        }
+        
+        try {
+            // 直接构建Kuscia请求
+            var request = fiKusciaJobConverter.convert(jobId, config);
+            
+            // 提交任务到Kuscia
+            jobManager.createJob(request);
+            
+            // 更新任务状态
+            job.setStatus(CommonJobStatusEnum.RUNNING.name());
+            job.setStartTime(LocalDateTime.now());
+            job.setGmtModified(LocalDateTime.now());
+            fiProjectJobRepository.save(job);
+            
+            log.info("联合预测任务提交成功: {}", jobId);
+        } catch (Exception e) {
+            log.error("联合预测任务提交失败: {}", e.getMessage(), e);
+            throw SecretpadException.of(JobErrorCode.JOB_START_ERROR, "联合预测任务提交失败: " + e.getMessage());
         }
     }
 

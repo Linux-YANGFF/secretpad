@@ -6,23 +6,19 @@ import org.secretflow.secretpad.persistence.entity.PsiDatatableDO;
 import org.secretflow.secretpad.persistence.entity.PsiFeatureDatatableDO;
 import org.secretflow.secretpad.persistence.entity.NodeDO;
 import org.secretflow.secretpad.persistence.entity.CommonDatatableConfigDO;
-import org.secretflow.secretpad.persistence.entity.CommonFeatureDatatableConfigDO;
 import org.secretflow.secretpad.persistence.repository.PsiDatatableRepository;
 import org.secretflow.secretpad.persistence.repository.PsiFeatureDatatableRepository;
 import org.secretflow.secretpad.persistence.repository.NodeRepository;
-import org.secretflow.secretpad.persistence.repository.CommonDatatableConfigRepository;
 import org.secretflow.secretpad.service.DatatableAuthService;
 import org.secretflow.secretpad.service.CommonDatatableConfigService;
 import org.secretflow.secretpad.service.CommonFeatureDatatableConfigService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.CollectionUtils;
 
 import java.util.*;
 import java.util.Optional;
 import java.lang.Override;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 
 @Service
@@ -95,12 +91,6 @@ public class PsiDatatableServiceImpl implements DatatableAuthService {
             psiFeatureDatatableRepository.save(psiFeatureDatatable);
         }
     }
-    
-    // private void updatePsiGrantNodes(PsiFeatureDatatableDO existing, String newPsiGrantNodeId) {
-    //     if (newPsiGrantNodeId != null) {
-    //         existing.getUpk().setGrantNodeId(newPsiGrantNodeId);
-    //     }
-    // }
 
     /**
      * Open the psidatatable information by nodeId and datatableId

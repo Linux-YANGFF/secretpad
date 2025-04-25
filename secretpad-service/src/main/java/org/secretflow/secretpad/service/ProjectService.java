@@ -18,7 +18,9 @@ package org.secretflow.secretpad.service;
 
 import org.secretflow.secretpad.persistence.entity.ProjectDO;
 import org.secretflow.secretpad.service.model.datatable.AddPsiDatatableGrantRequest;
+import org.secretflow.secretpad.service.model.datatable.AddFiDatatableGrantRequest;
 import org.secretflow.secretpad.service.model.datatable.DeletePsiDatatableRequest;
+import org.secretflow.secretpad.service.model.datatable.DeleteFiDatatableRequest;
 import org.secretflow.secretpad.service.model.graph.GraphNodeTaskLogsVO;
 import org.secretflow.secretpad.service.model.project.*;
 
@@ -216,4 +218,25 @@ public interface ProjectService {
      * @param request PSI数据表配置请求
      */
     void updatePsiDatatableConfig(AddPsiDatatableGrantRequest request);
+
+    /**
+     * 添加数据表到联合预测项目
+     *
+     * @param request 添加数据表到联合预测项目请求
+     */
+    void addDatatableFiToProject(AddFiDatatableGrantRequest request);
+    
+    /**
+     * 从联合预测项目中删除数据表
+     *
+     * @param request 删除联合预测数据表请求
+     */
+    void deleteDatatableFromFiProject(DeleteFiDatatableRequest request);
+
+    /**
+     * 更新联合预测数据表配置
+     *
+     * @param request 更新联合预测数据表配置请求
+     */
+    void updateFiDatatableConfig(AddFiDatatableGrantRequest request);
 }

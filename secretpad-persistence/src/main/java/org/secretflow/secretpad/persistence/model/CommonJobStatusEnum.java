@@ -66,7 +66,18 @@ public enum CommonJobStatusEnum {
     /**
      * 已失败
      */
-    FAILED("Failed", "失败");
+    FAILED("Failed", "失败"),
+
+    /**
+     * 未找到
+     */
+    NOT_FOUND("NotFound", "未找到"),
+    
+    /**
+     * 联合预测隐私求交阶段已完成
+     * 表示联合预测任务的PSI阶段已成功完成，可以进入下一阶段的训练
+     */
+    FI_PSI_COMPLETED("FiPsiCompleted", "隐私求交已完成");
     
     private final String code;
     private final String displayName;
@@ -103,7 +114,8 @@ public enum CommonJobStatusEnum {
      */
     public static boolean isFinalStatus(CommonJobStatusEnum status) {
         return SUCCEED == status || CANCELED == status || 
-               REJECTED == status || FAILED == status || TIMEOUT == status;
+               REJECTED == status || FAILED == status || TIMEOUT == status ||
+               FI_PSI_COMPLETED == status;
     }
     
     /**

@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -55,7 +56,6 @@ public class ProjectJobLogServiceImpl implements ProjectJobLogService {
                 .logLevel(logLevel)
                 .logTime(now)
                 .logMessage(logMessage)
-                .deletedByNodes("[]")
                 .isDeleted(false)
                 .gmtCreate(now)
                 .gmtModified(now)
@@ -68,5 +68,16 @@ public class ProjectJobLogServiceImpl implements ProjectJobLogService {
     @Override
     public List<CommonProjectJobTaskLogDO> getJobLogs(final String jobId) {
         return commonProjectJobTaskLogRepository.findByJobIdOrderByGmtCreateAsc(jobId);
+    }
+    
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteJobLogs(final String jobId) {
+        if (StringUtils.isEmpty(jobId)) {
+            log.warn("删除任务日志失败: jobId为空");
+            return;
+        }
+        
+        commonProjectJobTaskLogRepository.deleteByJobId(jobId);
     }
 } 
