@@ -1,0 +1,11 @@
+---
+mysql:
+  host: "127.0.0.1"
+  port: "3306"
+  user: "root"
+  password: "mxFAThKLYCXrt2wDo0Cgbg=="
+  database: "logs"
+  charset: "utf8mb4"
+  parseTime: true
+  loc: "Local"
+encryptionKey: "my-secret-key-123456789-" 

@@ -1,0 +1,59 @@
+---
+mysql:
+  host: "mysql"
+  port: 3306
+  user: "root"
+  password: "mxFAThKLYCXrt2wDo0Cgbg=="
+  database: "logs"
+  charset: "utf8mb4"
+  parseTime: true
+  loc: "Local"
+  maxOpenConns: 10
+  maxIdleConns: 5
+  connMaxLifetime: 60s
+encryptionKey: "my-secret-key-123456789-"
+
+# 监听所有地址
+rest:
+  host: "0.0.0.0"
+  port: 9001
+logLevel: "info"
+
+Name: logsystem
+ListenOn: 0.0.0.0:50052
+
+# 限流配置
+RateLimit:
+  Limit: 100 # 每秒允许的最大请求数
+
+# 客户端超时配置
+Client:
+  Timeout: 3s # 客户端调用的超时时间
+
+log-system:
+  image: log-system:latest
+  pull_policy: never
+  restart: always
+  depends_on:
+    mysql:
+      condition: service_healthy
+  environment:
+    MYSQL_HOST: mysql
+    MYSQL_PORT: 3306
+    MYSQL_USER: root
+    MYSQL_PASSWORD_ENCRYPTED: mxFAThKLYCXrt2wDo0Cgbg==
+    MYSQL_DATABASE: logs
+    ENCRYPTION_KEY: my-secret-key-123456789-
+    LOG_LEVEL: info
+    GRPC_LISTEN_ON: 0.0.0.0:50052
+  volumes:
+    - ./log-system/etc/log-system-docker.yaml:/etc/log-system/log-system.yaml
+  ports:
+    - "50052:50052"
+    - "9001:9001"
+    - "9091:9091"
+  healthcheck:
+    test: ["CMD", "grpc_health_probe", "-addr=:50052"]
+    interval: 10s
+    timeout: 5s
+    retries: 3

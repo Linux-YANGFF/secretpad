@@ -1,7 +1,7 @@
 package org.secretflow.secretpad.web.controller;
 
-import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.GetLogsRequest;
-import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.GetLogsResponse;
+import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.QuerySysLogsRequest;
+import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.QuerySysLogsResponse;
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.service.LogService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,9 +30,9 @@ public class LogController {
      * @return 日志响应数据
      */
     @PostMapping("/logs")
-    public ResponseEntity<?> getLogs(@RequestBody final GetLogsRequest request) {
+    public ResponseEntity<?> getLogs(@RequestBody final QuerySysLogsRequest request) {
         try {
-            final GetLogsResponse response = logService.getLogs(request);
+            final QuerySysLogsResponse response = logService.querySysLogs(request);
             return ResponseEntity.ok(response);
         } catch (final Exception ex) {
             logger.error("Error occurred while processing /logs request", ex);

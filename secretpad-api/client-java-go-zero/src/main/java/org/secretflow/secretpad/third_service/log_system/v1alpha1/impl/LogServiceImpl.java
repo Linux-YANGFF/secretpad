@@ -1,23 +1,25 @@
 package org.secretflow.secretpad.third_service.log_system.v1alpha1.impl;
 
-import java.util.ArrayList;
+import java.util.stream.Collectors;
 
 import org.secretflow.secretpad.third_service.goclient.GoApiClient;
 import org.secretflow.secretpad.third_service.goclient.GoApiConfig.GoServiceEnum;
-import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.GetLogsRequest;
-import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.GetLogsResponse;
-import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.WriteLogsRequest;
+import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.QueryAdminLogsRequest;
+import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.QueryAdminLogsResponse;
+import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.QuerySysLogsRequest;
+import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.QuerySysLogsResponse;
+import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.WriteAdminLogRequest;
+import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.WriteSysLogRequest;
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.service.LogService;
-import org.secretflow.v1alpha1.log.LogEntry;
+
 import org.secretflow.v1alpha1.log.LogServiceGrpc;
-import org.secretflow.v1alpha1.log.QueryLogsRequest;
-import org.secretflow.v1alpha1.log.QueryLogsResponse;
-import org.secretflow.v1alpha1.log.WriteLogRequest;
 import org.secretflow.v1alpha1.log.WriteLogResponse;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.util.CollectionUtils;
 
 @Service
 public class LogServiceImpl implements LogService {
@@ -37,167 +39,189 @@ public class LogServiceImpl implements LogService {
     }
 
     @Override
-    public GetLogsResponse getLogs(final GetLogsRequest request) {
+    public QueryAdminLogsResponse queryAdminLogs(final QueryAdminLogsRequest request) {
         return goApiClient.callGrpc(GoServiceEnum.LOG_SERVICE, channel -> {
             final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel);
 
-            // 构造 gRPC 请求
-            final QueryLogsRequest grpcRequest = QueryLogsRequest.newBuilder()
+            final org.secretflow.v1alpha1.log.QueryAdminLogsRequest.Builder grpcRequestBuilder =
+                    org.secretflow.v1alpha1.log.QueryAdminLogsRequest.newBuilder()
                     .setPage(request.getPage())
-                    .setPageSize(request.getPageSize())
-                    .setLevel(request.getLevel() != null ? request.getLevel() : "")
-                    .setThread(request.getThread() != null ? request.getThread() : "")
-                    .setLogger(request.getLogger() != null ? request.getLogger() : "")
-                    .setMessage(request.getMessage() != null ? request.getMessage() : "")
-                    .setTableId(request.getTableId())
-                    .setDateRange(request.getDateRange() != null ? request.getDateRange() : "")
-                    .setUserId(localNodeId)
-                    .build();
+                    .setPageSize(request.getPageSize());
+            if (request.getLevel() != null) grpcRequestBuilder.setLevel(request.getLevel());
+            if (request.getThread() != null) grpcRequestBuilder.setThread(request.getThread());
+            if (request.getLogger() != null) grpcRequestBuilder.setLogger(request.getLogger());
+            if (request.getMessage() != null) grpcRequestBuilder.setMessage(request.getMessage());
+            if (request.getDateRange() != null) grpcRequestBuilder.setDateRange(request.getDateRange());
+            if (request.getOperationType() != null) grpcRequestBuilder.setOperationType(request.getOperationType());
+            if (request.getResultStatus() != null) grpcRequestBuilder.setResultStatus(request.getResultStatus());
+            if (request.getClientIp() != null) grpcRequestBuilder.setClientIp(request.getClientIp());
+            if (request.getModule() != null) grpcRequestBuilder.setModule(request.getModule());
+            if (request.getRequestPath() != null) grpcRequestBuilder.setRequestPath(request.getRequestPath());
+            if (request.getSessionId() != null) grpcRequestBuilder.setSessionId(request.getSessionId());
 
             try {
-                final QueryLogsResponse grpcResponse = stub.queryLogs(grpcRequest);
-                // 检查 gRPC 响应是否为空
+                final org.secretflow.v1alpha1.log.QueryAdminLogsResponse grpcResponse =
+                        stub.queryAdminLogs(grpcRequestBuilder.build());
+
                 if (grpcResponse == null) {
-                    logger.warn("gRPC response is null for request: {}", grpcRequest);
-                    return GetLogsResponse.error(-1, "Failed to fetch logs. Response is null.");
+                    logger.warn("gRPC queryAdminLogs response is null");
+                    return QueryAdminLogsResponse.error(-1, "Failed to fetch admin logs. Response is null.");
                 }
 
-                // 初始化返回数据对象
-                final GetLogsResponse.Data data = new GetLogsResponse.Data();
-                data.setLogs(new ArrayList<>());  // 初始化为空列表
-                if (grpcResponse != null && grpcResponse.getLogsList() != null) {
-                    grpcResponse.getLogsList().forEach(log ->
-                        data.getLogs().add(new GetLogsResponse.LogEntry(
-                            log.getTimestamp(),
-                            log.getThread(),
-                            log.getLevel(),
-                            log.getLogger(),
-                            log.getMessage(),
-                            log.getTableId(),
-                            localNodeId
-                        ))
-                    );
-                } else {
-                    logger.warn("gRPC response logs list is null for request: {}", grpcRequest);
-                }
+                QueryAdminLogsResponse.AdminLogData data = QueryAdminLogsResponse.AdminLogData.builder()
+                        .logs(grpcResponse.getLogsList().stream().map(grpcLog ->
+                                QueryAdminLogsResponse.AdminLogEntry.builder()
+                                        .id(grpcLog.getId())
+                                        .timestamp(grpcLog.getTimestamp())
+                                        .thread(grpcLog.getThread())
+                                        .level(grpcLog.getLevel())
+                                        .logger(grpcLog.getLogger())
+                                        .message(grpcLog.getMessage())
+                                        .userId(localNodeId)
+                                        .operationType(grpcLog.getOperationType())
+                                        .resultStatus(grpcLog.getResultStatus())
+                                        .clientIp(grpcLog.getClientIp())
+                                        .module(grpcLog.getModule())
+                                        .requestPath(grpcLog.getRequestPath())
+                                        .requestParams(grpcLog.getRequestParams())
+                                        .responseData(grpcLog.getResponseData())
+                                        .sessionId(grpcLog.getSessionId())
+                                        .build()
+                        ).collect(Collectors.toList()))
+                        .totalCount(grpcResponse.getTotalCount())
+                        .build();
 
-                data.setTotalCount(grpcResponse != null ? grpcResponse.getTotalCount() : 0);
-                return GetLogsResponse.success(data);
+                return QueryAdminLogsResponse.success(data);
+
             } catch (final io.grpc.StatusRuntimeException e) {
-                // 处理 gRPC 调用异常
-                logger.error("gRPC call failed: {}, Status: {}", e.getMessage(), e.getStatus());
-                return GetLogsResponse.error(-2, "Failed to fetch logs due to gRPC error: " + e.getStatus());
+                logger.error("gRPC queryAdminLogs call failed: {}, Status: {}", e.getMessage(), e.getStatus());
+                return QueryAdminLogsResponse.error(-2, "Failed to fetch admin logs due to gRPC error: " + e.getStatus());
             } catch (final Exception e) {
-                // 捕获其他异常
-                logger.error("Unexpected error during gRPC call: {}", e.getMessage(), e);
-                return GetLogsResponse.error(-3, "Unexpected error occurred while fetching logs.");
+                logger.error("Unexpected error during queryAdminLogs gRPC call: {}", e.getMessage(), e);
+                return QueryAdminLogsResponse.error(-3, "Unexpected error occurred while fetching admin logs.");
             }
         });
     }
 
     @Override
-    public void writeLogs(final WriteLogsRequest request) {
-        goApiClient.callGrpc(GoServiceEnum.LOG_SERVICE, channel -> {
+    public QuerySysLogsResponse querySysLogs(final QuerySysLogsRequest request) {
+        return goApiClient.callGrpc(GoServiceEnum.LOG_SERVICE, channel -> {
             final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel);
-            final WriteLogRequest.Builder grpcRequestBuilder = WriteLogRequest.newBuilder();
-            
-            // 在这里处理 LogEntry
+
+            final org.secretflow.v1alpha1.log.QuerySysLogsRequest.Builder grpcRequestBuilder =
+                    org.secretflow.v1alpha1.log.QuerySysLogsRequest.newBuilder()
+                    .setPage(request.getPage())
+                    .setPageSize(request.getPageSize());
+            if (request.getLevel() != null) grpcRequestBuilder.setLevel(request.getLevel());
+            if (request.getThread() != null) grpcRequestBuilder.setThread(request.getThread());
+            if (request.getLogger() != null) grpcRequestBuilder.setLogger(request.getLogger());
+            if (request.getMessage() != null) grpcRequestBuilder.setMessage(request.getMessage());
+            if (request.getDateRange() != null) grpcRequestBuilder.setDateRange(request.getDateRange());
+            grpcRequestBuilder.setUserId(localNodeId);
+
+            try {
+                final org.secretflow.v1alpha1.log.QuerySysLogsResponse grpcResponse =
+                        stub.querySysLogs(grpcRequestBuilder.build());
+
+                if (grpcResponse == null) {
+                    logger.warn("gRPC querySysLogs response is null");
+                    return QuerySysLogsResponse.error(-1, "Failed to fetch system logs. Response is null.");
+                }
+
+                QuerySysLogsResponse.SysLogData data = QuerySysLogsResponse.SysLogData.builder()
+                        .logs(grpcResponse.getLogsList().stream().map(grpcLog ->
+                                QuerySysLogsResponse.SysLogEntry.builder()
+                                        .timestamp(grpcLog.getTimestamp())
+                                        .thread(grpcLog.getThread())
+                                        .level(grpcLog.getLevel())
+                                        .logger(grpcLog.getLogger())
+                                        .message(grpcLog.getMessage())
+                                        .userId(localNodeId)
+                                        .build()
+                        ).collect(Collectors.toList()))
+                        .totalCount(grpcResponse.getTotalCount())
+                        .build();
+
+                return QuerySysLogsResponse.success(data);
+
+            } catch (final io.grpc.StatusRuntimeException e) {
+                logger.error("gRPC querySysLogs call failed: {}, Status: {}", e.getMessage(), e.getStatus());
+                return QuerySysLogsResponse.error(-2, "Failed to fetch system logs due to gRPC error: " + e.getStatus());
+            } catch (final Exception e) {
+                logger.error("Unexpected error during querySysLogs gRPC call: {}", e.getMessage(), e);
+                return QuerySysLogsResponse.error(-3, "Unexpected error occurred while fetching system logs.");
+            }
+        });
+    }
+
+    @Override
+    public WriteLogResponse writeAdminLogs(final WriteAdminLogRequest request) {
+        if (request == null || CollectionUtils.isEmpty(request.getLogEntries())) {
+            logger.warn("writeAdminLogs called with empty or null entries.");
+            return WriteLogResponse.newBuilder().setStatus("success").setMessage("No admin logs provided to write").build();
+        }
+        return goApiClient.callGrpc(GoServiceEnum.LOG_SERVICE, channel -> {
+            final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel);
+            final org.secretflow.v1alpha1.log.WriteAdminLogRequest.Builder grpcRequestBuilder =
+                    org.secretflow.v1alpha1.log.WriteAdminLogRequest.newBuilder();
+
             request.getLogEntries().forEach(entry -> {
-                LogEntry logEntry = LogEntry.newBuilder()
-                    .setThread(entry.getThread())
-                    .setLevel(entry.getLevel())
-                    .setLogger(entry.getLogger())
-                    .setMessage(entry.getMessage())
-                    .setTableId(entry.getTableId())
-                    .setUserId(localNodeId)
-                    .build();
-                grpcRequestBuilder.addLogEntries(logEntry);
+                org.secretflow.v1alpha1.log.AdminLogEntry.Builder grpcEntryBuilder =
+                        org.secretflow.v1alpha1.log.AdminLogEntry.newBuilder();
+                if (entry.getTimestamp() != null) grpcEntryBuilder.setTimestamp(entry.getTimestamp());
+                if (entry.getThread() != null) grpcEntryBuilder.setThread(entry.getThread());
+                if (entry.getLevel() != null) grpcEntryBuilder.setLevel(entry.getLevel());
+                if (entry.getLogger() != null) grpcEntryBuilder.setLogger(entry.getLogger());
+                if (entry.getMessage() != null) grpcEntryBuilder.setMessage(entry.getMessage());
+                if (entry.getOperationType() != null) grpcEntryBuilder.setOperationType(entry.getOperationType());
+                if (entry.getResultStatus() != null) grpcEntryBuilder.setResultStatus(entry.getResultStatus());
+                if (entry.getClientIp() != null) grpcEntryBuilder.setClientIp(entry.getClientIp());
+                if (entry.getModule() != null) grpcEntryBuilder.setModule(entry.getModule());
+                if (entry.getRequestPath() != null) grpcEntryBuilder.setRequestPath(entry.getRequestPath());
+                if (entry.getRequestParams() != null) grpcEntryBuilder.setRequestParams(entry.getRequestParams());
+                if (entry.getResponseData() != null) grpcEntryBuilder.setResponseData(entry.getResponseData());
+                if (entry.getSessionId() != null) grpcEntryBuilder.setSessionId(entry.getSessionId());
+                grpcEntryBuilder.setUserId(localNodeId);
+
+                grpcRequestBuilder.addLogEntries(grpcEntryBuilder.build());
             });
 
-            final WriteLogResponse grpcResponse = stub.writeLog(grpcRequestBuilder.build());
-            logger.info("Logs written successfully: {}", grpcResponse.getMessage());
-            return null;
+            final WriteLogResponse grpcResponse = stub.writeAdminLog(grpcRequestBuilder.build());
+            logger.info("Admin logs written via gRPC: {}", grpcResponse.getMessage());
+            return grpcResponse;
+        });
+    }
+
+    @Override
+    public WriteLogResponse writeSysLogs(final WriteSysLogRequest request) {
+        if (request == null || CollectionUtils.isEmpty(request.getLogEntries())) {
+            logger.warn("writeSysLogs called with empty or null entries.");
+            return WriteLogResponse.newBuilder().setStatus("success").setMessage("No system logs provided to write").build();
+        }
+        return goApiClient.callGrpc(GoServiceEnum.LOG_SERVICE, channel -> {
+            final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel);
+            final org.secretflow.v1alpha1.log.WriteSysLogRequest.Builder grpcRequestBuilder =
+                    org.secretflow.v1alpha1.log.WriteSysLogRequest.newBuilder();
+
+            request.getLogEntries().forEach(entry -> {
+                org.secretflow.v1alpha1.log.SysLogEntry.Builder grpcEntryBuilder =
+                        org.secretflow.v1alpha1.log.SysLogEntry.newBuilder();
+                if (entry.getThread() != null) grpcEntryBuilder.setThread(entry.getThread());
+                if (entry.getLevel() != null) grpcEntryBuilder.setLevel(entry.getLevel());
+                if (entry.getLogger() != null) grpcEntryBuilder.setLogger(entry.getLogger());
+                if (entry.getMessage() != null) grpcEntryBuilder.setMessage(entry.getMessage());
+                grpcEntryBuilder.setUserId(localNodeId);
+
+                grpcRequestBuilder.addLogEntries(grpcEntryBuilder.build());
+            });
+
+            final WriteLogResponse grpcResponse = stub.writeSysLog(grpcRequestBuilder.build());
+            logger.info("System logs written via gRPC: {}", grpcResponse.getMessage());
+            return grpcResponse;
         });
     }
 
     public GoApiClient getGoApiClient() {
         return goApiClient;
     }
-
-    /**
-    @Override 
-    public GetLogsResponse getLogs(GetLogsRequest request) {
-        try {
-            // 请求 Go 服务并获取响应
-            GetLogsResponse response = goApiClient.post(
-                    GoServiceEnum.LOG_SERVICE,
-                    "/api/logs",
-                    request,
-                    GetLogsResponse.class,
-                    null
-            ).block();
-
-            // 状态检查
-            if (response.getStatus() == null || response.getStatus().getCode() != 0) {
-                String errorMsg = response.getStatus() != null ? response.getStatus().getMsg() : "Unknown error";
-                logger.error("Failed to fetch logs. Status: {}", errorMsg);
-                return GetLogsResponse.error(response.getStatus().getCode(), errorMsg);
-            }
-
-            // 构建并返回成功响应
-            GetLogsResponse finalResponse = GetLogsResponse.success(response.getData());
-            finalResponse.getData().setTotalCount(response.getData().getTotalCount());
-
-            return finalResponse;
-
-        } catch (Exception ex) {
-            logger.error("Failed to stream logs from Go API", ex);
-            return GetLogsResponse.error(-1, "Failed to fetch logs. Please try again later.");
-        }
-    }
-
-    @Override
-    public void writeLogs(WriteLogsRequest request) {
-        try {
-            // 获取并发写入的日志数据
-            Flux<WriteLogsRequest.LogEntry> logEntries = Flux.fromIterable(request.getLogEntries());
-    
-            // 并发提交日志到 Go 服务
-            logEntries
-                .flatMap(logEntry -> sendLogToGo(logEntry)) // 并发提交每一条日志
-                .subscribe();  // 使用 subscribe 进行异步处理
-            // 不关心结果，直接返回
-        } catch (Exception ex) {
-            // 只记录错误，不需要返回任何响应
-            logger.error("Error occurred while writing logs: ", ex);
-        }
-    }
-
-    public <T> Mono<T> post(GoServiceEnum serviceEnum, String path, Object requestBody, Class<T> responseType,
-            Consumer<T> streamHandler) {
-        return goApiClient.post(serviceEnum, path, requestBody, responseType, streamHandler);
-    }
-
-    public <T> Mono<T> get(GoServiceEnum serviceEnum, String path, Class<T> responseType) {
-        return goApiClient.get(serviceEnum, path, responseType);
-    }
-
-    // 将日志发送到 Go 服务
-    private Mono<Void> sendLogToGo(WriteLogsRequest.LogEntry logEntry) {
-        Gson gson = new Gson(); // 使用 Gson 序列化为 JSON
-        logger.info("Sending log entry to Go service: {}", gson.toJson(logEntry));
-        return goApiClient.post(
-                GoServiceEnum.LOG_SERVICE,
-                "/api/logs/write", // Go 服务的日志写入接口
-                logEntry,
-                Void.class,  // 响应类型为 Void
-                null
-        ).then();
-    }
-
-    public GoApiClient getGoApiClient() {
-        return goApiClient;
-    }
-    **/
-
 }

@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: log-system
+  labels:
+    app: log-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: log-system
+  template:
+    metadata:
+      labels:
+        app: log-system
+    spec:
+      containers:
+        - name: log-system
+          image: ${YOUR_REGISTRY}/log-system:latest
+          ports:
+            - containerPort: 50052
+              name: grpc
+            - containerPort: 9001
+              name: http
+          env:
+            - name: MYSQL_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: log-system-secrets
+                  key: mysql-host
+            - name: MYSQL_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: log-system-secrets
+                  key: mysql-port
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: log-system-secrets
+                  key: mysql-user
+            - name: MYSQL_PASSWORD_ENCRYPTED
+              valueFrom:
+                secretKeyRef:
+                  name: log-system-secrets
+                  key: mysql-password-encrypted
+            - name: MYSQL_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: log-system-secrets
+                  key: mysql-database
+            - name: ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: log-system-secrets
+                  key: encryption-key
+          resources:
+            limits:
+              cpu: "1"
+              memory: "512Mi"
+            requests:
+              cpu: "0.5"
+              memory: "256Mi"
+          readinessProbe:
+            tcpSocket:
+              port: 50052
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 50052
+            initialDelaySeconds: 15
+            periodSeconds: 20 
