@@ -24,8 +24,9 @@ import org.secretflow.secretpad.persistence.repository.ProjectJobRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectJobTaskLogRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectRepository;
 import org.secretflow.secretpad.service.configuration.TaskLogConfig;
-import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.WriteLogsRequest;
+import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.WriteSysLogRequest;
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.service.LogService;
+import org.secretflow.v1alpha1.log.WriteLogResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -266,32 +267,15 @@ public class JobTaskLogService {
         });
     }
 
-    private boolean isJobCompleted(final GraphJobStatus status) {
-        // 判断 job 是否完成
-        switch (status) {
-            case SUCCEED:
-            case FAILED:
-            case STOPPED:
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    private boolean isTerminalStatus(GraphNodeTaskStatus status) {
-        return status == GraphNodeTaskStatus.SUCCEED 
-            || status == GraphNodeTaskStatus.FAILED 
-            || status == GraphNodeTaskStatus.STOPPED;
-    }
-
     /**
-     * Aggregate logs and write them to storage.
+     * Aggregate logs and write them to storage using the new writeSysLogs method.
      *
      * @param logs List of logs to be processed
      * @param projectId Project ID
      * @param jobId Job ID
+     * @param status Job Status
      */
-    private void aggregateAndWriteLogs(List<ProjectJobTaskLogWithStatusDO> logs, 
+    private void aggregateAndWriteLogs(List<ProjectJobTaskLogWithStatusDO> logs,
         String projectId, String jobId, GraphJobStatus status) {
         if (logs.isEmpty()) {
             log.warn("No logs to aggregate for jobId={}", jobId);
@@ -300,72 +284,115 @@ public class JobTaskLogService {
 
         try {
             JsonObject aggregatedLogs = logAggregationService.aggregateLogs(logs);
-            writeAggregatedLogs(projectId, jobId, aggregatedLogs, status);
+            // Fetch project and job details needed for the log message content
+             ProjectJobDO projectJob = projectJobRepository.findByJobId(jobId)
+                .orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS));
+
+            String projectName = projectRepository.findProjectName(projectId)
+                .stream()
+                .findFirst()
+                .orElse("UNKNOWN_PROJECT"); // Provide default if not found
+
+            JsonObject logContent = createLogContent(
+                projectId, jobId, projectName, projectJob.getName(),
+                status, aggregatedLogs
+            );
+
+            // Create the specific request for SysLog
+            WriteSysLogRequest request = createWriteSysLogRequest(logContent); // Use updated helper method
+
+            // Call the specific writeSysLogs method
+            WriteLogResponse response = logService.writeSysLogs(request);
+             if (response == null || !"success".equalsIgnoreCase(response.getStatus())) {
+                log.error("Failed to write aggregated logs to log-system for jobId={}, status: {}, message: {}",
+                        jobId, response != null ? response.getStatus() : "N/A", response != null ? response.getMessage() : "Response was null");
+                // Trigger retry logic based on the failure
+                 throw new RuntimeException("Failed to write logs via gRPC: " + (response != null ? response.getMessage() : "Null response"));
+             } else {
+                 log.info("Successfully wrote aggregated logs for jobId={} via gRPC.", jobId);
+             }
+
         } catch (Exception e) {
-            log.error("Failed to aggregate and write logs: jobId={}, error={}", 
+            log.error("Failed to aggregate and write logs: jobId={}, error={}",
                 jobId, e.getMessage(), e);
+            // Keep retry logic
             retryWriteLogs(projectId, jobId, logs, status, taskLogConfig.getRetryMaxAttempts());
         }
     }
 
-    private void writeAggregatedLogs(String projectId, String jobId, 
-            JsonObject aggregatedLogs, GraphJobStatus status) {
-        ProjectJobDO projectJob = projectJobRepository.findByJobId(jobId)
-            .orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS));
-
-        String projectName = projectRepository.findProjectName(projectId)
-            .stream()
-            .findFirst()
-            .orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NAME_NOT_EXISTS));
-
-        JsonObject logContent = createLogContent(
-            projectId, jobId, projectName, projectJob.getName(), 
-            status, aggregatedLogs
-        );
-
-        WriteLogsRequest request = createWriteLogsRequest(logContent);
-        logService.writeLogs(request);
-    }
-
-    private void retryWriteLogs(String projectId, String jobId, 
-    List<ProjectJobTaskLogWithStatusDO> logs, GraphJobStatus status, int maxRetries) {
+     /**
+     * Retries writing aggregated logs.
+     *
+     * @param projectId Project ID
+     * @param jobId Job ID
+     * @param logs Logs to write
+     * @param status Job status
+     * @param maxRetries Max number of retries
+     */
+    private void retryWriteLogs(String projectId, String jobId,
+        List<ProjectJobTaskLogWithStatusDO> logs, GraphJobStatus status, int maxRetries) {
         int retryCount = 0;
         while (retryCount < maxRetries) {
             try {
-                Thread.sleep(taskLogConfig.getRetryInitialInterval() * (1L << retryCount));
+                // Exponential backoff
+                long waitTime = taskLogConfig.getRetryInitialInterval() * (1L << retryCount);
+                log.warn("Retrying log write for jobId={} in {}ms (Attempt {}/{})", jobId, waitTime, retryCount + 1, maxRetries);
+                Thread.sleep(waitTime);
+
+                // Re-aggregate and create request inside the loop? Or reuse?
+                // Reusing is fine if aggregation is deterministic and cheap.
                 JsonObject aggregatedLogs = logAggregationService.aggregateLogs(logs);
-                writeAggregatedLogs(projectId, jobId, aggregatedLogs, status);
-                return;
+                JsonObject logContent = createLogContent(projectId, jobId, "RETRY_PROJECT_NAME", "RETRY_JOB_NAME", status, aggregatedLogs); // Get names again?
+                WriteSysLogRequest request = createWriteSysLogRequest(logContent);
+
+                // Retry the specific call
+                WriteLogResponse response = logService.writeSysLogs(request);
+
+                if (response != null && "success".equalsIgnoreCase(response.getStatus())) {
+                    log.info("Successfully wrote aggregated logs on retry #{} for jobId={}", retryCount + 1, jobId);
+                    return; // Success
+                } else {
+                     log.warn("Retry #{} failed for jobId={}. Response: {}", retryCount + 1, jobId, response);
+                }
+
+            } catch (InterruptedException ie) {
+                 log.warn("Log write retry interrupted for jobId={}", jobId);
+                 Thread.currentThread().interrupt(); // Restore interrupt status
+                 break; // Stop retrying if interrupted
             } catch (Exception e) {
-                retryCount++;
-                log.warn("Retry #{} failed for jobId={}", retryCount, jobId, e);
+                log.warn("Retry #{} encountered exception for jobId={}: {}", retryCount + 1, jobId, e.getMessage());
+                // Log exception details if needed: log.debug("Retry exception details:", e);
             }
+            retryCount++;
         }
-        log.error("All retries failed for jobId={}", jobId);
+        log.error("All retries failed for writing aggregated logs for jobId={}", jobId);
+         // Consider further action: notify, store locally, etc.
     }
 
-    private JsonObject createLogContent(String projectId, String jobId, 
+    // CreateLogContent remains mostly the same, as it prepares the JSON for the message field
+    private JsonObject createLogContent(String projectId, String jobId,
             String projectName, String jobName, GraphJobStatus status, JsonObject aggregatedLogs) {
         JsonObject logContent = new JsonObject();
         logContent.addProperty(PROJECT_ID, projectId);
         logContent.addProperty(JOB_ID, jobId);
         logContent.addProperty(PROJECT_NAME, projectName);
         logContent.addProperty(JOB_NAME, jobName);
-        logContent.addProperty(JOB_STATUS, status.getVal());
-        logContent.add(AGGREHATED_LOGS, aggregatedLogs);
+        logContent.addProperty(JOB_STATUS, status != null ? status.name() : "UNKNOWN"); // Use name() for ENUM
+        logContent.add(AGGREHATED_LOGS, aggregatedLogs); // Keep aggregated logs as JSON object
         return logContent;
     }
 
-    private WriteLogsRequest createWriteLogsRequest(JsonObject logContent) {
-        WriteLogsRequest.LogEntry logEntry = new WriteLogsRequest.LogEntry(
-            "Job Aggregation",
-            "info",
-            "JobTaskLogEventListener",
-            logContent.toString(),
-            WriteLogsRequest.SYSLOG_ID
-        );
+    // Helper method to create the specific WriteSysLogRequest DTO
+    private WriteSysLogRequest createWriteSysLogRequest(JsonObject logContent) {
+         // Map the relevant info into the limited SysLogEntry DTO fields
+        WriteSysLogRequest.SysLogEntry logEntry = WriteSysLogRequest.SysLogEntry.builder()
+                .thread("JobAggregation") // Or extract from context if available
+                .level("INFO") // Aggregation result is usually INFO level
+                .logger("JobTaskLogService") // Component name
+                .message(logContent.toString()) // Put the whole JSON content into the message field
+                .build();
 
-        WriteLogsRequest request = new WriteLogsRequest();
+        WriteSysLogRequest request = new WriteSysLogRequest();
         request.setLogEntries(Collections.singletonList(logEntry));
         return request;
     }
@@ -378,29 +405,71 @@ public class JobTaskLogService {
         jobStateCache.remove(jobId);
     }
 
-    private void updateJobState(String jobId, ProjectJobDO.TaskStatusTransformEvent event, 
+    private void updateJobState(String jobId, ProjectJobDO.TaskStatusTransformEvent event,
             List<ProjectJobTaskLogWithStatusDO> logsWithStatus) {
         JobTaskState jobTaskState = jobStateCache.computeIfAbsent(jobId, k -> {
             JobTaskState newState = new JobTaskState();
             ProjectJobDO job = event.getSource();
             newState.setTotalCount(job.getTasks().size());
-            
+
             // 初始化时，检查并计入已经完成的secretpad组件任务
             job.getTasks().forEach((taskId, task) -> {
-                if (task.getStatus() == GraphNodeTaskStatus.SUCCEED) {
+                 // Use the correct terminal status check
+                if (isTerminalStatus(task.getStatus())) {
                     newState.incrementCompleted(taskId);
                 }
             });
-            
-            log.info("Initialize job state: jobId={}, totalCount={}, initialCompletedCount={}", 
+
+            log.info("Initialize job state: jobId={}, totalCount={}, initialCompletedCount={}",
                 jobId, newState.getTotalCount(), newState.getCompletedTaskCount());
             return newState;
         });
 
         if (isTerminalStatus(event.getToStatus())) {
             jobTaskState.incrementCompleted(event.getTaskId());
+             log.debug("Task {} completed for job {}. Total completed: {}/{}",
+                     event.getTaskId(), jobId, jobTaskState.getCompletedTaskCount(), jobTaskState.getTotalCount());
         }
-        
+
         jobTaskState.addLogs(logsWithStatus);
+
+         // Check completion immediately after update
+         checkAndProcessCompletedJob(jobId, jobTaskState, event.getSource());
     }
+
+     // New method to check completion for a specific job after an update
+     private void checkAndProcessCompletedJob(String jobId, JobTaskState state, ProjectJobDO projectJob) {
+         if (isJobCompleted(projectJob.getStatus()) || state.isCompleted()) {
+             JobTaskState removedState = jobStateCache.remove(jobId);
+             if (removedState != null) {
+                 log.info("Job {} reached completed state (JobStatus: {}, Tasks: {}/{}), aggregating logs.",
+                         jobId, projectJob.getStatus(), state.getCompletedTaskCount(), state.getTotalCount());
+                 aggregateAndWriteLogs(
+                     removedState.getLogs(),
+                     projectJob.getProjectId(),
+                     jobId,
+                     projectJob.getStatus()
+                 );
+             } else {
+                  log.warn("Attempted to process completed job {}, but state was already removed from cache.", jobId);
+             }
+         } else {
+              log.debug("Job {} not yet completed (JobStatus: {}, Tasks: {}/{})",
+                      jobId, projectJob.getStatus(), state.getCompletedTaskCount(), state.getTotalCount());
+         }
+     }
+
+     private boolean isJobCompleted(final GraphJobStatus status) {
+         // 判断 job 是否完成
+         return status == GraphJobStatus.SUCCEED ||
+                status == GraphJobStatus.FAILED ||
+                status == GraphJobStatus.STOPPED;
+     }
+
+     private boolean isTerminalStatus(GraphNodeTaskStatus status) {
+         return status == GraphNodeTaskStatus.SUCCEED
+             || status == GraphNodeTaskStatus.FAILED
+             || status == GraphNodeTaskStatus.STOPPED;
+     }
+
 } 

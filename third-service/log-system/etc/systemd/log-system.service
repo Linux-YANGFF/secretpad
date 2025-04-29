@@ -1,0 +1,14 @@
+[Unit]
+Description=Log System Service
+After=network.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/local/bin/log-system -f /etc/log-system/log-system.yaml
+Restart=on-failure
+Environment="LOG_LEVEL=info"
+
+[Install]
+WantedBy=multi-user.target

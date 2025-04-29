@@ -31,6 +31,10 @@ import org.secretflow.v1alpha1.kusciaapi.Job;
 import org.secretflow.secretpad.service.model.data.DownloadInfo;
 import org.secretflow.secretpad.service.model.psi.DownloadPsiResultRequest;
 import org.secretflow.secretpad.common.errorcode.DataErrorCode;
+import org.secretflow.secretpad.service.log.ExternalLogService;
+import org.springframework.context.i18n.LocaleContextHolder;
+import jakarta.annotation.Resource;
+import org.secretflow.secretpad.service.log.AdminLogParams;
 
 import java.io.*;
 import java.util.*;
@@ -95,10 +99,9 @@ public class PsiJobServiceImpl implements PsiJobService {
     private final ProjectJobLogService projectJobLogService;
     private final List<AbstractJobHandler> jobHandlers;
     private final AbstractDatatableManager datatableManager;
-
     private final EnvService envService;
-
     private final KusciaGrpcClientAdapter kusciaGrpcClientAdapter;
+    private final ExternalLogService externalLogService;
 
     @Value("${secretpad.platform-type:EDGE}")
     private String platformType;
@@ -126,7 +129,8 @@ public class PsiJobServiceImpl implements PsiJobService {
                              final List<AbstractJobHandler> jobHandlers,
                              final AbstractDatatableManager datatableManager,
                              final EnvService envService,
-                             final KusciaGrpcClientAdapter kusciaGrpcClientAdapter) {
+                             final KusciaGrpcClientAdapter kusciaGrpcClientAdapter,
+                             final ExternalLogService externalLogService) {
         this.psiProjectJobRepository = psiProjectJobRepository;
         this.psiJobConfigRepository = psiJobConfigRepository;
         this.psiDatatableRepository = psiDatatableRepository;
@@ -140,6 +144,7 @@ public class PsiJobServiceImpl implements PsiJobService {
         this.datatableManager = datatableManager;
         this.envService = envService;
         this.kusciaGrpcClientAdapter = kusciaGrpcClientAdapter;
+        this.externalLogService = externalLogService;
    }
 
    // 任务不存在的错误码
@@ -191,6 +196,16 @@ public class PsiJobServiceImpl implements PsiJobService {
                     .name(request.getName())
                     .build();
             
+            // 记录管理日志
+            externalLogService.adminLog(
+                "PSI任务创建",
+                "psi_job.create", 
+                AdminLogParams.success(AdminLogParams.OperationType.CREATE, AdminLogParams.Module.PSI)
+                    .withRequestParams(AdminLogParams.buildParamsFromRequest(request))
+                    .addRequestParam("jobId", jobId),
+                jobId
+            );
+
             LOGGER.info("PSI任务创建成功: {}", jobId);
             projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, DatatableConstants.PSI_PROJECT_ID, "PSI任务创建成功");
             return createPsiJobVO;
@@ -540,8 +555,21 @@ public class PsiJobServiceImpl implements PsiJobService {
             
             // 更新任务状态为已取消
             updateJobStatusToCanceled(jobInfo.getJob());
+
+            final PsiProjectJobDO projectJobDO = psiProjectJobRepository.findByJobId(jobId).orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId));
+            final String jobName = projectJobDO.getName();
             
-            LOGGER.info("任务[{}]已成功取消", jobId);
+            // 记录管理日志
+            externalLogService.adminLog(
+                "PSI任务取消",
+                "psi_job.cancel", 
+                AdminLogParams.success(AdminLogParams.OperationType.CANCEL, AdminLogParams.Module.PSI)
+                    .withRequestParams(AdminLogParams.buildParamsFromRequest(request))
+                    .addRequestParam("jobName", jobName),
+                jobId
+            );
+
+            LOGGER.info("PSI任务[{}]已成功取消", jobId);
             projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, DatatableConstants.PSI_PROJECT_ID, "任务已成功取消");
         } catch (final Exception e) {
             handleCancelException(jobId, e);
@@ -573,8 +601,20 @@ public class PsiJobServiceImpl implements PsiJobService {
             
             // 更新任务状态为已停止
             updateJobStatusToStopped(jobInfo.getJob());
+            final PsiProjectJobDO projectJobDO = psiProjectJobRepository.findByJobId(jobId).orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId));
+            final String jobName = projectJobDO.getName();
             
-            LOGGER.info("任务[{}]已成功停止", jobId);
+            // 记录管理日志
+            externalLogService.adminLog(
+                "PSI任务停止",
+                "psi_job.stop", 
+                AdminLogParams.success(AdminLogParams.OperationType.STOP, AdminLogParams.Module.PSI)
+                    .withRequestParams(AdminLogParams.buildParamsFromRequest(request))
+                    .addRequestParam("jobName", jobName),
+                jobId
+            );
+
+            LOGGER.info("PSI任务[{}]已成功停止", jobId);
             projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, DatatableConstants.PSI_PROJECT_ID, "任务已成功停止");
         } catch (final Exception e) {
             handleJobOperationException(jobId, e, "停止");
@@ -606,8 +646,21 @@ public class PsiJobServiceImpl implements PsiJobService {
             
             // 更新任务状态为运行中
             updateJobStatusToRunning(jobInfo.getJob());
+
+            final PsiProjectJobDO projectJobDO = psiProjectJobRepository.findByJobId(jobId).orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId));
+            final String jobName = projectJobDO.getName();
             
-            LOGGER.info("任务[{}]已成功重启", jobId);
+            // 记录管理日志
+            externalLogService.adminLog(
+                "PSI任务重启",
+                "psi_job.restart", 
+                AdminLogParams.success(AdminLogParams.OperationType.RESTART, AdminLogParams.Module.PSI)
+                    .withRequestParams(AdminLogParams.buildParamsFromRequest(request))
+                    .addRequestParam("jobName", jobName),
+                jobId
+            );
+
+            LOGGER.info("PSI任务[{}]已成功重启", jobId);
             projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, DatatableConstants.PSI_PROJECT_ID, "任务已成功重启");
         } catch (final Exception e) {
             handleJobOperationException(jobId, e, "重启");
@@ -655,6 +708,19 @@ public class PsiJobServiceImpl implements PsiJobService {
             
             // 4. 删除相关任务日志
             projectJobLogService.deleteJobLogs(jobId);
+
+            final PsiProjectJobDO projectJobDO = psiProjectJobRepository.findByJobId(jobId).orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId));
+            final String jobName = projectJobDO.getName();
+            
+            // 4. 记录管理日志
+            externalLogService.adminLog(
+                "PSI任务删除",
+                "psi_job.delete", 
+                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.PSI)
+                    .withRequestParams(AdminLogParams.buildParamsFromRequest(request))
+                    .addRequestParam("jobName", jobName),
+                jobId
+            );
             
             LOGGER.info("删除PSI任务成功: jobId={}, nodeId={}", jobId, nodeId);
             
@@ -729,6 +795,18 @@ public class PsiJobServiceImpl implements PsiJobService {
             LOGGER.error("PSI文件不存在或为目录: {}", filePath.toString());
             throw SecretpadException.of(DataErrorCode.FILE_NOT_EXISTS_ERROR, filePath.toString());
         }
+        final PsiProjectJobDO jobDO = psiProjectJobRepository.findByJobId(jobId).orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId));
+        final String jobName = jobDO.getName();
+        // 记录管理日志
+        externalLogService.adminLog(
+            "PSI任务下载",
+            "psi_job.download", 
+            AdminLogParams.success(AdminLogParams.OperationType.DOWNLOAD, AdminLogParams.Module.PSI)
+                .withRequestParams(AdminLogParams.buildParamsFromRequest(request))
+                .addRequestParam("jobName", jobName)
+                .addRequestParam("filePath", filePath.toString()),
+            jobId
+        );
 
         // 6. 创建文件输入流并返回 DownloadInfo
         try {

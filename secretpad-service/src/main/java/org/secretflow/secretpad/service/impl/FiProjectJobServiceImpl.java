@@ -24,6 +24,12 @@ import org.secretflow.v1alpha1.kusciaapi.Domaindata;
 import org.secretflow.v1alpha1.common.Common;
 import org.secretflow.v1alpha1.kusciaapi.Job;
 import org.secretflow.secretpad.kuscia.v1alpha1.service.impl.KusciaGrpcClientAdapter;
+import org.secretflow.secretpad.service.log.ExternalLogService;
+import org.springframework.context.i18n.LocaleContextHolder;
+import jakarta.annotation.Resource;
+import org.secretflow.secretpad.service.log.AdminLogParams;
+import org.secretflow.secretpad.service.log.AdminLogParams.OperationType;
+import org.secretflow.secretpad.service.log.AdminLogParams.Module;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -118,6 +124,9 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
 
     @Value("${secretpad.data.dir-path:/app/data/}")
     private String storeDir;
+
+    @Resource
+    private ExternalLogService externalLogService;
 
      // 任务不存在的错误码
     private static final int JOB_NOT_FOUND_CODE = 11202;
@@ -227,6 +236,16 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                 jobId, 
                 DatatableConstants.FI_PROJECT_ID,
                 String.format("创建联合预测任务，任务名称：%s", request.getName())
+            );
+
+            // 记录管理日志
+            externalLogService.adminLog(
+                "FI任务创建",
+                "fi_job.create", 
+                AdminLogParams.success(AdminLogParams.OperationType.CREATE, AdminLogParams.Module.FI)
+                    .withRequestParams(AdminLogParams.buildParamsFromRequest(request))
+                    .addRequestParam("jobName", request.getName()),
+                jobId
             );
 
             LOGGER.info("联合预测任务创建成功: {}", jobId);
@@ -615,6 +634,16 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             // 5. 删除相关任务日志
             projectJobLogService.deleteJobLogs(jobId);
             
+            // 6. 记录管理日志
+            externalLogService.adminLog(
+                "FI任务删除",
+                "fi_job.delete", 
+                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.FI)
+                    .withRequestParams(AdminLogParams.buildParamsFromRequest(request))
+                    .addRequestParam("jobName", jobDO.getName()),
+                jobId
+            );
+            
             LOGGER.info("删除联合预测任务成功: jobId={}, nodeId={}", jobId, nodeId);
             
         } catch (final Exception e) {
@@ -661,6 +690,16 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             
             // 更新任务状态为已取消
             updateJobStatusToCanceled(job);
+            
+            // 记录管理日志
+            externalLogService.adminLog(
+                "FI任务取消",
+                "fi_job.cancel", 
+                AdminLogParams.success(AdminLogParams.OperationType.CANCEL, AdminLogParams.Module.FI)
+                    .withRequestParams(AdminLogParams.buildParamsFromRequest(request))
+                    .addRequestParam("jobName", job.getName()),
+                jobId
+            );
             
             LOGGER.info("联合预测任务[{}]已成功取消", jobId);
             projectJobLogService.addJobLog(
@@ -743,6 +782,18 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             LOGGER.error("联合预测文件不存在或为目录: {}", filePath.toString());
             throw SecretpadException.of(DataErrorCode.FILE_NOT_EXISTS_ERROR, filePath.toString());
         }
+
+        final FiProjectJobDO job = fiProjectJobRepository.findByJobId(jobId).orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId)); 
+
+        externalLogService.adminLog(
+                "FI任务下载",
+                "fi_job.download", 
+                AdminLogParams.success(AdminLogParams.OperationType.DOWNLOAD, AdminLogParams.Module.FI)
+                    .withRequestParams(AdminLogParams.buildParamsFromRequest(request))
+                    .addRequestParam("jobName", job.getName())
+                    .addRequestParam("filePath", filePath.toString()),
+                jobId
+            );
 
         // 6. 创建文件输入流并返回 DownloadInfo
         try {
@@ -1231,8 +1282,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         if (CommonJobStatusEnum.RUNNING.name().equals(currentStatus) ||
             CommonJobStatusEnum.APPROVE.name().equals(currentStatus) ||
             CommonJobStatusEnum.CREATED.name().equals(currentStatus) ||
-            CommonJobStatusEnum.PENDING.name().equals(currentStatus) ||
-            CommonJobStatusEnum.PENDING_APPROVAL.name().equals(currentStatus)) {
+            CommonJobStatusEnum.PENDING.name().equals(currentStatus)) {
             
             LOGGER.info("任务[{}]状态为[{}]，开始调用Kuscia API取消任务", jobId, currentStatus);
             
