@@ -1497,8 +1497,8 @@ public class PsiJobServiceImpl implements PsiJobService {
         final String currentStatus = job.getStatus();
         final String jobId = job.getUpk().getJobId();
         
-        // 只有已停止的任务可以重启
-        if (!CommonJobStatusEnum.STOPPED.name().equals(currentStatus) || !CommonJobStatusEnum.FAILED.name().equals(currentStatus)) {
+        // 只有已停止或已失败的任务可以重启
+        if (!CommonJobStatusEnum.STOPPED.name().equals(currentStatus) && !CommonJobStatusEnum.FAILED.name().equals(currentStatus)) {
             LOGGER.warn("任务[{}]当前状态为[{}]，不能重启，只有已停止或已失败的任务才能重启", jobId, currentStatus);
             throw SecretpadException.of(JobErrorCode.INVALID_JOB_STATUS, 
                 "只有已停止或已失败的任务才能重启");
