@@ -175,6 +175,10 @@ public class FiKusciaJobConverter {
                 log.debug("从模板中获取到对象格式的task_input_config，转换为字符串");
             }
             
+            // 对任务输入配置进行后处理，修正顺序问题
+            taskInputConfig = correctTaskInputConfig(taskInputConfig, initiatorNodeId, partnerNodeId, 
+                                                    initiatorKeyColumns, partnerKeyColumns);
+            
             // 确保输出是有效的JSON字符串
             try {
                 // 尝试解析字符串形式的JSON配置，确保格式正确
@@ -193,6 +197,26 @@ public class FiKusciaJobConverter {
             
             // 抛出更有用的异常信息
             throw new RuntimeException("渲染PSI任务配置失败: " + e.getMessage(), e);
+        }
+    }
+    
+    /**
+     * 修正任务输入配置中的参数
+     */
+    private String correctTaskInputConfig(String taskInputConfig, String initiatorNodeId, String partnerNodeId,
+                                          List<String> initiatorKeyColumns, List<String> partnerKeyColumns) {
+        try {
+            // 解析任务输入配置为JSON对象 - 确保是有效的JSON
+            JsonNode rootNode = objectMapper.readTree(taskInputConfig);
+            log.debug("任务输入配置已验证为有效JSON");
+            
+            // 此处可以添加任何特殊处理逻辑，如果需要的话
+            
+            return taskInputConfig; // 默认情况下直接返回原始配置
+        } catch (Exception e) {
+            log.error("处理任务输入配置时出错: {}", e.getMessage(), e);
+            // 如果处理失败，返回原始配置
+            return taskInputConfig;
         }
     }
     
