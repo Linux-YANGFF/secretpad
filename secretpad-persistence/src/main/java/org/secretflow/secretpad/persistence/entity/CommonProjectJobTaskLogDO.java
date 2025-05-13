@@ -1,10 +1,10 @@
 package org.secretflow.secretpad.persistence.entity;
 
+import org.secretflow.secretpad.persistence.converter.SqliteLocalDateTimeConverter;
+
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.annotation.LastModifiedDate;
 
 /**
  * 项目任务日志实体类
@@ -12,31 +12,27 @@ import org.springframework.data.annotation.LastModifiedDate;
  * @author yangfangfan
  * @date 2025/03/26
  */
-@Data
 @Entity
-@Builder
+@Builder(toBuilder = true)
 @AllArgsConstructor
 @NoArgsConstructor
+@Setter
+@Getter
 @Table(name = "common_project_job_task_log")
-public class CommonProjectJobTaskLogDO{
+@ToString
+public class CommonProjectJobTaskLogDO extends BaseAggregationRoot<CommonProjectJobTaskLogDO> {
     
     /**
-     * 主键ID（自增）
+     * 主键ID
      */
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "id") 
+    @Column(name = "id")
     private Long logId;
-    
-    /**
-     * 项目ID
-     */
+
     @Column(name = "project_id", nullable = false)
     private String projectId;
-    
-    /**
-     * 任务ID
-     */
+
     @Column(name = "job_id", nullable = false)
     private String jobId;
     
@@ -50,6 +46,7 @@ public class CommonProjectJobTaskLogDO{
      * 日志时间
      */
     @Column(name = "log_time")
+    @Convert(converter = SqliteLocalDateTimeConverter.class)
     private LocalDateTime logTime;
     
     /**
@@ -58,23 +55,17 @@ public class CommonProjectJobTaskLogDO{
     @Column(name = "log_message", columnDefinition = "TEXT")
     private String logMessage;
     
-    /**
-     * 是否删除标记
-     */
-    @Column(name = "is_deleted")
-    private Boolean isDeleted = false;
     
-    /**
-     * 创建时间
-     */
-    @Column(name = "gmt_create", updatable = false)
-    @CreatedDate
-    private LocalDateTime gmtCreate;
+    @Override
+    public String getProjectId() {
+        return this.projectId;
+    }
     
-    /**
-     * 修改时间
-     */
-    @Column(name = "gmt_modified")
-    @LastModifiedDate
-    private LocalDateTime gmtModified;
+    @Override
+    public String getNodeId() {
+        // 日志不需要特定节点，返回null表示所有节点都需要同步
+        return null;
+    }   
+
+
 } 

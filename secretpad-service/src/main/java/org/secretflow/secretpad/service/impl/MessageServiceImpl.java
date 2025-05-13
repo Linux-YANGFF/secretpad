@@ -181,21 +181,6 @@ public class MessageServiceImpl implements MessageService {
                 voteRequestRepository.saveAndFlush(voteRequestDO);
             }
         }
-
-        String type = voteInviteDO.getType();
-        if (VoteTypeEnum.valueOf(type).equals(VoteTypeEnum.COMMON_JOB_CREATE)) {
-            Optional<CommonProjectApprovalConfigDO> commonProjectApprovalConfigDOOptional = commonProjectApprovalConfigRepository.findByVoteId(voteId);
-            if (commonProjectApprovalConfigDOOptional.isPresent()) {
-                CommonProjectApprovalConfigDO commonProjectApprovalConfigDO = commonProjectApprovalConfigDOOptional.get();
-                String jobId = commonProjectApprovalConfigDO.getJobId();
-                String safeProjectId = commonProjectApprovalConfigDO.getProjectId();
-                if (DatatableConstants.PSI_PROJECT_ID.equals(safeProjectId)) {
-                    projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, safeProjectId, String.format("PSI任务审批通过，准备启动"));
-                } else if (DatatableConstants.FI_PROJECT_ID.equals(safeProjectId)) {
-                    projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, safeProjectId, String.format("联合预测任务审批通过，准备启动"));
-                }
-            }
-        }
     }
 
     private void identityVerification(String ownerId) {

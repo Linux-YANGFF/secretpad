@@ -1,7 +1,9 @@
 package org.secretflow.secretpad.manager.integration.job;
 
 import org.secretflow.secretpad.common.util.ProtoUtils;
+import org.secretflow.secretpad.persistence.entity.FiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
+import org.secretflow.secretpad.persistence.entity.PsiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.PsiProjectJobDO;
 import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
 import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
@@ -15,6 +17,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -44,6 +47,9 @@ public class PsiJobSyncProcessor {
     
     @Resource
     private ApplicationEventPublisher eventPublisher;
+    
+    @Value("${secretpad.node-id:}")
+    private String nodeId;
     
     // 任务类型标识
     private static final String TYPE_PSI = "PSI";
@@ -112,7 +118,21 @@ public class PsiJobSyncProcessor {
         // 检查任务是否已经处于终态，避免重复处理
         if (CommonJobStatusEnum.SUCCEED.name().equals(psiJob.getStatus()) 
                 || CommonJobStatusEnum.FAILED.name().equals(psiJob.getStatus())) {
-            log.debug("PSI任务已处于终态，跳过更新: jobId={}, currentStatus={}", jobId, psiJob.getStatus());
+            log.info("PSI任务已处于终态，跳过更新: jobId={}, currentStatus={}", jobId, psiJob.getStatus());
+            return true;
+        }
+        
+        // 检查当前节点是否为发起方，只有发起方才处理状态更新
+        Optional<PsiJobConfigDO> configOpt = psiJobConfigRepository.findByJobId(jobId);
+        if (configOpt.isEmpty()) {
+            log.warn("找不到PSI任务配置: jobId={}", jobId);
+            return false;
+        }
+        
+        PsiJobConfigDO config = configOpt.get();
+        if (!nodeId.equals(config.getInitiatorNodeId())) {
+            log.debug("当前节点不是发起方，跳过状态更新: jobId={}, initiator={}, currentNode={}", 
+                jobId, config.getInitiatorNodeId(), nodeId);
             return true;
         }
         
@@ -156,6 +176,20 @@ public class PsiJobSyncProcessor {
         //     log.info("联合预测任务PSI阶段已处于终态，跳过更新: jobId={}, currentStatus={}", jobId, fiJob.getStatus());
         //     return true;
         // }
+        
+        // 检查当前节点是否为发起方，只有发起方才处理状态更新
+        Optional<FiJobConfigDO> configOpt = fiJobConfigRepository.findByJobId(jobId);
+        if (configOpt.isEmpty()) {
+            log.warn("找不到联合预测任务配置: jobId={}", jobId);
+            return false;
+        }
+        
+        FiJobConfigDO config = configOpt.get();
+        if (!nodeId.equals(config.getInitiatorNodeId())) {
+            log.debug("当前节点不是发起方，跳过状态更新: jobId={}, initiator={}, currentNode={}", 
+                jobId, config.getInitiatorNodeId(), nodeId);
+            return true;
+        }
         
         log.info("处理联合预测任务PSI阶段状态更新: jobId={}, event={}", jobId, ProtoUtils.toJsonString(response));
         
@@ -261,12 +295,12 @@ public class PsiJobSyncProcessor {
                 psiJob.setErrMsg(errMsg);
             }
 
-            psiProjectJobRepository.save(psiJob);
-            
             // 发布任务状态变更事件
             final PsiProjectJobDO.StatusChangeEvent event = 
                     new PsiProjectJobDO.StatusChangeEvent(psiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
             eventPublisher.publishEvent(event);
+            
+            psiProjectJobRepository.save(psiJob);
             
             log.info("PSI任务状态已更新: jobId={}, fromStatus={}, toStatus={}", 
                 jobId, oldStatus, newStatus);
@@ -300,7 +334,7 @@ public class PsiJobSyncProcessor {
         // 获取任务结束时间
         final boolean hasEndTime = !Strings.isNullOrEmpty(kusciaJobStatus.getEndTime());
         
-        // 如果是终态（成功=FI_PSI_COMPLETED或失败）且没有结束时间，则不更新状态
+        // 如果是终态（成功=FI_PSI_COMPLETED或失败）且有结束时间，则更新状态
         if ((CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(newStatus) || 
              CommonJobStatusEnum.FAILED.name().equals(newStatus)) && hasEndTime) {
             // 更新状态
@@ -315,15 +349,14 @@ public class PsiJobSyncProcessor {
 
             // 更新任务信息
             fiProjectJobRepository.save(fiJob);
+            
             log.info("联合预测PSI阶段状态已更新: jobId={}, fromStatus={}, toStatus={}", 
                     jobId, oldStatus, newStatus);
 
             // 发布任务状态变更事件
             final FiProjectJobDO.StatusChangeEvent event = 
-                    new FiProjectJobDO.StatusChangeEvent(fiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
+            new FiProjectJobDO.StatusChangeEvent(fiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
             eventPublisher.publishEvent(event);
-            log.debug("已发布联合预测PSI阶段状态变更事件: jobId={}, fromStatus={}, toStatus={}", 
-                    jobId, oldStatus, newStatus);
         }
     }
 

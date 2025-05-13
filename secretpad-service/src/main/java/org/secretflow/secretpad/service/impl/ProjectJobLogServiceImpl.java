@@ -56,9 +56,6 @@ public class ProjectJobLogServiceImpl implements ProjectJobLogService {
                 .logLevel(logLevel)
                 .logTime(now)
                 .logMessage(logMessage)
-                .isDeleted(false)
-                .gmtCreate(now)
-                .gmtModified(now)
                 .build();
         
         // 每次调用都会创建新记录
@@ -67,7 +64,7 @@ public class ProjectJobLogServiceImpl implements ProjectJobLogService {
 
     @Override
     public List<CommonProjectJobTaskLogDO> getJobLogs(final String jobId) {
-        return commonProjectJobTaskLogRepository.findByJobIdOrderByGmtCreateAsc(jobId);
+        return commonProjectJobTaskLogRepository.findByJobIdNative(jobId);
     }
     
     @Override

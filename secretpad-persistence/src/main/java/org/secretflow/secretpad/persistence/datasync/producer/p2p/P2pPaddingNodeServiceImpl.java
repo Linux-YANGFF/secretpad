@@ -32,6 +32,7 @@ import org.secretflow.secretpad.persistence.repository.FiDatatableRepository;
 import org.secretflow.secretpad.persistence.repository.FiFeatureDatatableRepository;
 import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
 import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
+import org.secretflow.secretpad.persistence.datasync.constants.LogProjectTypeConstants;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -107,6 +108,29 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
         if (event.getSource() instanceof PsiJobConfigDO) {
             PsiJobConfigDO source = (PsiJobConfigDO) event.getSource();
             nodeIds = nodeRepository.findInstIdsByNodeIds(source.getNodeIds());
+        }
+
+        if (event.getSource() instanceof CommonProjectJobTaskLogDO) {
+            CommonProjectJobTaskLogDO source = (CommonProjectJobTaskLogDO) event.getSource();
+            List<String> logNodeIds = null;
+            switch (event.getProjectId()) {
+                case LogProjectTypeConstants.PSI_PROJECT_ID:
+                    logNodeIds = psiJobConfigRepository.findByJobId(source.getJobId())
+                        .map(PsiJobConfigDO::getNodeIds)
+                        .orElse(Collections.emptyList());
+                    break;
+                case LogProjectTypeConstants.FI_PROJECT_ID:
+                    logNodeIds = fiJobConfigRepository.findByJobId(source.getJobId())
+                        .map(FiJobConfigDO::getNodeIds)
+                        .orElse(Collections.emptyList());
+                    break;
+                default:
+                    log.warn("不支持的日志项目类型: {}", event.getProjectId());
+                    break;
+            }
+            if (!CollectionUtils.isEmpty(logNodeIds)) {
+                nodeIds.addAll(nodeRepository.findInstIdsByNodeIds(logNodeIds));
+            }
         }
         
         // 处理删除操作的特殊情况，避免查询已删除的数据

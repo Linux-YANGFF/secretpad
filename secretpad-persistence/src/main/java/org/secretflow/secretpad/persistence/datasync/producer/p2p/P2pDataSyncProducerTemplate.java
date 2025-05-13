@@ -27,6 +27,7 @@ import org.secretflow.secretpad.persistence.model.DbChangeAction;
 import org.secretflow.secretpad.persistence.model.GraphJobStatus;
 import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
 import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
+import org.secretflow.secretpad.persistence.datasync.constants.LogProjectTypeConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.scheduling.annotation.Async;
@@ -84,6 +85,7 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             case "FiFeatureDatatableDO" -> filterFiFeatureDatatableDO(event);
             case "FiProjectJobDO" -> filterFiProjectJobDO(event);
             case "FiJobConfigDO" -> filterFiJobConfigDO(event);
+            case "CommonProjectJobTaskLogDO" -> filterCommonProjectJobTaskLogDO(event);
             default -> false;
         };
     }
@@ -104,7 +106,6 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             log.debug("after paddingNodes data:{} action:{} projectId: {} nodeIds: {}", event.getDType(), event.getAction(), event.getProjectId(), event.getNodeIds());
             if (PlatformTypeEnum.valueOf(platformType).equals(PlatformTypeEnum.AUTONOMY) && !filter(event)) {
                 log.debug("start to push, event.nodeIds: {}", event.getNodeIds());
-                log.debug("Pushing event to buffer: {}", event);
                 dataSyncDataBufferTemplate.push(event);
             }
         } catch (Exception e) {
@@ -341,6 +342,20 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
     private boolean filterFiJobConfigDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
         FiJobConfigDO source = (FiJobConfigDO) event.getSource();
         String nodeId = source.getNodeId();
+        return !nodeIds.contains(nodeId);
+    }
+
+    private boolean filterCommonProjectJobTaskLogDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        CommonProjectJobTaskLogDO source = (CommonProjectJobTaskLogDO) event.getSource();
+        String nodeId = null;
+        switch (event.getProjectId()) {
+            case LogProjectTypeConstants.PSI_PROJECT_ID:
+                nodeId = psiJobConfigRepository.findByJobId(source.getJobId()).map(PsiJobConfigDO::getNodeId).orElse(null);
+                break;
+            case LogProjectTypeConstants.FI_PROJECT_ID:
+                nodeId = fiJobConfigRepository.findByJobId(source.getJobId()).map(FiJobConfigDO::getNodeId).orElse(null);
+                break;
+        }
         return !nodeIds.contains(nodeId);
     }
     

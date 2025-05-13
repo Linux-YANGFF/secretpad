@@ -118,8 +118,9 @@ public class EntityChangeListener {
         private List<String> nodeIds;
 
         private T source;
-    
 
+        private String jobId;
+    
         private DbChangeEvent(T source) {
             this.source = source;
         }

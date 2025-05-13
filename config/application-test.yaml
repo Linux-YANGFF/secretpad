@@ -56,4 +56,4 @@ data:
     - org.secretflow.secretpad.persistence.entity.FiFeatureDatatableDO
     - org.secretflow.secretpad.persistence.entity.FiProjectJobDO
     - org.secretflow.secretpad.persistence.entity.FiJobConfigDO
-    
+    - org.secretflow.secretpad.persistence.entity.CommonProjectJobTaskLogDO

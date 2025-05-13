@@ -20,8 +20,13 @@ import com.google.common.base.Strings;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 
 /**
  * Interconvert Sqlite between LocalDateTime and String
@@ -60,6 +65,23 @@ public class SqliteLocalDateTimeConverter implements AttributeConverter<LocalDat
         if (Strings.isNullOrEmpty(s)) {
             return null;
         }
-        return LocalDateTime.parse(s, SQLITE_DATETIME_FORMATTER);
+        
+        // 尝试解析时间戳（数字格式）
+        if (StringUtils.isNumeric(s)) {
+            try {
+                // 将毫秒时间戳转换为LocalDateTime
+                long timestamp = Long.parseLong(s);
+                return LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault());
+            } catch (NumberFormatException e) {
+                // 无法解析为数字，尝试下一种格式
+            }
+        }
+        
+        // 尝试使用标准日期时间格式解析
+        try {
+            return LocalDateTime.parse(s, SQLITE_DATETIME_FORMATTER);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("无法将值 '" + s + "' 转换为LocalDateTime", e);
+        }
     }
 }

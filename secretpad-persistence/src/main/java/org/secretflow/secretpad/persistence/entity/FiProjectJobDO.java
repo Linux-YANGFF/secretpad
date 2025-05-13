@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
  * @date 2025/04/20
  */
 @Entity
-@Builder
+@Builder(toBuilder = true)
 @AllArgsConstructor
 @NoArgsConstructor
 @Setter
@@ -27,7 +27,7 @@ import java.time.LocalDateTime;
 @Table(name = "fi_project_job")
 @ToString
 public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
-    
+
     @EmbeddedId
     private UPK upk;
     
@@ -48,11 +48,12 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
     
     @Column(name = "finished_time")
     private LocalDateTime finishedTime;
-
+    
     public boolean isFinished() {
-        return CommonJobStatusEnum.SUCCEED.name().equals(this.status) 
-        || CommonJobStatusEnum.FAILED.name().equals(this.status) 
-        || CommonJobStatusEnum.STOPPED.name().equals(this.status);
+        return CommonJobStatusEnum.SUCCEED.name().equals(this.status) || 
+               CommonJobStatusEnum.FAILED.name().equals(this.status) || 
+               CommonJobStatusEnum.STOPPED.name().equals(this.status) ||
+               CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(this.status);
     }
     
     /**
@@ -75,6 +76,7 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
     public String getDesc() {
         return description;
     }
+
 
     @Getter
     @Setter

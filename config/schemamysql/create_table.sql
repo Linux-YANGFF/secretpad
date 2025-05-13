@@ -777,7 +777,6 @@ CREATE TABLE IF NOT EXISTS `psi_project_job` (
     `err_msg`           TEXT,                                        -- 错误信息
     `start_time`        DATETIME DEFAULT NULL,                       -- 开始时间
     `finished_time`     DATETIME DEFAULT NULL,                       -- 完成时间
-    `deleted_by_nodes` TEXT DEFAULT '[]' NOT NULL,                   -- 删除节点
     `is_deleted`        TINYINT(1) DEFAULT '0' NOT NULL,             -- 删除标记
     `gmt_create`        DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
     `gmt_modified`      DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL  -- 修改时间
@@ -833,7 +832,6 @@ create table if not exists `common_project_approval_config`
     `project_id`     varchar(64) default null, -- projectID
     `job_id`         varchar(64) default null, -- job id
     `invite_node_id` varchar(64) default null,
-    `participant_node_info` text default null,
     `is_deleted`     tinyint(1) default '0' not null, -- delete flag
     `gmt_create`     datetime default current_timestamp not null,
     `gmt_modified`   datetime default current_timestamp not null
@@ -849,6 +847,7 @@ CREATE TABLE IF NOT EXISTS `fi_project_job` (
     `err_msg`           TEXT,                                        -- 错误信息
     `start_time`        DATETIME DEFAULT NULL,                       -- 开始时间
     `finished_time`     DATETIME DEFAULT NULL,                       -- 完成时间
+    `processed_by_nodes` TEXT DEFAULT '[]' NOT NULL,                 -- 处理节点
     `is_deleted`        TINYINT(1) DEFAULT '0' NOT NULL,             -- 删除标记
     `gmt_create`        DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
     `gmt_modified`      DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL  -- 修改时间

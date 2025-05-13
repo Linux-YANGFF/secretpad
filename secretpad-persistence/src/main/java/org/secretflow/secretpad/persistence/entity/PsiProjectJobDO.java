@@ -11,6 +11,11 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * PSI项目任务实体类
@@ -19,7 +24,7 @@ import java.time.LocalDateTime;
  * @date 2025/03/12
  */
 @Entity
-@Builder
+@Builder(toBuilder = true)
 @AllArgsConstructor
 @NoArgsConstructor
 @Setter
@@ -27,6 +32,8 @@ import java.time.LocalDateTime;
 @Table(name = "psi_project_job")
 @ToString
 public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
+    
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     
     @EmbeddedId
     private UPK upk;
@@ -50,7 +57,9 @@ public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
     private LocalDateTime finishedTime;
 
     public boolean isFinished() {
-        return CommonJobStatusEnum.SUCCEED.name().equals(this.status) || CommonJobStatusEnum.FAILED.name().equals(this.status) || CommonJobStatusEnum.STOPPED.name().equals(this.status);
+        return CommonJobStatusEnum.SUCCEED.name().equals(this.status) || 
+               CommonJobStatusEnum.FAILED.name().equals(this.status) || 
+               CommonJobStatusEnum.STOPPED.name().equals(this.status);
     }
 
     @Getter
