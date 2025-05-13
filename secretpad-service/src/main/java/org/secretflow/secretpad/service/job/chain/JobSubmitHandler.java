@@ -81,6 +81,9 @@ public class JobSubmitHandler extends AbstractJobHandler {
     public void doHandler(String jobId, String projectId) {
         log.info("开始提交任务: {}, 项目类型: {}", jobId, projectId);
 
+        // 记录当前状态用于事件发布
+        String fromStatus = null;
+
         // 如果任务已完成，跳过处理
         if (JobContext.isAlreadyCompleted()) {
             log.info("任务已完成，跳过提交处理: {}", jobId);
@@ -94,9 +97,21 @@ public class JobSubmitHandler extends AbstractJobHandler {
 
         try {
             if (DatatableConstants.PSI_PROJECT_ID.equals(projectId)) {
+                // 获取PSI任务原始状态
+                Optional<PsiProjectJobDO> psiJobOptional = psiProjectJobRepository.findByJobId(jobId);
+                if (psiJobOptional.isPresent()) {
+                    fromStatus = psiJobOptional.get().getStatus();
+                }
+                
                 // 处理PSI任务
                 handlePsiJob(jobId);
             } else if (DatatableConstants.FI_PROJECT_ID.equals(projectId)) {
+                // 获取FI任务原始状态
+                Optional<FiProjectJobDO> fiJobOptional = fiProjectJobRepository.findByJobId(jobId);
+                if (fiJobOptional.isPresent()) {
+                    fromStatus = fiJobOptional.get().getStatus();
+                }
+                
                 // 处理联合预测任务
                 handleFiJob(jobId);
             } else {
@@ -110,7 +125,61 @@ public class JobSubmitHandler extends AbstractJobHandler {
             }
         } catch (Exception e) {
             log.error("提交任务失败: {}", e.getMessage(), e);
-            throw SecretpadException.of(JobErrorCode.JOB_START_ERROR, e.getMessage());
+            
+            String errorMsg = e.getMessage();
+            
+            // 更新任务状态为失败
+            if (DatatableConstants.PSI_PROJECT_ID.equals(projectId)) {
+                // 处理PSI任务失败
+                Optional<PsiProjectJobDO> psiJobOptional = psiProjectJobRepository.findByJobId(jobId);
+                if (psiJobOptional.isPresent()) {
+                    PsiProjectJobDO psiJob = psiJobOptional.get();
+                    
+                    // 更新状态为失败
+                    psiJob.setStatus(CommonJobStatusEnum.FAILED.name());
+                    psiJob.setErrMsg(errorMsg);
+                    psiJob.setGmtModified(LocalDateTime.now());
+                    
+                    // 发布状态变更事件
+                    final PsiProjectJobDO.StatusChangeEvent event = 
+                        new PsiProjectJobDO.StatusChangeEvent(psiJob, fromStatus, CommonJobStatusEnum.FAILED.name(), errorMsg);
+                    eventPublisher.publishEvent(event);
+                    
+                    // 保存更新后的任务
+                    psiProjectJobRepository.save(psiJob);
+                    
+                    // 记录日志
+                    projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.ERROR, jobId, projectId, "任务提交失败: " + errorMsg);
+                    
+                    log.info("PSI任务提交失败，已更新状态: jobId={}", jobId);
+                }
+            } else if (DatatableConstants.FI_PROJECT_ID.equals(projectId)) {
+                // 处理联合预测任务失败
+                Optional<FiProjectJobDO> fiJobOptional = fiProjectJobRepository.findByJobId(jobId);
+                if (fiJobOptional.isPresent()) {
+                    FiProjectJobDO fiJob = fiJobOptional.get();
+                    
+                    // 更新状态为失败
+                    fiJob.setStatus(CommonJobStatusEnum.FAILED.name());
+                    fiJob.setErrMsg(errorMsg);
+                    fiJob.setGmtModified(LocalDateTime.now());
+                    
+                    // 发布状态变更事件
+                    final FiProjectJobDO.StatusChangeEvent event = 
+                        new FiProjectJobDO.StatusChangeEvent(fiJob, fromStatus, CommonJobStatusEnum.FAILED.name(), errorMsg);
+                    eventPublisher.publishEvent(event);
+                    
+                    // 保存更新后的任务
+                    fiProjectJobRepository.save(fiJob);
+                    
+                    // 记录日志
+                    projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.ERROR, jobId, projectId, "任务提交失败: " + errorMsg);
+                    
+                    log.info("联合预测任务提交失败，已更新状态: jobId={}", jobId);
+                }
+            }
+            
+            throw SecretpadException.of(JobErrorCode.JOB_START_ERROR, errorMsg);
         }
     }
     

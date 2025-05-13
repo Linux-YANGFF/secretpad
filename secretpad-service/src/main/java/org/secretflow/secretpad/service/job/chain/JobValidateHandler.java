@@ -17,8 +17,11 @@ import org.secretflow.secretpad.service.constant.DatatableConstants;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
@@ -46,15 +49,33 @@ public class JobValidateHandler extends AbstractJobHandler {
     @Resource
     private ProjectJobLogService projectJobLogService;
 
+    @Resource
+    private ApplicationEventPublisher eventPublisher;
+
     @Override
     public void doHandler(String jobId, String projectId) {
         log.info("验证任务状态: {}, 项目类型: {}", jobId, projectId);
-
+        
+        // 记录当前状态用于事件发布
+        String fromStatus = null;
+        
         try {
             if (DatatableConstants.PSI_PROJECT_ID.equals(projectId)) {
+                // 获取PSI任务原始状态
+                Optional<PsiProjectJobDO> psiJobOptional = psiProjectJobRepository.findByJobId(jobId);
+                if (psiJobOptional.isPresent()) {
+                    fromStatus = psiJobOptional.get().getStatus();
+                }
+                
                 // 处理PSI任务
                 validatePsiJob(jobId);
             } else if (DatatableConstants.FI_PROJECT_ID.equals(projectId)) {
+                // 获取FI任务原始状态
+                Optional<FiProjectJobDO> fiJobOptional = fiProjectJobRepository.findByJobId(jobId);
+                if (fiJobOptional.isPresent()) {
+                    fromStatus = fiJobOptional.get().getStatus();
+                }
+                
                 // 处理联合预测任务
                 validateFiJob(jobId);
             } else {
@@ -68,6 +89,55 @@ public class JobValidateHandler extends AbstractJobHandler {
             }
         } catch (Exception e) {
             log.error("任务校验失败: {}", e.getMessage(), e);
+            
+            String errorMsg = e.getMessage();
+            
+            // 更新任务状态为失败
+            if (DatatableConstants.PSI_PROJECT_ID.equals(projectId)) {
+                // 处理PSI任务失败
+                Optional<PsiProjectJobDO> psiJobOptional = psiProjectJobRepository.findByJobId(jobId);
+                if (psiJobOptional.isPresent()) {
+                    PsiProjectJobDO psiJob = psiJobOptional.get();
+                    
+                    // 更新状态为失败
+                    psiJob.setStatus(CommonJobStatusEnum.FAILED.name());
+                    psiJob.setErrMsg(errorMsg);
+                    psiJob.setGmtModified(LocalDateTime.now());
+                    
+                    // 发布状态变更事件
+                    final PsiProjectJobDO.StatusChangeEvent event = 
+                        new PsiProjectJobDO.StatusChangeEvent(psiJob, fromStatus, CommonJobStatusEnum.FAILED.name(), errorMsg);
+                    eventPublisher.publishEvent(event);
+                    
+                    // 保存更新后的任务
+                    psiProjectJobRepository.save(psiJob);
+                    
+                    log.info("PSI任务验证失败，已更新状态: jobId={}", jobId);
+                }
+            } else if (DatatableConstants.FI_PROJECT_ID.equals(projectId)) {
+                // 处理联合预测任务失败
+                Optional<FiProjectJobDO> fiJobOptional = fiProjectJobRepository.findByJobId(jobId);
+                if (fiJobOptional.isPresent()) {
+                    FiProjectJobDO fiJob = fiJobOptional.get();
+                    
+                    // 更新状态为失败
+                    fiJob.setStatus(CommonJobStatusEnum.FAILED.name());
+                    fiJob.setErrMsg(errorMsg);
+                    fiJob.setGmtModified(LocalDateTime.now());
+                    
+                    // 发布状态变更事件
+                    final FiProjectJobDO.StatusChangeEvent event = 
+                        new FiProjectJobDO.StatusChangeEvent(fiJob, fromStatus, CommonJobStatusEnum.FAILED.name(), errorMsg);
+                    eventPublisher.publishEvent(event);
+                    
+                    // 保存更新后的任务
+                    fiProjectJobRepository.save(fiJob);
+                    
+                    log.info("联合预测任务验证失败，已更新状态: jobId={}", jobId);
+                }
+            }
+            
+            // 重新抛出异常以终止处理链
             throw e;
         }
     }
