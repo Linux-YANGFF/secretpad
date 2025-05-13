@@ -214,7 +214,6 @@ public class PsiJobServiceImpl implements PsiJobService {
             LOGGER.error("PSI任务创建失败", e);
             projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.ERROR, jobId, DatatableConstants.PSI_PROJECT_ID, "PSI任务创建失败, error: " + e.getMessage());
             throw SecretpadException.of(PsiJobErrorCode.PSI_JOB_CREATE_ERROR, e.getMessage());
-    
         }
     }
 

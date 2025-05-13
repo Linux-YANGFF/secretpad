@@ -295,17 +295,27 @@ public class JobManager extends AbstractJobManager {
         
         // sync psi job or fi psi job
         Optional<PsiProjectJobDO> psiProjectJobOpt = psiProjectJobRepository.findByJobId(it.getObject().getJobId());
-        if (psiProjectJobOpt.isPresent() && psiProjectJobOpt.get().isFinished()) {
-            LOGGER.debug("psi or fi-psi job exist, sync psi/fi-psi job status");
-            return;
+        if (psiProjectJobOpt.isPresent()) {
+            PsiProjectJobDO psiJob = psiProjectJobOpt.get();
+            // 检查任务是否处于终态
+            if (psiJob.isFinished()) {
+                LOGGER.info("psi job exist and already finished: jobId={}", it.getObject().getJobId());
+                return;
+            }
         }
+        
         Optional<FiProjectJobDO> fiProjectJobOpt = fiProjectJobRepository.findByJobId(it.getObject().getJobId());
-        if (fiProjectJobOpt.isPresent() && fiProjectJobOpt.get().isFinished()) {
-            LOGGER.debug("fi-psi job exist, sync fi-psi job status");
-            return;
+        if (fiProjectJobOpt.isPresent()) {
+            FiProjectJobDO fiJob = fiProjectJobOpt.get();
+            // 检查任务是否处于终态
+            if (fiJob.isFinished()) {
+                LOGGER.info("fi-psi job exist and already finished: jobId={}", it.getObject().getJobId());
+                return;
+            }
         }
+        
         if (psiJobSyncProcessor.tryProcessPsiJob(it)) {
-            LOGGER.debug("psi or fi-psi job exist, sync psi/fi-psi job status");
+            LOGGER.info("psi or fi-psi job exist, sync psi/fi-psi job status");
             return;
         }
         

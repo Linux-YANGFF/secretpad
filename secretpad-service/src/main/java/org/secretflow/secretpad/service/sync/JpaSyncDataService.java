@@ -110,6 +110,7 @@ public class JpaSyncDataService {
     private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
     private final FiJobConfigRepository fiJobConfigRepository;
     private final FiProjectJobRepository fiProjectJobRepository;
+    private final CommonProjectJobTaskLogRepository commonProjectJobTaskLogRepository;
     @PersistenceContext
     private final EntityManager entityManager;
 
@@ -161,6 +162,7 @@ public class JpaSyncDataService {
         doAndRepository.put(FiFeatureDatatableDO.class.getTypeName(), fiFeatureDatatableRepository);
         doAndRepository.put(FiProjectJobDO.class.getTypeName(), fiProjectJobRepository);
         doAndRepository.put(FiJobConfigDO.class.getTypeName(), fiJobConfigRepository);
+        doAndRepository.put(CommonProjectJobTaskLogDO.class.getTypeName(), commonProjectJobTaskLogRepository);
     }
 
     @SuppressWarnings(value = {"rawtypes"})

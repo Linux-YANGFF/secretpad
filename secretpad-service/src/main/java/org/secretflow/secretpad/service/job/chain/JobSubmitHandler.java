@@ -122,6 +122,13 @@ public class JobSubmitHandler extends AbstractJobHandler {
         PsiProjectJobDO jobDO = JobContext.getJobDO();
         PsiJobConfigDO jobConfig = JobContext.getJobConfig();
 
+        // 检查是否为发起方节点，只有发起方节点提交任务
+        if (!envService.isCurrentNodeEnvironment(jobConfig.getInitiatorNodeId())) {
+            log.info("当前节点不是任务发起方，跳过提交: jobId={}, initiator={}, currentNode={}", 
+                    jobId, jobConfig.getInitiatorNodeId(), envService.getPlatformNodeId());
+            return;
+        }
+
         // 构建Kuscia请求
         var request = psiKusciaJobConverter.convert(jobId, jobConfig);
         JobContext.setKusciaRequest(request);
@@ -163,13 +170,19 @@ public class JobSubmitHandler extends AbstractJobHandler {
          FiJobConfigDO config = configOptional.get();
 
         // 如果任务已处于预测阶段，跳过任务提交
-        // 只由发起方节点提交任务
         if (CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(job.getStatus())) {
             log.info("联合预测任务已处于预测阶段，跳过任务提交: {}", jobId);
             // 继续执行责任链中下一个处理器
             if (next != null) {
                 next.doHandler(jobId, DatatableConstants.FI_PROJECT_ID);
             }
+            return;
+        }
+        
+        // 检查是否为发起方节点，只有发起方节点提交任务
+        if (!envService.isCurrentNodeEnvironment(config.getInitiatorNodeId())) {
+            log.info("当前节点不是任务发起方，跳过提交: jobId={}, initiator={}, currentNode={}", 
+                    jobId, config.getInitiatorNodeId(), envService.getPlatformNodeId());
             return;
         }
         
