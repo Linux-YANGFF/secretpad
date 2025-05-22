@@ -42,6 +42,10 @@ import org.secretflow.secretpad.service.util.DbSyncUtil;
 import org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO;
 import org.secretflow.secretpad.service.ProjectJobLogService;
 import org.secretflow.secretpad.service.constant.DatatableConstants;
+import org.secretflow.secretpad.service.log.ExternalLogService;
+import org.secretflow.secretpad.service.log.AdminLogParams;
+import org.secretflow.secretpad.service.log.AdminLogParams.OperationType;
+import org.secretflow.secretpad.service.log.AdminLogParams.Module;
 
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -95,6 +99,8 @@ public class MessageServiceImpl implements MessageService {
     private final ProjectJobLogService projectJobLogService;
 
     private final NodeRouteManager nodeRouteManager;
+
+    private final ExternalLogService externalLogService;
 
 
     @Transactional(rollbackFor = Exception.class)
@@ -180,6 +186,28 @@ public class MessageServiceImpl implements MessageService {
                 voteRequestDO.setGmtModified(LocalDateTime.now());
                 voteRequestRepository.saveAndFlush(voteRequestDO);
             }
+        }
+
+        if (StringUtils.equals(action, VoteStatusEnum.APPROVED.name())) {
+            externalLogService.adminLog(
+                "投票通过",
+                "vote.approve", 
+                AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.VOTE)
+                    .addRequestParam("voteId", voteId)
+                    .addRequestParam("voteType", voteType)
+                    .addRequestParam("action", action)
+                    .addRequestParam("reason", reason)
+            );
+        } else {
+            externalLogService.adminLog(
+                "投票拒绝",
+                "vote.reject", 
+                AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.VOTE)
+                    .addRequestParam("voteId", voteId)
+                    .addRequestParam("voteType", voteType)
+                    .addRequestParam("action", action)
+                    .addRequestParam("reason", reason)
+            );
         }
     }
 

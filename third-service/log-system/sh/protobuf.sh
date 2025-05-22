@@ -8,8 +8,9 @@ set -o pipefail
 PROTOC=protoc
 
 # 项目根目录
-PROJECT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-PROTO_ROOT_PATH="${PROJECT_ROOT}/proto"  # proto 文件目录
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+LOG_SYSTEM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+PROTO_ROOT_PATH="${LOG_SYSTEM_ROOT}/proto"  # proto 文件目录
 PB_OUTPUT_PATH="${PROTO_ROOT_PATH}/pb"  # pb 文件生成目录
 
 # 准备工作

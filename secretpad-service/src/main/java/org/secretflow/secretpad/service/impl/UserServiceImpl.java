@@ -26,6 +26,8 @@ import org.secretflow.secretpad.persistence.repository.UserTokensRepository;
 import org.secretflow.secretpad.service.UserService;
 import org.secretflow.secretpad.service.model.auth.UserCreateRequest;
 import org.secretflow.secretpad.service.model.auth.UserUpdatePwdRequest;
+import org.secretflow.secretpad.service.log.ExternalLogService;
+import org.secretflow.secretpad.service.log.AdminLogParams;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -52,6 +54,9 @@ public class UserServiceImpl implements UserService {
 
     @Autowired
     private UserTokensRepository userTokensRepository;
+
+    @Autowired
+    private ExternalLogService externalLogService;
 
     @Value("${secretpad.reset-password-error-max-attempts:5}")
     private Integer resetPasswordMaxAttempts;
@@ -120,6 +125,12 @@ public class UserServiceImpl implements UserService {
                 //after remove need remove user all token
                 userTokensRepository.deleteByName(request.getName());
             }
+            externalLogService.adminLog(
+                "用户密码重置",
+                "user.reset_password", 
+                AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.USER)
+                    .addRequestParam("name", request.getName())
+            );
             return;
         }
 

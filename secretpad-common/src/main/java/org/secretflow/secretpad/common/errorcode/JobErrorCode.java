@@ -168,6 +168,11 @@ public enum JobErrorCode implements ErrorCode {
      * The job service error
      */
     JOB_SERVICE_ERROR(202011930),
+
+    /**
+     * The job query error
+     */
+    JOB_QUERY_ERROR(202011931),
     
     ;
     private final int code;

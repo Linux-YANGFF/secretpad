@@ -47,6 +47,8 @@ import org.secretflow.secretpad.service.model.model.*;
 import org.secretflow.secretpad.service.model.serving.ResourceVO;
 import org.secretflow.secretpad.service.model.serving.ServingDetailVO;
 import org.secretflow.secretpad.service.FiServingService;
+import org.secretflow.secretpad.service.log.ExternalLogService;
+import org.secretflow.secretpad.service.log.AdminLogParams;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -123,6 +125,8 @@ public class ModelManagementServiceImpl implements ModelManagementService {
     private ProjectModelServiceRepository projectModelServiceRepository;
     @Autowired
     private AbstractNodeManager nodeManager;
+    @Resource
+    private ExternalLogService externalLogService;
     @Resource
     private FeatureTableRepository featureTableRepository;
     @Resource
@@ -442,6 +446,14 @@ public class ModelManagementServiceImpl implements ModelManagementService {
             projectModelPackDO.setServingId(servingId);
             projectModelPackDO.setModelStats(ModelStatsEnum.PUBLISHING.getCode());
             projectModelPackRepository.save(projectModelPackDO);
+
+            externalLogService.adminLog(
+                "模型发布成功",
+                "model.serving.publish", 
+                AdminLogParams.success(AdminLogParams.OperationType.CREATE, AdminLogParams.Module.MODEL)
+                    .addRequestParam("modelId", modelId)
+                    .addRequestParam("servingId", servingId)
+            );
         }
 
     }
@@ -527,6 +539,12 @@ public class ModelManagementServiceImpl implements ModelManagementService {
         kusciaGrpcClientAdapter.deleteServing(Serving.DeleteServingRequest.newBuilder().setServingId(servingId).build());
         projectModelPackDO.setModelStats(ModelStatsEnum.OFFLINE.getCode());
         projectModelPackRepository.save(projectModelPackDO);
+        externalLogService.adminLog(
+                "模型下线成功",
+                "model.serving.offline", 
+                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.MODEL)
+                    .addRequestParam("servingId", servingId)
+        );
     }
 
     @Override
@@ -543,6 +561,12 @@ public class ModelManagementServiceImpl implements ModelManagementService {
 
         projectModelPackDO.setModelStats(ModelStatsEnum.DISCARDED.getCode());
         projectModelPackRepository.save(projectModelPackDO);
+        externalLogService.adminLog(
+                "模型废弃成功",
+                "model.serving.discard", 
+                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.MODEL)
+                    .addRequestParam("modelId", modelId)
+        );
     }
 
     @Override
@@ -558,6 +582,12 @@ public class ModelManagementServiceImpl implements ModelManagementService {
         }
         projectModelPackDO.setIsDeleted(true);
         projectModelPackRepository.save(projectModelPackDO);
+        externalLogService.adminLog(
+                "模型删除成功",
+                "model.serving.delete", 
+                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.MODEL)
+                    .addRequestParam("modelId", modelId)
+        );
     }
 
     private ModelPackVO convert(ProjectModelPackDO projectModelPackDO) {

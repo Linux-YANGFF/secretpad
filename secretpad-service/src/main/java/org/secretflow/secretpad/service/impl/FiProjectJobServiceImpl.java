@@ -30,6 +30,9 @@ import jakarta.annotation.Resource;
 import org.secretflow.secretpad.service.log.AdminLogParams;
 import org.secretflow.secretpad.service.log.AdminLogParams.OperationType;
 import org.secretflow.secretpad.service.log.AdminLogParams.Module;
+import org.secretflow.secretpad.service.JobLogService;
+import org.secretflow.secretpad.service.model.common.JobDetailLogVO;
+import org.secretflow.secretpad.service.model.common.GetJobDetailLogRequest;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -121,6 +124,9 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
 
     @Autowired
     private VoteRequestRepository voteRequestRepository;
+
+    @Autowired
+    private JobLogService jobLogService;
 
     @Value("${secretpad.data.dir-path:/app/data/}")
     private String storeDir;
@@ -876,6 +882,14 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         }
         
         return modelPackMap;
+    }
+
+    /**
+     * 获取任务详细日志
+     */
+    @Override
+    public JobDetailLogVO getJobDetailLog(final GetJobDetailLogRequest request) {
+        return jobLogService.getJobDetailLog(request);
     }
     
     /**

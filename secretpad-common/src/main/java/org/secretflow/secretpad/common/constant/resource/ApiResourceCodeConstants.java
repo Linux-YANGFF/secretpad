@@ -244,6 +244,16 @@ public class ApiResourceCodeConstants {
      * 联合预测任务日志
      */
     public static final String FI_JOB_LOGS = "FI_JOB_LOGS";
+
+    /**
+     * 联合预测任务详细日志
+     */
+    public static final String FI_JOB_DETAIL_LOGS = "FI_JOB_DETAIL_LOGS";
+
+    /**
+     * PSI任务详细日志
+     */
+    public static final String PSI_JOB_DETAIL_LOGS = "PSI_JOB_DETAIL_LOGS";
 }
 
 

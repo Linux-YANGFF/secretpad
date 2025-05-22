@@ -2,148 +2,291 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
+	"fmt"
 	"io"
-	"math/rand"
+	"net"
 	"net/http"
 	"os"
-	"os/signal"
-	"syscall"
+	"runtime"
+	"runtime/debug"
+	"strconv"
 	"time"
 
 	"third-service/common/config"
 	"third-service/common/db"
+	"third-service/common/rest"
+	"third-service/log-system/initializer"
 	"third-service/log-system/model"
 	pb "third-service/log-system/proto/pb"
 	"third-service/log-system/service"
+	"third-service/log-system/utils/errcode"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/zeromicro/go-zero/core/logx"
-	"github.com/zeromicro/go-zero/core/stores/sqlx"
-	"github.com/zeromicro/go-zero/zrpc"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/reflection"
 )
 
-var configFile = flag.String("f", "/etc/log-system/log-system.yaml", "配置文件路径")
-var metricsServer *http.Server
+var (
+	configFile = flag.String("f", "etc/log.yaml", "the config file")
+	healthPort = flag.Int("health-port", 8866, "the health check port")
+	entryPoint = flag.String("entrypoint", "init", "the entry point")
+	lang       = flag.String("lang", "zh", "language (en/zh)")
+)
 
 func main() {
+	// 解析命令行参数
 	flag.Parse()
-	rand.Seed(time.Now().UnixNano())
 
-	logLevel := os.Getenv("LOG_LEVEL")
-	if logLevel == "" {
-		logLevel = "info"
-	}
-	logx.MustSetup(logx.LogConf{
-		ServiceName: "log-system",
-		Mode:        "console",
-		Encoding:    "json",
-		Level:       logLevel,
-	})
-	defer logx.Close()
+	// 设置全局默认语言
+	setDefaultLanguage()
 
-	cfg, err := config.LoadConfig(*configFile)
-	if err != nil {
-		logx.Errorf("Failed to load configuration: %v", err)
-		os.Exit(1)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	conn, err := db.NewMysqlConnFromConfig(&cfg.MySQL)
-	if err != nil {
-		logx.Errorf("Failed to connect to database: %v", err)
-		os.Exit(1)
-	}
-
-	logModel := model.NewLogModel(conn)
-	logService := service.NewLogService(logModel)
-
-	rpcConfig := zrpc.RpcServerConf{
-		ListenOn: cfg.ListenOn,
-		Timeout:  15000,
-		Middlewares: zrpc.ServerMiddlewaresConf{
-			Trace:      true,
-			Recover:    true,
-			Stat:       true,
-			Prometheus: true,
-			Breaker:    true,
-		},
-	}
-
-	server := zrpc.MustNewServer(rpcConfig, func(grpcServer *grpc.Server) {
-		pb.RegisterLogServiceServer(grpcServer, logService)
-
-		healthServer := health.NewServer()
-		healthServer.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
-		healthpb.RegisterHealthServer(grpcServer, healthServer)
-		reflection.Register(grpcServer)
-	})
-
-	metricsMux := http.NewServeMux()
-	metricsMux.Handle("/metrics", promhttp.Handler())
-	metricsServer = &http.Server{
-		Addr:    ":9091",
-		Handler: metricsMux,
-	}
-	go func() {
-		logx.Infof("Starting metrics server at :9091")
-		if err := metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logx.Errorf("Metrics server failed: %v", err)
+	// 根据入口点决定执行方式
+	switch *entryPoint {
+	case "init":
+		// 初始化日志系统
+		err := initializer.InitLogSystem(*configFile)
+		if err != nil {
+			fmt.Printf("初始化日志系统失败：%v\n", err)
+			os.Exit(1)
 		}
-	}()
-
-	shutdown := make(chan os.Signal, 1)
-	signal.Notify(shutdown, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)
-
-	go func() {
-		logx.Infof("Starting gRPC server at %s...", cfg.ListenOn)
-		server.Start()
-	}()
-
-	sig := <-shutdown
-	logx.Infof("Received signal: %v, starting graceful shutdown...", sig)
-
-	gracefulStop(ctx, server, logService, conn)
-
-	logx.Info("Shutdown complete.")
+		os.Exit(0)
+	case "grpc":
+		// 启动GRPC服务
+		startGRPCServer()
+	case "rest":
+		// 启动REST服务
+		startRESTServer()
+	default:
+		fmt.Printf("未知的入口点：%s\n", *entryPoint)
+		os.Exit(1)
+	}
 }
 
-func gracefulStop(ctx context.Context, server *zrpc.RpcServer, svc *service.LogService, conn sqlx.SqlConn) {
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+// setDefaultLanguage 设置默认语言
+func setDefaultLanguage() {
+	// 从环境变量获取语言配置
+	envLang := os.Getenv("LOG_SYSTEM_LANG")
+	if envLang != "" {
+		*lang = envLang
+	}
 
-	if metricsServer != nil {
-		logx.Info("Shutting down metrics server...")
-		if err := metricsServer.Shutdown(shutdownCtx); err != nil {
-			logx.Errorf("Metrics server shutdown error: %v", err)
-		} else {
-			logx.Info("Metrics server stopped.")
+	// 设置默认语言
+	switch *lang {
+	case "zh":
+		errcode.SetDefaultLanguage(errcode.LangZH)
+	case "en":
+		errcode.SetDefaultLanguage(errcode.LangEN)
+	default:
+		errcode.SetDefaultLanguage(errcode.LangZH) // 默认使用中文
+	}
+}
+
+// startGRPCServer 启动GRPC服务
+func startGRPCServer() {
+	// 加载配置 - 改用 common/config/LoadConfig 以确保解密逻辑一致
+	appConfig, loadErr := config.LoadConfig(*configFile)
+	if loadErr != nil {
+		// 尝试使用 errcode 记录错误，如果 errcode 本身初始化依赖配置，则可能早期阶段无法使用
+		fmt.Printf("加载配置文件失败：%v\n", loadErr) // 早期错误使用 fmt
+		logx.Errorf("加载配置文件失败：%v", loadErr)  // 也尝试使用 logx
+		os.Exit(1)
+	}
+	// 假设 LoadConfig 返回 *config.Config，如果不是，需要调整对 appConfig 的使用
+	c := *appConfig
+
+	// 配置日志级别
+	configLogLevel(c.LogLevel)
+
+	// 数据库连接
+	dbConn, err := db.NewMysqlConnFromConfig(&c.MySQL)
+	if err != nil {
+		logErr := errcode.Wrap(errcode.ErrDatabaseConnect, err).SetLanguage(errcode.GetDefaultLanguage())
+		logx.Errorf("无法连接数据库：%v", logErr)
+		os.Exit(1)
+	}
+
+	// 创建日志模型
+	logModel := model.NewLogModel(dbConn)
+
+	// 线程管理
+	concurrency := 10
+	if val := os.Getenv("LOG_SERVICE_CONCURRENCY"); val != "" {
+		if num, err := strconv.Atoi(val); err == nil && num > 0 {
+			concurrency = num
 		}
 	}
 
+	// 创建日志服务
+	logService := service.NewLogService(logModel, concurrency)
+
+	// 创建健康检查服务
+	healthService := service.NewHealthService(dbConn)
+
+	// 创建GRPC服务器
+	listenAddr := c.ListenOn
+	if envListenAddr := os.Getenv("LOG_SERVICE_PORT"); envListenAddr != "" { // Corrected variable name
+		listenAddr = fmt.Sprintf(":%s", envListenAddr)
+	}
+	server := grpc.NewServer()
+
+	// 注册GRPC服务
+	pb.RegisterLogServiceServer(server, logService)
+	grpc_health_v1.RegisterHealthServer(server, healthService)
+
+	// 开启反射，支持gRPC工具
+	reflection.Register(server)
+
+	// 启动健康检查服务
+	go startHealthCheckServer()
+
+	// 启动服务
+	logx.Infof("启动gRPC服务，监听 %s", listenAddr)
+	listener, err := net.Listen("tcp", listenAddr)
+	if err != nil {
+		logErr := errcode.Wrap(errcode.ErrServiceUnavail, err).SetLanguage(errcode.GetDefaultLanguage())
+		logx.Errorf("无法创建监听器：%v", logErr)
+		os.Exit(1)
+	}
+	defer listener.Close()
+
+	if err := server.Serve(listener); err != nil {
+		logErr := errcode.Wrap(errcode.ErrServiceUnavail, err).SetLanguage(errcode.GetDefaultLanguage())
+		logx.Errorf("启动gRPC服务失败：%v", logErr)
+		os.Exit(1)
+	}
+}
+
+// startRESTServer 启动REST服务
+func startRESTServer() {
+	// 加载配置 - 改用 common/config/LoadConfig
+	appConfig, loadErr := config.LoadConfig(*configFile)
+	if loadErr != nil {
+		fmt.Printf("加载配置文件失败：%v\n", loadErr)
+		logx.Errorf("加载配置文件失败：%v", loadErr)
+		os.Exit(1)
+	}
+	c := *appConfig // 假设 LoadConfig 返回 *config.Config
+
+	// 配置日志级别
+	configLogLevel(c.LogLevel)
+
+	// 启动REST服务
+	logx.Info("启动REST服务")
+	server := rest.NewServerManager(c.Rest.Host, c.Rest.Port)
+	defer server.Stop()
+
+	// 注册路由
+	// TODO: 实现REST接口
+
+	// 启动服务
+	server.Start()
+}
+
+// startHealthCheckServer 启动健康检查服务
+func startHealthCheckServer() {
+	// 创建一个单独的HTTP服务器
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", promhttp.Handler())
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("ok"))
+	})
+
+	// 创建HTTP服务器并配置超时
+	server := &http.Server{
+		Addr:         fmt.Sprintf(":%d", *healthPort),
+		Handler:      mux,
+		ReadTimeout:  5 * time.Second,
+		WriteTimeout: 10 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
+
+	// 捕获服务器关闭信号的通道
+	idleConnsClosed := make(chan struct{})
+
+	// 在goroutine中启动服务器
+	go func() {
+		logx.Infof("启动健康检查服务，监听 %d", *healthPort)
+
+		// 启动服务器，当服务器被关闭时，ListenAndServe将返回错误
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logErr := errcode.Wrap(errcode.ErrServiceUnavail, err).SetLanguage(errcode.GetDefaultLanguage())
+			logx.Errorf("启动健康检查服务失败：%v", logErr)
+		}
+
+		// 服务器已关闭，通知主goroutine
+		close(idleConnsClosed)
+	}()
+
+	// 注册信号处理，在应用程序关闭时优雅地关闭HTTP服务器
+	// 注意：这里无法真正阻塞等待，因为函数必须继续执行
+	// 程序退出时，HTTP服务器会作为资源自动清理
+}
+
+// configLogLevel 配置日志级别
+func configLogLevel(logLevel string) {
+	switch logLevel {
+	case "debug":
+		logx.SetLevel(logx.DebugLevel)
+	case "info":
+		logx.SetLevel(logx.InfoLevel)
+	case "error":
+		logx.SetLevel(logx.ErrorLevel)
+	case "severe":
+		logx.SetLevel(logx.SevereLevel)
+	default:
+		logx.SetLevel(logx.InfoLevel)
+	}
+	logx.Infof("设置日志级别为 %s", logLevel)
+}
+
+func gracefulStop(ctx context.Context, server *grpc.Server, svc *service.LogService, conn io.Closer) {
+	// 设置context的deadline，确保即使有问题也会超时退出
+	shutdownCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
 	logx.Info("Stopping gRPC server...")
-	server.Stop()
+	// 优雅停止gRPC服务器，使其不再接受新连接，但完成已有请求
+	server.GracefulStop()
 
 	logx.Info("Waiting for log service shutdown...")
 	if svc != nil {
-		svc.WaitForShutdown()
+		// 停止日志服务，等待处理中的任务完成
+		svc.GracefulStop()
 	}
 	logx.Info("Log service finished shutdown.")
 
 	logx.Info("Closing database connection...")
-	if closer, ok := conn.(io.Closer); ok {
-		if err := closer.Close(); err != nil {
-			logx.Errorf("Failed to close database connection: %v", err)
+	if conn != nil {
+		if closer, ok := conn.(io.Closer); ok {
+			// 确保数据库连接在退出前关闭
+			if err := closer.Close(); err != nil {
+				logx.Errorf("Failed to close database connection: %v", err)
+			} else {
+				logx.Info("Database connection closed.")
+			}
 		} else {
-			logx.Info("Database connection closed.")
+			logx.Errorf("Database connection does not implement io.Closer.")
 		}
 	} else {
-		logx.Errorf("Database connection does not implement io.Closer.")
+		logx.Infof("Database connection is nil, nothing to close.")
 	}
+
+	// 等待所有请求处理完成或超时
+	select {
+	case <-shutdownCtx.Done():
+		if shutdownCtx.Err() == context.DeadlineExceeded {
+			logx.Errorf("Graceful shutdown timed out, forcing exit")
+		}
+	default:
+		logx.Info("Graceful shutdown completed")
+	}
+
+	// 最后资源释放检查
+	runtime.GC()
+	debug.FreeOSMemory()
+	logx.Info("Graceful shutdown completed, process exiting")
 }

@@ -2,6 +2,8 @@ package org.secretflow.secretpad.service;
 
 import org.secretflow.secretpad.service.model.psi.*;
 import org.secretflow.secretpad.service.model.data.DownloadInfo;
+import org.secretflow.secretpad.service.model.common.JobDetailLogVO;
+import org.secretflow.secretpad.service.model.common.GetJobDetailLogRequest;
 
 import java.util.List;
 /**
@@ -82,4 +84,12 @@ public interface PsiJobService {
      * @return PSI任务日志列表
      */
     List<PsiJobLogVO> getPsiJobLogs(GetPsiJobLogsRequest request);
+
+    /**
+     * 获取任务详细日志
+     *
+     * @param request 获取任务详细日志请求
+     * @return 任务详细日志
+     */
+    JobDetailLogVO getJobDetailLog(GetJobDetailLogRequest request);
 } 

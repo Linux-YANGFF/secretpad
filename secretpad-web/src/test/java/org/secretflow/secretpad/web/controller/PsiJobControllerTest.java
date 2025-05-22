@@ -65,6 +65,7 @@ class PsiJobControllerTest extends ControllerTest {
                 ApiResourceCodeConstants.PSI_JOB_RESTART,
                 ApiResourceCodeConstants.PSI_JOB_DELETE,
                 ApiResourceCodeConstants.PSI_JOB_LOGS,
+                ApiResourceCodeConstants.PSI_JOB_DETAIL_LOGS,
                 ApiResourceCodeConstants.PSI_DOWNLOAD_RESULT
         ));
     }
