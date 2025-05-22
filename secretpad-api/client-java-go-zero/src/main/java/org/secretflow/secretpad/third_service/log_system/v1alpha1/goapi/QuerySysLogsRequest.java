@@ -45,4 +45,10 @@ public class QuerySysLogsRequest {
      */
     @JsonProperty("dateRange")
     private String dateRange;
+    
+    /**
+     * 用户ID/节点ID - 用于过滤特定节点的日志
+     */
+    @JsonProperty("userId")
+    private String userId;
 }

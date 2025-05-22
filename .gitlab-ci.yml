@@ -23,6 +23,13 @@ variables:
 default:
   before_script:
     - echo "Job running on runner:" ${CI_RUNNER_DESCRIPTION}
+    - |
+      # 通用 Git 安装逻辑
+      if ! command -v git &> /dev/null; then
+        echo "Installing Git...";
+        (apk update && apk add --no-cache git) || \
+        (apt-get update -yq && apt-get install -y git);
+      fi
   # 使用包含 Java 17 和 Maven 的镜像作为基础
   image: maven:3.9-eclipse-temurin-17
   # 缓存 Maven 依赖项以加速构建
@@ -32,12 +39,15 @@ default:
         - pom.xml # 当 pom.xml 改变时，缓存失效
     paths:
       - .m2/repository
+    
 
 # --- Lint Stage ---
 code-lint:
   stage: lint
-  tags:
-    - docker
+  # tags: 
+  #   - v0.12.x
+  before_script:
+    - apt-get update -y && apt-get install -y git  # 安装git
   script:
     # 运行 Maven Checkstyle 插件 (需要你在 pom.xml 中配置好 checkstyle 插件)
     # 如果没有配置 Checkstyle，可以先注释掉下面这行，或者只运行 mvn validate
@@ -61,22 +71,25 @@ compile-package:
   stage: build
   # 需要一个包含 Java, Maven, Go, Make, tar 的镜像
   # 这里我们使用 golang 镜像并安装所需工具
-  image: golang:1.21
+  image: golang:1.21-alpine
   before_script:
     # 安装 Maven, Make, tar (Alpine Linux)
-    - apk update && apk add --no-cache maven make tar openjdk17-jdk
+    - apk update
+    - apk add --no-cache git maven tar make openjdk17  # 直接安装所需工具
     # 设置 JAVA_HOME
     - export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
-    - export PATH=$JAVA_HOME/bin:$PATH
+    - export PATH=$PATH:$JAVA_HOME/bin
     - echo "Java version:" && java -version
     - echo "Maven version:" && mvn -version
     - echo "Go version:" && go version
     - echo "Make version:" && make --version
+    - echo "文件位置：" && pwd
+    - echo "文件目录：" && ls
   script:
     # 运行项目提供的构建脚本，包含前端构建 (github_flag=true)
     # 这个脚本会执行 mvn package -DskipTests 和 Go 服务构建
     - echo "Running build script (including frontend)..."
-    - ./scripts/build/build.sh true
+    - make build
   artifacts:
     # 保存构建产物，用于后续阶段 (测试和镜像构建)
     paths:
@@ -129,6 +142,8 @@ docker-build:
   before_script:
     # 等待 Docker daemon 启动
     - sleep 10
+    - apk add --no-cache curl  # 安装网络测试工具
+    - curl -v telnet://docker:2375  # 测试端口连通性
     - docker info
     # 登录到 GitLab Container Registry
     - echo "Logging into GitLab Container Registry..."
@@ -136,6 +151,7 @@ docker-build:
   script:
     - export DOCKER_IMAGE_TAG=$([ -n "$CI_COMMIT_TAG" ] && echo "$CI_COMMIT_TAG" || echo "$CI_COMMIT_SHORT_SHA")
     - export FINAL_IMAGE_NAME="${CI_REGISTRY_IMAGE}:${DOCKER_IMAGE_TAG}"
+    - docker buildx create --use  # 启用 BuildKit
     - docker build -t "$FINAL_IMAGE_NAME" -f ./build/Dockerfiles/anolis.Dockerfile .
     - docker push "$FINAL_IMAGE_NAME"
 

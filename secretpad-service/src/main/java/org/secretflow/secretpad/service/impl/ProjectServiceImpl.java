@@ -69,6 +69,8 @@ import org.secretflow.secretpad.persistence.datasync.listener.EntityChangeListen
 import org.secretflow.secretpad.service.FiDatatableAuthService;
 import org.secretflow.secretpad.service.model.datatable.AddFiDatatableGrantRequest;
 import org.secretflow.secretpad.service.model.datatable.DeleteFiDatatableRequest;
+import org.secretflow.secretpad.service.log.ExternalLogService;
+import org.secretflow.secretpad.service.log.AdminLogParams;
 
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
@@ -192,6 +194,8 @@ public class ProjectServiceImpl implements ProjectService {
     private DatatableAuthService datatableAuthService;
     @Autowired
     private AbstractDataSyncProducerTemplate dataSyncProducerTemplate;
+    @Autowired
+    private ExternalLogService externalLogService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -200,6 +204,15 @@ public class ProjectServiceImpl implements ProjectService {
             final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
             final Set<ConstraintViolation<Object>> set = validator.validate(CreateProjectRequest.class, Update.class);
             if (!CollectionUtils.isEmpty(set)) {
+                externalLogService.adminLog(
+                    "项目创建",
+                    "project.create", 
+                    AdminLogParams.failed(AdminLogParams.OperationType.CREATE, AdminLogParams.Module.PROJECT)
+                        .addRequestParam("name", request.getName())
+                        .addRequestParam("description", request.getDescription())
+                        .addRequestParam("computeMode", request.getComputeMode())
+                );
+                
                 throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, set.iterator().next().getMessage());
             }
         }
@@ -213,6 +226,15 @@ public class ProjectServiceImpl implements ProjectService {
         if (UserOwnerTypeEnum.EDGE.equals(UserContext.getUser().getOwnerType())) {
             addNodeToProject(AddNodeToProjectRequest.builder().projectId(projectId).nodeId(UserContext.getUser().getOwnerId()).build());
         }
+        externalLogService.adminLog(
+                "项目创建",
+                "project.create", 
+                AdminLogParams.success(AdminLogParams.OperationType.CREATE, AdminLogParams.Module.PROJECT)
+                    .addRequestParam("projectId", projectId)
+                    .addRequestParam("name", request.getName())
+                    .addRequestParam("description", request.getDescription())
+                    .addRequestParam("computeMode", request.getComputeMode())
+        );
         return projectId;
     }
 
@@ -283,6 +305,14 @@ public class ProjectServiceImpl implements ProjectService {
             project.setDescription(request.getDescription());
         }
         projectRepository.save(project);
+        externalLogService.adminLog(
+            "项目更新",
+            "project.update", 
+            AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.PROJECT)
+                .addRequestParam("projectId", request.getProjectId())
+                .addRequestParam("name", request.getName())
+                .addRequestParam("description", request.getDescription())
+        );
     }
 
     @Override
@@ -299,6 +329,14 @@ public class ProjectServiceImpl implements ProjectService {
             project.setDescription(request.getDescription());
         }
         projectRepository.save(project);
+        externalLogService.adminLog(
+            "项目更新",
+            "project.update", 
+            AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.PROJECT)
+                .addRequestParam("projectId", request.getProjectId())
+                .addRequestParam("name", request.getName())
+                .addRequestParam("description", request.getDescription())
+        );
     }
 
     @Override
@@ -311,6 +349,12 @@ public class ProjectServiceImpl implements ProjectService {
         projectRepository.deleteById(projectId);
         // delete all project_node
         projectNodeRepository.deleteByUpkProjectId(projectId);
+        externalLogService.adminLog(
+            "项目删除",
+            "project.delete", 
+            AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.PROJECT)
+                .addRequestParam("projectId", projectId)
+        );
     }
 
     @Override
@@ -320,6 +364,13 @@ public class ProjectServiceImpl implements ProjectService {
         openInst(request.getInstId());
         // Note: we don't check whether inst is in project, so this operation is idempotent.
         projectInstRepository.save(ProjectInstDO.Factory.newProjectInst(request.getProjectId(), request.getInstId()));
+        externalLogService.adminLog(
+            "项目添加实例",
+            "project.add_inst", 
+            AdminLogParams.success(AdminLogParams.OperationType.ADD, AdminLogParams.Module.PROJECT)
+                .addRequestParam("projectId", request.getProjectId())
+                .addRequestParam("instId", request.getInstId())
+        );
     }
 
     @Override
@@ -332,6 +383,13 @@ public class ProjectServiceImpl implements ProjectService {
         projectNodeRepository.save(ProjectNodeDO.Factory.newProjectNode(request.getProjectId(), request.getNodeId()));
         projectDO.setGmtModified(LocalDateTime.now());
         projectRepository.save(projectDO);
+        externalLogService.adminLog(
+            "项目添加节点",
+            "project.add_node", 
+            AdminLogParams.success(AdminLogParams.OperationType.ADD, AdminLogParams.Module.PROJECT)
+                .addRequestParam("projectId", request.getProjectId())
+                .addRequestParam("nodeId", request.getNodeId())
+        );
     }
 
     @Override
@@ -444,6 +502,14 @@ public class ProjectServiceImpl implements ProjectService {
                                 ))
                         .collect(Collectors.toList()));
         projectDatatableRepository.save(projectDatatable);
+        externalLogService.adminLog(
+            "项目添加数据表",
+            "project.add_datatable", 
+            AdminLogParams.success(AdminLogParams.OperationType.ADD, AdminLogParams.Module.PROJECT)
+                .addRequestParam("projectId", request.getProjectId())
+                .addRequestParam("nodeId", request.getNodeId())
+                .addRequestParam("datatableId", request.getDatatableId())
+        );
     }
 
     @Override
@@ -471,6 +537,14 @@ public class ProjectServiceImpl implements ProjectService {
         }
         openProjectDatatable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
         projectDatatableRepository.deleteById(new ProjectDatatableDO.UPK(request.getProjectId(), request.getNodeId(), request.getDatatableId()));
+        externalLogService.adminLog(
+            "项目删除数据表",
+            "project.delete_datatable", 
+            AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.PROJECT)
+                .addRequestParam("projectId", request.getProjectId())
+                .addRequestParam("nodeId", request.getNodeId())
+                .addRequestParam("datatableId", request.getDatatableId())
+        );
     }
 
     @Override
@@ -546,6 +620,13 @@ public class ProjectServiceImpl implements ProjectService {
         // TODO: we don't check the status, because of we can't know error reason. For job not found, should be treat as success now.
         kusciaGrpcClientAdapter.stopJob(Job.StopJobRequest.newBuilder().setJobId(job.getUpk().getJobId()).build());
         projectJobRepository.save(job);
+        externalLogService.adminLog(
+            "项目停止任务",
+            "project.stop_job", 
+            AdminLogParams.success(AdminLogParams.OperationType.STOP, AdminLogParams.Module.PROJECT)
+                .addRequestParam("projectId", request.getProjectId())
+                .addRequestParam("jobId", request.getJobId())
+        );
     }
 
     @Override
@@ -657,6 +738,12 @@ public class ProjectServiceImpl implements ProjectService {
         final ProjectDO projectDO = projectDOOptional.get();
         projectDO.setStatus(ProjectStatusEnum.ARCHIVED.getCode());
         projectRepository.save(projectDO);
+        externalLogService.adminLog(
+            "项目归档",
+            "project.archive", 
+            AdminLogParams.success(AdminLogParams.OperationType.ARCHIVE, AdminLogParams.Module.PROJECT)
+                .addRequestParam("projectId", archiveProjectRequest.getProjectId())
+        );
     }
 
     /**
@@ -733,6 +820,14 @@ public class ProjectServiceImpl implements ProjectService {
                         .collect(Collectors.toList())
         );
         projectDatatableRepository.save(projectDatatableDO);
+        externalLogService.adminLog(
+            "项目更新数据表配置",
+            "project.update_datatable_config", 
+            AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.PROJECT)
+                .addRequestParam("projectId", request.getProjectId())
+                .addRequestParam("nodeId", request.getNodeId())
+                .addRequestParam("datatableId", request.getDatatableId())
+        );
     }
 
 
@@ -838,6 +933,14 @@ public class ProjectServiceImpl implements ProjectService {
         } else {
             handleNormalDatatableGrant(request, configs);
         }
+        externalLogService.adminLog(
+            "授权数据表到PSI项目",
+            "project.add_datatable_psi", 
+            AdminLogParams.success(AdminLogParams.OperationType.GRANT, AdminLogParams.Module.PROJECT)
+                .addRequestParam("projectType", request.getProjectType())
+                .addRequestParam("nodeId", request.getGrantNodeId())
+                .addRequestParam("datatableId", request.getDatatableId())
+        );
     }
 
     /**
@@ -1300,6 +1403,13 @@ public class ProjectServiceImpl implements ProjectService {
         } else {
             handleFiNormalDatatableGrant(request, configs);
         }
+        externalLogService.adminLog(
+            "授权数据表到联合预测项目",
+            "project.add_datatable_fi", 
+            AdminLogParams.success(AdminLogParams.OperationType.GRANT, AdminLogParams.Module.PROJECT)
+                .addRequestParam("nodeId", request.getGrantNodeId())
+                .addRequestParam("datatableId", request.getDatatableId())
+        );
     }
 
     /**

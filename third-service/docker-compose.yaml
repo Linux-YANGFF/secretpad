@@ -20,7 +20,7 @@ services:
       retries: 10
 
   log-system:
-    image: log-system:latest
+    image: log-system:1.0.0
     pull_policy: never
     restart: always
     depends_on:

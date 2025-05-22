@@ -11,13 +11,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.annotation.Resource;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import org.springframework.beans.factory.annotation.Value;
+import java.util.List;
 
 /**
  * 外部日志服务 - 提供类似标准Logger的接口来写入外部日志系统
@@ -34,6 +34,9 @@ public class ExternalLogService {
     
     @Resource
     private MessageResolver messageResolver;
+
+    @Value("${secretpad.node-id:}")
+    private String localNodeId;
     
     /**
      * 写入INFO级别日志
@@ -43,7 +46,7 @@ public class ExternalLogService {
      * @param message 日志消息
      */
     public void info(String thread, String logger, String message) {
-        writeSysLog(thread, "info", logger, message);
+        writeSysLog(thread, "info", logger, message, localNodeId);
     }
     
     /**
@@ -199,14 +202,14 @@ public class ExternalLogService {
      * 写入WARN级别日志
      */
     public void warn(String thread, String logger, String message) {
-        writeSysLog(thread, "warn", logger, message);
+        writeSysLog(thread, "warn", logger, message, localNodeId);
     }
     
     /**
      * 写入ERROR级别日志
      */
     public void error(String thread, String logger, String message) {
-        writeSysLog(thread, "error", logger, message);
+        writeSysLog(thread, "error", logger, message, localNodeId);
     }
     
     /**
@@ -218,11 +221,14 @@ public class ExternalLogService {
         content.addProperty("exception", throwable.getMessage());
         content.addProperty("stackTrace", getStackTraceAsString(throwable));
         
-        writeSysLog(thread, "error", logger, content.toString());
+        writeSysLog(thread, "error", logger, content.toString(), localNodeId);
     }
     
     /**
      * 写入任务状态变更日志 - 只在成功或失败时写入
+     * 
+     * @param logContent 日志内容
+     * @param status 任务状态
      */
     public void logJobStatus(JsonObject logContent, String status) {
         // 只在任务成功或失败时写入外部日志
@@ -233,23 +239,56 @@ public class ExternalLogService {
         String logLevel = "FAILED".equals(status) ? "error" : "info";
         String thread = "Job-" + logContent.get("jobType").getAsString() + "-" + logContent.get("jobId").getAsString();
         
-        writeSysLog(thread, logLevel, "JobStatusTracker", logContent.toString());
+        // 使用当前节点ID写入日志
+        writeSysLog(thread, logLevel, "JobStatusTracker", logContent.toString(), localNodeId);
+    }
+    
+    /**
+     * 为所有相关节点写入任务状态变更日志
+     * 
+     * @param logContent 日志内容
+     * @param status 任务状态
+     * @param nodeIds 相关节点ID列表
+     */
+    public void logJobStatusForNodes(JsonObject logContent, String status, List<String> nodeIds) {
+        // 只在任务成功或失败时写入外部日志
+        if (!"SUCCEEDED".equals(status) && !"SUCCEED".equals(status) && !"FAILED".equals(status)) {
+            return;
+        }
+        
+        String logLevel = "FAILED".equals(status) ? "error" : "info";
+        String thread = "Job-" + logContent.get("jobType").getAsString() + "-" + logContent.get("jobId").getAsString();
+        String message = logContent.toString();
+        
+        // 为每个节点单独写入一条日志
+        for (String nodeId : nodeIds) {
+            if (nodeId != null && !nodeId.isEmpty()) {
+                writeSysLog(thread, logLevel, "JobStatusTracker", message, nodeId);
+            }
+        }
     }
     
     /**
      * 写入系统日志
      */
-    private void writeSysLog(String thread, String level, String logger, String message) {
-        // 创建系统日志条目
+    private void writeSysLog(String thread, String level, String logger, String message, String userId) {
+        // 确保级别值是有效的枚举值
+        String normalizedLevel = normalizeLogLevel(level);
+        
+        // 创建系统日志条目 - 确保字段赋值正确且支持全部字段
         WriteSysLogRequest.SysLogEntry logEntry = WriteSysLogRequest.SysLogEntry.builder()
-                .thread(thread)
-                .level(level)
-                .logger(logger)
-                .message(message)
+                .thread(thread != null ? thread : "")
+                .level(normalizedLevel)
+                .logger(logger != null ? logger : "")
+                .message(message != null ? message : "")
+                .userId(userId != null ? userId : localNodeId) // 设置指定的用户ID
+                .eventType("SYSTEM") // 默认事件类型
+                .serviceName("secretpad") // 默认服务名称
                 .build();
         
-        WriteSysLogRequest request = new WriteSysLogRequest();
-        request.setLogEntries(Collections.singletonList(logEntry));
+        WriteSysLogRequest request = WriteSysLogRequest.builder()
+                .logEntries(Collections.singletonList(logEntry))
+                .build();
         
         // 异步写入
         CompletableFuture.runAsync(() -> {
@@ -269,16 +308,27 @@ public class ExternalLogService {
      * 写入管理日志
      */
     private void writeAdminLog(String thread, String level, String logger, String message) {
-        // 创建管理日志条目
+        // 标准化日志级别
+        String normalizedLevel = normalizeLogLevel(level);
+        
+        // 创建管理日志条目 - 设置全部必要字段
         WriteAdminLogRequest.AdminLogEntry logEntry = WriteAdminLogRequest.AdminLogEntry.builder()
-                .thread(thread)
-                .level(level)
-                .logger(logger)
-                .message(message)
+                .thread(thread != null ? thread : "")
+                .level(normalizedLevel)
+                .logger(logger != null ? logger : "")
+                .message(message != null ? message : "")
+                .userId(localNodeId) // 辅助标识
+                // 设置默认值
+                .operationType("SYSTEM_LOG")
+                .resultStatus("INFO")
+                .clientIp("")
+                .module("SYSTEM")
+                .requestPath("")
                 .build();
         
-        WriteAdminLogRequest request = new WriteAdminLogRequest();
-        request.setLogEntries(Collections.singletonList(logEntry));
+        WriteAdminLogRequest request = WriteAdminLogRequest.builder()
+                .logEntries(Collections.singletonList(logEntry))
+                .build();
         
         // 异步写入
         CompletableFuture.runAsync(() -> {
@@ -298,23 +348,36 @@ public class ExternalLogService {
      * 写入增强的管理日志 - 带有完整字段
      */
     private void writeEnhancedAdminLog(String thread, String level, String logger, String message, AdminLogParams params) {
-        // 创建管理日志条目，附带所有字段
+        // 标准化日志级别
+        String normalizedLevel = normalizeLogLevel(level);
+        
+        // 检查并限制请求参数长度
+        String requestParams = params.getRequestParams();
+        if (requestParams != null && requestParams.length() > 1000) {
+            log.warn("RequestParams过长，截断为1000字符");
+            requestParams = requestParams.substring(0, 1000);
+            params.setRequestParams(requestParams);
+        }
+        
+        // 创建管理日志条目，附带所有字段 - 确保每个字段设置正确的值
         WriteAdminLogRequest.AdminLogEntry logEntry = WriteAdminLogRequest.AdminLogEntry.builder()
-                .thread(thread)
-                .level(level)
-                .logger(logger)
-                .message(message)
-                .operationType(params.getOperationType())
-                .resultStatus(params.getResultStatus())
-                .clientIp(params.getClientIp())
-                .module(params.getModule())
-                .requestPath(params.getRequestPath())
+                .thread(thread != null ? thread : "")
+                .level(normalizedLevel)
+                .logger(logger != null ? logger : "")
+                .message(message != null ? message : "")
+                .userId(localNodeId) // 添加这个字段
+                .operationType(params.getOperationType() != null ? params.getOperationType() : "UNKNOWN")
+                .resultStatus(params.getResultStatus() != null ? params.getResultStatus() : "UNKNOWN")
+                .clientIp(params.getClientIp() != null ? params.getClientIp() : "")
+                .module(params.getModule() != null ? params.getModule() : "")
+                .requestPath(params.getRequestPath() != null ? params.getRequestPath() : "")
                 .requestParams(params.getRequestParams())
-                .sessionId(params.getSessionId())
+                // 不设置sessionId，避免长度问题
                 .build();
         
-        WriteAdminLogRequest request = new WriteAdminLogRequest();
-        request.setLogEntries(Collections.singletonList(logEntry));
+        WriteAdminLogRequest request = WriteAdminLogRequest.builder()
+                .logEntries(Collections.singletonList(logEntry))
+                .build();
         
         // 异步写入
         CompletableFuture.runAsync(() -> {
@@ -328,6 +391,28 @@ public class ExternalLogService {
                 retryWriteAdminLogs(request, 0);
             }
         });
+    }
+    
+    /**
+     * 标准化日志级别为数据库可接受的枚举值
+     */
+    private String normalizeLogLevel(String level) {
+        if (level == null || level.isEmpty()) {
+            return "INFO"; // 默认级别
+        }
+        
+        String upperLevel = level.toUpperCase();
+        // 确保只接受有效的枚举值
+        if (upperLevel.equals("DEBUG") || upperLevel.equals("INFO") || 
+            upperLevel.equals("WARN") || upperLevel.equals("ERROR")) {
+            return upperLevel;
+        } else {
+            // 对于其他值，映射到最接近的
+            if (upperLevel.contains("WARN")) return "WARN";
+            if (upperLevel.contains("ERR")) return "ERROR"; 
+            if (upperLevel.contains("DEBUG")) return "DEBUG";
+            return "INFO"; // 默认情况
+        }
     }
     
     /**

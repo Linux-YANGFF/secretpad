@@ -1,68 +1,61 @@
-# 使用本地已有的 golang 镜像
-FROM golang:1.23-alpine AS builder
-
-# 注释掉代理设置，因为已有本地镜像
-ENV http_proxy=http://172.16.20.240:8010
-ENV https_proxy=http://172.16.20.240:8010
-
-# 但如果构建过程中需要下载依赖，可能仍需代理
-# 如果需要，请取消下面两行的注释并设置正确的凭据
-# ENV http_proxy=http://用户名:密码@172.16.20.240:8010
-# ENV https_proxy=http://用户名:密码@172.16.20.240:8010
-ENV GOPROXY=https://goproxy.cn,direct
-ENV GO111MODULE=on
-
-# 设置工作目录
-WORKDIR /app
-
-# 安装依赖 - 添加bash
-RUN apk add --no-cache make protoc protobuf-dev git bash
-
-# 先复制 go.mod 和 go.sum 文件（如果存在）
-COPY go.mod go.sum* ./
-
-# 下载依赖
-RUN go mod download
-
-# 复制源代码
-COPY . .
-
-# 进入 log-system 目录并构建
-# 使用 -mod=mod 强制使用 go.mod 中的依赖
-RUN cd log-system && GOOS=linux GOARCH=amd64 go build -mod=mod -ldflags "-w -s" -o /app/bin/log-system main.go
-
 # 使用本地已有的 alpine 镜像
 FROM alpine:latest
 
 # 安装运行时依赖
-RUN apk add --no-cache ca-certificates tzdata
+RUN apk add --no-cache ca-certificates tzdata libc6-compat gcompat grep sed
 
 # 设置时区
 ENV TZ=Asia/Shanghai
 
 # 创建配置目录
-RUN mkdir -p /etc/log-system
+RUN mkdir -p /etc/log-system/db/migration
 
-# 从构建阶段复制二进制文件
-COPY --from=builder /app/bin/log-system /usr/local/bin/log-system
-COPY --from=builder /app/log-system/etc/log-system.yaml /etc/log-system/log-system.yaml
+# 复制二进制文件和启动脚本
+COPY ./bin/log-system /usr/local/bin/log-system
+COPY ./sh/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+
+# 复制配置和SQL迁移文件 - 确保使用最新文件
+COPY ./etc/log-system.yaml /etc/log-system/log-system.yaml
+COPY ./db/migration/*.sql /etc/log-system/db/migration/
+
+# 添加文件检查步骤 - 验证复制的SQL文件是否有效
+RUN echo "检查SQL迁移文件..." && \
+    ls -la /etc/log-system/db/migration/ && \
+    if grep -q "syslog_core" /etc/log-system/db/migration/*.sql; then \
+        echo "错误: SQL文件中仍包含旧的表结构定义"; \
+        grep -l "syslog_core" /etc/log-system/db/migration/*.sql; \
+        exit 1; \
+    fi && \
+    if grep -q "DELIMITER //" /etc/log-system/db/migration/*.sql; then \
+        echo "警告: 发现DELIMITER语法，尝试自动修复..."; \
+        for f in /etc/log-system/db/migration/*.sql; do \
+            sed -i '/DELIMITER/d' $f; \
+            sed -i '/END;/d' $f; \
+        done; \
+    fi
+
+# 显示最终的SQL文件验证
+RUN ls -la /etc/log-system/db/migration/ && \
+    echo "检查SQL文件是否包含错误语法..." && \
+    ! grep -q "DELIMITER" /etc/log-system/db/migration/*.sql && \
+    ! grep -q "syslog_core" /etc/log-system/db/migration/*.sql && \
+    echo "SQL文件验证通过"
+
+# 确保脚本可执行
+RUN chmod +x /usr/local/bin/log-system
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+# 对于分区表，确保主键包含分区字段（如log_time）
+# 如有MySQL语法错误，请检查：
+# 1. 主键定义：PRIMARY KEY (id, log_time)
+# 2. DELIMITER语句：应该移除，直接写SQL语句
+# 3. 分区键：TO_DAYS(log_time)需要包含在主键中
+
+# 暴露端口
+EXPOSE 50052 9001 9091
 
 # 设置工作目录
 WORKDIR /usr/local/bin
 
-# 暴露服务端口
-EXPOSE 50052
-
-# 健康检查
-HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD grpc_health_probe -addr=localhost:50052 || exit 1
-
-# 复制启动脚本
-COPY ./log-system/docker-entrypoint.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
-
-# 复制所有配置文件
-COPY ./log-system/etc/log-system*.yaml /etc/log-system/
-
-# 入口点改为启动脚本
+# 启动脚本作为入口点
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

@@ -43,6 +43,9 @@ import org.secretflow.secretpad.service.model.node.*;
 import org.secretflow.secretpad.service.model.node.p2p.P2pCreateNodeRequest;
 import org.secretflow.secretpad.service.model.noderoute.CreateNodeRouterRequest;
 import org.secretflow.secretpad.service.model.project.ProjectJobVO;
+import org.secretflow.secretpad.service.log.ExternalLogService;
+import org.secretflow.secretpad.service.log.AdminLogParams;
+
 import jakarta.annotation.Resource;
 import jakarta.validation.constraints.NotBlank;
 import org.apache.commons.lang3.ObjectUtils;
@@ -123,6 +126,9 @@ public class NodeServiceImpl implements NodeService {
     @Resource
     private SysUserPermissionRelRepository permissionRelRepository;
 
+    @Resource
+    private ExternalLogService externalLogService;
+
     @Value("${tee.domain-id:tee}")
     private String teeNodeId;
 
@@ -177,6 +183,14 @@ public class NodeServiceImpl implements NodeService {
         nodeUserCreateParam.setPasswordHash(Sha256Utils.hash(nodeId + "12#$qwER"));
         nodeUserService.create(nodeUserCreateParam);
 
+        externalLogService.adminLog(
+                "创建节点",
+                "node.create", 
+                AdminLogParams.success(AdminLogParams.OperationType.CREATE, AdminLogParams.Module.NODE)
+                    .addRequestParam("name", request.getName())
+                    .addRequestParam("mode", request.getMode())
+            );
+
         return nodeId;
     }
 
@@ -209,6 +223,17 @@ public class NodeServiceImpl implements NodeService {
                 .dstNetAddress(request.getDstNetAddress())
                 .build());
         LOGGER.debug("createP2pNode return {}", nodeId);
+        externalLogService.adminLog(
+                "创建P2P节点",
+                "node.p2p.create", 
+                AdminLogParams.success(AdminLogParams.OperationType.CREATE, AdminLogParams.Module.NODE)
+                    .addRequestParam("name", request.getName())
+                    .addRequestParam("mode", request.getMode())
+                    .addRequestParam("srcNodeId", request.getSrcNodeId())
+                    .addRequestParam("dstNodeId", request.getDstNodeId())
+                    .addRequestParam("srcNetAddress", request.getSrcNetAddress())
+                    .addRequestParam("dstNetAddress", request.getDstNetAddress())
+        );
         return nodeId;
     }
 
@@ -216,6 +241,12 @@ public class NodeServiceImpl implements NodeService {
     @Override
     public void deleteNode(String nodeId) {
         nodeManager.deleteNode(nodeId);
+        externalLogService.adminLog(
+                "删除节点",
+                "node.delete", 
+                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.NODE)
+                    .addRequestParam("nodeId", nodeId)
+        );
     }
 
     @Override
@@ -230,6 +261,12 @@ public class NodeServiceImpl implements NodeService {
         nodeRouteManager.deleteNodeRoute(routerId);
         // delete node id is srcNodeId this version. later version will be dstNodeId
         nodeManager.deleteNode(nodeRouteDO.getSrcNodeId());
+        externalLogService.adminLog(
+                "删除P2P节点",
+                "node.p2p.delete", 
+                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.NODE)
+                    .addRequestParam("routerId", routerId)
+        );
     }
 
     @Override
@@ -361,6 +398,12 @@ public class NodeServiceImpl implements NodeService {
         }
         nodeDO.setNetAddress(request.getNetAddress());
         nodeRepository.save(nodeDO);
+        externalLogService.adminLog(
+                "更新节点",
+                "node.update", 
+                AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.NODE)
+                    .addRequestParam("nodeId", request.getNodeId())
+        );
     }
 
     @Override

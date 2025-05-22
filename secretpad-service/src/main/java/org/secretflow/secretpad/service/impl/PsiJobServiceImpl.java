@@ -35,6 +35,9 @@ import org.secretflow.secretpad.service.log.ExternalLogService;
 import org.springframework.context.i18n.LocaleContextHolder;
 import jakarta.annotation.Resource;
 import org.secretflow.secretpad.service.log.AdminLogParams;
+import org.secretflow.secretpad.service.model.common.JobDetailLogVO;
+import org.secretflow.secretpad.service.model.common.GetJobDetailLogRequest;
+import org.secretflow.secretpad.service.JobLogService;
 
 import java.io.*;
 import java.util.*;
@@ -102,7 +105,8 @@ public class PsiJobServiceImpl implements PsiJobService {
     private final EnvService envService;
     private final KusciaGrpcClientAdapter kusciaGrpcClientAdapter;
     private final ExternalLogService externalLogService;
-
+    private final JobLogService jobLogService;
+    
     @Value("${secretpad.platform-type:EDGE}")
     private String platformType;
 
@@ -130,7 +134,8 @@ public class PsiJobServiceImpl implements PsiJobService {
                              final AbstractDatatableManager datatableManager,
                              final EnvService envService,
                              final KusciaGrpcClientAdapter kusciaGrpcClientAdapter,
-                             final ExternalLogService externalLogService) {
+                             final ExternalLogService externalLogService,
+                             final JobLogService jobLogService) {
         this.psiProjectJobRepository = psiProjectJobRepository;
         this.psiJobConfigRepository = psiJobConfigRepository;
         this.psiDatatableRepository = psiDatatableRepository;
@@ -145,6 +150,7 @@ public class PsiJobServiceImpl implements PsiJobService {
         this.envService = envService;
         this.kusciaGrpcClientAdapter = kusciaGrpcClientAdapter;
         this.externalLogService = externalLogService;
+        this.jobLogService = jobLogService;
    }
 
    // 任务不存在的错误码
@@ -855,6 +861,11 @@ public class PsiJobServiceImpl implements PsiJobService {
                             .build();
                 })
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public JobDetailLogVO getJobDetailLog(final GetJobDetailLogRequest request) {
+        return jobLogService.getJobDetailLog(request);
     }
 
     /**

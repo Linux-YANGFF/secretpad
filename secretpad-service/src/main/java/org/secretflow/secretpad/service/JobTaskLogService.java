@@ -26,7 +26,6 @@ import org.secretflow.secretpad.persistence.repository.ProjectRepository;
 import org.secretflow.secretpad.service.configuration.TaskLogConfig;
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.WriteSysLogRequest;
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.service.LogService;
-import org.secretflow.v1alpha1.log.WriteLogResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -302,15 +301,16 @@ public class JobTaskLogService {
             WriteSysLogRequest request = createWriteSysLogRequest(logContent); // Use updated helper method
 
             // Call the specific writeSysLogs method
-            WriteLogResponse response = logService.writeSysLogs(request);
-             if (response == null || !"success".equalsIgnoreCase(response.getStatus())) {
-                log.error("Failed to write aggregated logs to log-system for jobId={}, status: {}, message: {}",
-                        jobId, response != null ? response.getStatus() : "N/A", response != null ? response.getMessage() : "Response was null");
+            org.secretflow.v1alpha1.log.WriteSysLogResponse response = logService.writeSysLogs(request);
+            if (response == null || !response.getSuccess()) {
+                log.error("Failed to write aggregated logs to log-system for jobId={}, error: {}", 
+                        jobId, response != null ? response.getError() : "Response was null");
                 // Trigger retry logic based on the failure
-                 throw new RuntimeException("Failed to write logs via gRPC: " + (response != null ? response.getMessage() : "Null response"));
-             } else {
-                 log.info("Successfully wrote aggregated logs for jobId={} via gRPC.", jobId);
-             }
+                throw new RuntimeException("Failed to write logs via gRPC: " + 
+                        (response != null ? response.getError() : "Null response"));
+            } else {
+                log.info("Successfully wrote aggregated logs for jobId={}", jobId);
+            }
 
         } catch (Exception e) {
             log.error("Failed to aggregate and write logs: jobId={}, error={}",
@@ -346,13 +346,14 @@ public class JobTaskLogService {
                 WriteSysLogRequest request = createWriteSysLogRequest(logContent);
 
                 // Retry the specific call
-                WriteLogResponse response = logService.writeSysLogs(request);
+                org.secretflow.v1alpha1.log.WriteSysLogResponse response = logService.writeSysLogs(request);
 
-                if (response != null && "success".equalsIgnoreCase(response.getStatus())) {
+                if (response != null && response.getSuccess()) {
                     log.info("Successfully wrote aggregated logs on retry #{} for jobId={}", retryCount + 1, jobId);
                     return; // Success
                 } else {
-                     log.warn("Retry #{} failed for jobId={}. Response: {}", retryCount + 1, jobId, response);
+                    log.warn("Retry #{} failed for jobId={}. Error: {}", 
+                            retryCount + 1, jobId, response != null ? response.getError() : "Null response");
                 }
 
             } catch (InterruptedException ie) {

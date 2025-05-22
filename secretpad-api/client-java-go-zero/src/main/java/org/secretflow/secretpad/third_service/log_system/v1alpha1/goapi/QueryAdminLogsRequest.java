@@ -40,6 +40,12 @@ public class QueryAdminLogsRequest {
      */
     @JsonProperty("thread")
     private String thread;
+
+    /**
+     * 用户ID
+     */
+    @JsonProperty("userId")
+    private String userId;
     /**
      * 日志记录器
      */

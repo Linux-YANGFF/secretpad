@@ -30,6 +30,8 @@ import org.secretflow.secretpad.service.AuthService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.SysResourcesBizService;
 import org.secretflow.secretpad.service.UserService;
+import org.secretflow.secretpad.service.log.ExternalLogService;
+import org.secretflow.secretpad.service.log.AdminLogParams;
 
 import jakarta.annotation.Resource;
 import org.apache.commons.lang3.ObjectUtils;
@@ -73,6 +75,9 @@ public class AuthServiceImpl implements AuthService {
 
     @Autowired
     private SysResourcesBizService resourcesBizService;
+
+    @Autowired
+    private ExternalLogService externalLogService;
 
     @Value("${secretpad.deploy-mode}")
     private String deployMode;
@@ -128,6 +133,13 @@ public class AuthServiceImpl implements AuthService {
         TokensDO tokensDO = TokensDO.builder().name(user.getName()).token(token).gmtToken(LocalDateTime.now()).sessionData(userContextDTO.toJsonStr()).build();
         userTokensRepository.saveAndFlush(tokensDO);
         UserContext.setBaseUser(userContextDTO);
+        externalLogService.adminLog(
+                "用户登录",
+                "user.login", 
+                AdminLogParams.success(AdminLogParams.OperationType.LOGIN, AdminLogParams.Module.USER)
+                    .addRequestParam("name", name)
+                    .addRequestParam("token", token)
+            );
         return userContextDTO;
     }
 
@@ -135,15 +147,20 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(rollbackFor = Exception.class)
     public void logout(String name, String token) {
         userTokensRepository.deleteByNameAndToken(name, token);
+        externalLogService.adminLog(
+                "用户登出",
+                "user.logout", 
+                AdminLogParams.success(AdminLogParams.OperationType.LOGOUT, AdminLogParams.Module.USER)
+                    .addRequestParam("name", name)
+                    .addRequestParam("token", token)
+            );
     }
-
 
     /**
      * account lock check
      *
      * @param userName
      */
-
     private AccountsDO accountLockedCheck(String userName, String passwordHash) {
 
         LocalDateTime currentTime = LocalDateTime.now();

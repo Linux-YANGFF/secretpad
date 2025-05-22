@@ -11,6 +11,8 @@ import org.secretflow.secretpad.service.model.data.DownloadInfo;
 import org.secretflow.secretpad.service.model.psi.DownloadPsiResultRequest;
 import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
+import org.secretflow.secretpad.service.model.common.JobDetailLogVO;
+import org.secretflow.secretpad.service.model.common.GetJobDetailLogRequest;
 
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.ResponseBody;
@@ -207,6 +209,14 @@ public class PsiJobController {
             LOGGER.error("下载PSI结果文件失败: {}", e.getMessage());
             throw SecretpadException.of(SystemErrorCode.UNKNOWN_ERROR, e);
         }
+    }
+
+    @Operation(summary = "获取PSI任务详细日志")
+    @PostMapping("/detail-logs")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_DETAIL_LOGS)
+    public SecretPadResponse<JobDetailLogVO> getJobDetailLog(@Valid @RequestBody GetJobDetailLogRequest request) {
+        return SecretPadResponse.success(psiJobService.getJobDetailLog(request));
     }
 
 } 

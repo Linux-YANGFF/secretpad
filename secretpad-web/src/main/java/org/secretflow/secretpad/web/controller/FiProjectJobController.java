@@ -10,6 +10,8 @@ import org.secretflow.secretpad.service.FiProjectJobService;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.data.DownloadInfo;
 import org.secretflow.secretpad.service.model.fi.*;
+import  org.secretflow.secretpad.service.model.common.JobDetailLogVO;
+import org.secretflow.secretpad.service.model.common.GetJobDetailLogRequest;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -165,5 +167,13 @@ public class FiProjectJobController {
             LOGGER.error("下载联合预测结果文件失败: {}", e.getMessage());
             throw SecretpadException.of(SystemErrorCode.UNKNOWN_ERROR, e);
         }
+    }
+
+    @Operation(summary = "获取联合预测任务详细日志")
+    @PostMapping("/detail-logs")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.FI_JOB_DETAIL_LOGS)
+    public SecretPadResponse<JobDetailLogVO> getJobDetailLog(@Valid @RequestBody GetJobDetailLogRequest request) {
+        return SecretPadResponse.success(fiProjectJobService.getJobDetailLog(request));
     }
 }

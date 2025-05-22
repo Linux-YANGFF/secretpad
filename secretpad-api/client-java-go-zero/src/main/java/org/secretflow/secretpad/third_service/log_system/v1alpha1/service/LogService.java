@@ -1,7 +1,8 @@
 package org.secretflow.secretpad.third_service.log_system.v1alpha1.service;
 
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.*;
-import org.secretflow.v1alpha1.log.WriteLogResponse;
+import org.secretflow.v1alpha1.log.WriteAdminLogResponse;
+import org.secretflow.v1alpha1.log.WriteSysLogResponse;
 
 public interface LogService {
 
@@ -27,7 +28,7 @@ public interface LogService {
      * @param request Request containing admin log entries to write.
      * @return gRPC WriteLogResponse indicating status.
      */
-    WriteLogResponse writeAdminLogs(WriteAdminLogRequest request);
+    WriteAdminLogResponse writeAdminLogs(WriteAdminLogRequest request);
 
     /**
      * Writes a batch of system log entries (limited fields as required by SecretPad).
@@ -35,7 +36,7 @@ public interface LogService {
      * @param request Request containing system log entries to write.
      * @return gRPC WriteLogResponse indicating status.
      */
-    WriteLogResponse writeSysLogs(WriteSysLogRequest request);
+    WriteSysLogResponse writeSysLogs(WriteSysLogRequest request);
 }
  
 
