@@ -26,6 +26,7 @@
 : ${CAPSULE_MANAGER_SIM_IMAGE:="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/capsule-manager-sim-ubuntu20.04:v0.1.0b0"}
 : ${DATAPROXY_IMAGE:="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/dataproxy:0.3.0b0"}
 : ${SCQL_IMAGE:="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/scql:0.9.2b1"}
+: ${LOG_SYSTEM_IMAGE:="log-system:1.0.0"}
 
 GREEN='\033[0;32m'
 NC='\033[0m'
@@ -107,12 +108,16 @@ fi
 if [ "${SCQL_IMAGE}" == "" ]; then
 	SCQL_IMAGE=secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/scql:latest
 fi
+if [ "${LOG_SYSTEM_IMAGE}" == "" ]; then
+	LOG_SYSTEM_IMAGE=log-system:1.0.0
+fi
 
 echo "kuscia image: $KUSCIA_IMAGE"
 echo "secretpad image: $SECRETPAD_IMAGE"
 echo "secretflow image: $SECRETFLOW_IMAGE"
 echo "secretflow serving image: $SECRETFLOW_SERVING_IMAGE"
 echo "dataproxy image: $DATAPROXY_IMAGE"
+echo "log-system image: $LOG_SYSTEM_IMAGE"
 
 set -e
 echo "docker pull --platform=$platform ${KUSCIA_IMAGE}"
@@ -135,6 +140,10 @@ echo "docker pull --platform=$platform ${DATAPROXY_IMAGE}"
 docker pull --platform=$platform ${DATAPROXY_IMAGE}
 log "docker pull --platform=$platform ${DATAPROXY_IMAGE} done"
 
+echo "docker pull --platform=$platform ${LOG_SYSTEM_IMAGE}"
+docker pull --platform=$platform ${LOG_SYSTEM_IMAGE}
+log "docker pull --platform=$platform ${LOG_SYSTEM_IMAGE} done"
+
 kusciaTag=${KUSCIA_IMAGE##*:}
 echo "kuscia tag: $kusciaTag"
 secretpadTag=${SECRETPAD_IMAGE##*:}
@@ -145,6 +154,8 @@ secretflowServingTag=${SECRETFLOW_SERVING_IMAGE##*:}
 echo "secretflow serving tag: $secretflowServingTag"
 dataproxyTag=${DATAPROXY_IMAGE##*:}
 echo "dataproxy tag: $dataproxyTag"
+logSystemTag=${LOG_SYSTEM_IMAGE##*:}
+echo "log-system tag: $logSystemTag"
 
 VERSION_TAG="$(git describe --tags)"
 echo "secretflow-allinone-package tag: $VERSION_TAG"
@@ -164,6 +175,8 @@ docker save -o ./secretflow-allinone-package/images/serving-${secretflowServingT
 echo "docker save -o ./secretflow-allinone-package/images/dataproxy-${dataproxyTag}.tar ${DATAPROXY_IMAGE} "
 docker save -o ./secretflow-allinone-package/images/dataproxy-${dataproxyTag}.tar ${DATAPROXY_IMAGE}
 
+echo "docker save -o ./secretflow-allinone-package/images/log-system-${logSystemTag}.tar ${LOG_SYSTEM_IMAGE} "
+docker save -o ./secretflow-allinone-package/images/log-system-${logSystemTag}.tar ${LOG_SYSTEM_IMAGE}
 
 # scql
 if [ "$NEED_SCQL" = "true" ]; then

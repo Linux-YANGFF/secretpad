@@ -1,0 +1,134 @@
+syntax = "proto3";
+
+package logsystem.proto.log;
+
+option go_package = "third-service/log-system/proto/pb";
+option java_package = "org.secretflow.v1alpha1.log";
+option java_multiple_files = true;
+
+// 日志服务定义
+service LogService {
+  // 写入管理日志
+  rpc WriteAdminLog(WriteAdminLogRequest) returns (WriteAdminLogResponse);
+
+  // 写入系统日志
+  rpc WriteSysLog(WriteSysLogRequest) returns (WriteSysLogResponse);
+
+  // 查询管理日志
+  rpc QueryAdminLogs(QueryAdminLogsRequest) returns (QueryAdminLogsResponse);
+
+  // 查询系统日志
+  rpc QuerySysLogs(QuerySysLogsRequest) returns (QuerySysLogsResponse);
+}
+
+// --- 管理日志 (AdminLog) ---
+
+// 管理日志定义
+message AdminLog {
+  string thread = 1;
+  string level = 2; // DEBUG/INFO/WARN/ERROR
+  string logger = 3;
+  string message = 4;
+  string userId = 5; // 用户 ID
+  string operation_type = 6; // 操作类型 (CREATE/UPDATE/DELETE/LOGIN etc.)
+  string result_status = 7; // 操作结果 (SUCCESS/FAIL or 200/403/500)
+  string client_ip = 8; // 客户端 IP (IPv4/IPv6)
+  string module = 9; // 功能模块 (user_management etc.)
+  string request_path = 10; // 请求路径 (/api/v1/users etc.)
+  string request_params = 11; // 请求参数 (JSON, 脱敏)
+  string response_data = 12; // 响应结果 (JSON, 脱敏)
+  string session_id = 13; // 会话 ID
+  int64 timestamp = 14; // Unix毫秒时间戳
+}
+
+// 写管理日志请求
+message WriteAdminLogRequest {
+  AdminLog log = 1; // 单条日志
+}
+
+// 写管理日志响应
+message WriteAdminLogResponse {
+  bool success = 1; // 写入是否成功
+  string error = 2; // 错误信息，仅当success为false时有值
+}
+
+// 查询管理日志请求
+message QueryAdminLogsRequest {
+  int32 page = 1;
+  int32 page_size = 2;
+  string level = 3;
+  string thread = 4;
+  string logger = 5;
+  string message = 6;
+  string date_range = 7; // 查询的时间范围，格式：YYYY-MM-DD,YYYY-MM-DD
+  string userId = 8;
+  string operation_type = 9;
+  string result_status = 10;
+  string client_ip = 11;
+  string module = 12;
+  string request_path = 13;
+  string session_id = 14;
+}
+
+// 查询管理日志响应
+message QueryAdminLogsResponse {
+  repeated AdminLog logs = 1; // 日志列表
+  int64 total = 2;           // 总记录数
+}
+
+// --- 系统日志 (SysLog) ---
+
+// 系统日志定义
+message SysLog {
+  string thread = 1;
+  string level = 2; // DEBUG/INFO/WARN/ERROR
+  string logger = 3;
+  string message = 4;
+  string userId = 5; // 默认为 "SYSTEM"
+  string event_type = 6; // 事件类型 (AUTH/DB/API/SYSTEM etc.)
+  string error_code = 7; // 错误代码 (ERR_DB_CONN_FAIL etc.)
+  string client_ip = 8; // 客户端 IP
+  string request_path = 9; // 请求路径
+  string stack_trace = 10; // 堆栈跟踪 (脱敏)
+  string service_name = 11; // 服务名称 (user-service etc.)
+  string host_info = 12; // 主机信息 (IP/Hostname)
+  string trace_id = 13; // 链路追踪 ID
+  string resource_usage = 14; // 资源消耗 (JSON)
+  int64 timestamp = 15; // Unix毫秒时间戳
+}
+
+// 写系统日志请求
+message WriteSysLogRequest {
+  SysLog log = 1; // 单条日志
+}
+
+// 写系统日志响应
+message WriteSysLogResponse {
+  bool success = 1; // 写入是否成功
+  string error = 2; // 错误信息，仅当success为false时有值
+}
+
+// 查询系统日志请求
+message QuerySysLogsRequest {
+  int32 page = 1;
+  int32 page_size = 2;
+  string level = 3;
+  string thread = 4;
+  string logger = 5;
+  string message = 6;
+  string date_range = 7;
+  string userId = 8;
+  string event_type = 9;
+  string error_code = 10;
+  string client_ip = 11;
+  string request_path = 12;
+  string service_name = 13;
+  string host_info = 14;
+  string trace_id = 15;
+}
+
+// 查询系统日志响应
+message QuerySysLogsResponse {
+  repeated SysLog logs = 1; // 日志列表
+  int64 total = 2;         // 总记录数
+}

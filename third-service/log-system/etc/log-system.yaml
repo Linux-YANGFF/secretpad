@@ -16,11 +16,11 @@ encryptionKey: "${ENCRYPTION_KEY:-my-secret-key-123456789-}"
 # 监听所有地址
 rest:
   host: "0.0.0.0"
-  port: ${REST_PORT:-9001}
+  port: ${LOG_SYSTEM_HTTP_PORT:-9001}
 logLevel: "${LOG_LEVEL:-info}"
 
 Name: logsystem
-ListenOn: ${GRPC_LISTEN_ON:-0.0.0.0:50052}
+ListenOn: ${LOG_SYSTEM_GRPC_LISTEN_ON:-0.0.0.0:${LOG_SYSTEM_GRPC_PORT:-50052}}
 
 # 限流配置
 RateLimit:
@@ -29,3 +29,7 @@ RateLimit:
 # 客户端超时配置
 Client:
   Timeout: ${CLIENT_TIMEOUT:-3s} # 客户端调用的超时时间
+
+# 指标监控端口
+Metrics:
+  Port: ${LOG_SYSTEM_METRICS_PORT:-9091}

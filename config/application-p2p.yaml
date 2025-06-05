@@ -120,3 +120,9 @@ white-list:
     - /api/v1alpha1/inst/node/newToken
     - /api/v1alpha1/inst/node/delete
     - /api/v1alpha1/inst/node/register
+
+go:
+  apis:
+    services:
+      log-service:
+        base-url: ${LOG_SYSTEM_API_ADDRESS:http://localhost:${LOG_SYSTEM_GRPC_PORT:50052}}

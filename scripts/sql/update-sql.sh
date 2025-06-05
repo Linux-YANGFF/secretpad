@@ -20,6 +20,7 @@ SECRETPAD_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 
 DB_PATH="$SECRETPAD_ROOT/../db/secretpad.sqlite"
 SCHEMA_PATH="$SECRETPAD_ROOT/../config/schema/init.sql"
+ADDITIONAL_TABLES_PATH="$SECRETPAD_ROOT/../config/schema/additional_tables.sql"
 
 rm -rf "$DB_PATH"
 
@@ -39,3 +40,11 @@ p2p)
 	sqlite3 "$DB_PATH" ".read $SCHEMA_PATH_V1"
 	;;
 esac
+
+# 执行新增表的创建
+if [ -f "$ADDITIONAL_TABLES_PATH" ]; then
+	echo "Creating additional tables from $ADDITIONAL_TABLES_PATH"
+	sqlite3 "$DB_PATH" ".read $ADDITIONAL_TABLES_PATH"
+else
+	echo "Warning: Additional tables file not found at $ADDITIONAL_TABLES_PATH"
+fi
