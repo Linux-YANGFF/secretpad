@@ -873,14 +873,7 @@ public class PsiJobServiceImpl implements PsiJobService {
      */
     private void checkDataTable(final String jobId, final String initiatorNodeId, final String initiatorTableId, 
                                final String partnerNodeId, final String partnerTableId) {
-        // 1. 检查参与方数据表是否存在
-        final Optional<PsiDatatableDO> partnerTableOpt = psiDatatableRepository.findByDtIdAndNodeId(partnerTableId, partnerNodeId);
-        if (partnerTableOpt.isEmpty()) {
-            throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_FOUND, 
-                "参与方数据表不存在: " + partnerNodeId + ", 表ID: " + partnerTableId);
-        }
-        
-        // 2. 检查参与方是否授权数据给发起方
+        // 1. 检查参与方是否授权数据给发起方
         Optional<PsiDatatableDO> initiatorTableOpt = psiDatatableRepository.findByDtIdAndNodeIdAndGrandId(partnerTableId, partnerNodeId, initiatorNodeId);
         if (initiatorTableOpt.isEmpty()) {
             throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_AUTHORIZED, 
@@ -888,7 +881,7 @@ public class PsiJobServiceImpl implements PsiJobService {
         }
         
         // 3. 检查发起方数据表是否存在
-        initiatorTableOpt = psiDatatableRepository.findByDtIdAndNodeId(initiatorTableId, initiatorNodeId);
+        initiatorTableOpt = psiDatatableRepository.findByDtIdAndNodeIdAndGrandId(initiatorTableId, initiatorNodeId, partnerNodeId);
         if (initiatorTableOpt.isEmpty()) {
             throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_FOUND, 
                 "发起方数据表不存在: " + initiatorNodeId + ", 表ID: " + initiatorTableId);

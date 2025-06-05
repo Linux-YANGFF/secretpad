@@ -25,6 +25,8 @@ export TEE_DM_IMAGE="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/
 export CAPSULE_MANAGER_SIM_IMAGE="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/capsule-manager-sim-ubuntu20.04:v0.1.0b0"
 export DATAPROXY_IMAGE="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/dataproxy:0.3.0b0"
 export SCQL_IMAGE="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/scql:0.9.2b1"
+export LOG_SYSTEM_IMAGE="log-system:1.0.0"
+export MYSQL_IMAGE="mysql:8.0"
 
 # MPC TEE ALL-IN-ONE
 export DEPLOY_MODE="ALL-IN-ONE"
@@ -56,6 +58,10 @@ lite OPTIONS:
     -q              [optional]  (Only used in autonomy or lite mode)The port exposed for internal use by domain. You can set Env 'DOMAIN_HOST_INTERNAL_PORT' instead default 13081.
     -b              [optional]  The port used to debug,default 5005
     -x              [optional]  kuscia METRICS_PORT default 13084
+    -l              [optional]  The port exposed by log-system gRPC, default 50052
+    -r              [optional]  The port exposed by log-system HTTP, default 9001
+    -M              [optional]  The port exposed by log-system metrics, default 9091
+    -y              [optional]  The port exposed by MySQL for log-system, default 3307
     -h              [optional]  Show this help text.
 
 example:
@@ -91,7 +97,7 @@ autonomy-node)
 	;;
 esac
 
-while getopts 'm:n:s:p:k:g:t:d:P:q:b:x:h' option; do
+while getopts 'm:n:s:p:k:g:t:d:P:q:b:x:l:r:M:y:h' option; do
 	case "$option" in
 	m)
 		export KUSCIA_MASTER_ENDPOINT=$OPTARG
@@ -129,6 +135,18 @@ while getopts 'm:n:s:p:k:g:t:d:P:q:b:x:h' option; do
 		;;
 	x)
 		export METRICS_PORT=$OPTARG
+		;;
+	l)
+		export LOG_SYSTEM_GRPC_PORT=$OPTARG
+		;;
+	r)
+		export LOG_SYSTEM_HTTP_PORT=$OPTARG
+		;;
+	M)
+		export LOG_SYSTEM_METRICS_PORT=$OPTARG
+		;;
+	y)
+		export MYSQL_PORT=$OPTARG
 		;;
 	h)
 		usage
@@ -181,6 +199,13 @@ function need_scql() {
 	return 1
 }
 
+function check_log_system_image() {
+	if [ -z "${LOG_SYSTEM_IMAGE}" ]; then
+		echo -e "${RED}[ERROR]${NC} you need set the LOG_SYSTEM_IMAGE environment variable"
+		exit 1
+	fi
+}
+
 function check_pad_kuscia_sf_image() {
 	if [ -z "${SECRETPAD_IMAGE}" ]; then
 		echo -e "${RED}[ERROR]${NC} you need set the SECRETPAD_IMAGE environment variable"
@@ -198,6 +223,7 @@ function check_pad_kuscia_sf_image() {
 		echo -e "${RED}[ERROR]${NC} you need set the SECRETFLOW_SERVING_IMAGE environment variable"
 		exit 1
 	fi
+	check_log_system_image
 }
 function check_scql_image() {
 	if [ -z "${SCQL_IMAGE}" ]; then
@@ -239,6 +265,8 @@ function show_all_images() {
 	echo "CAPSULE_MANAGER_SIM_IMAGE ${CAPSULE_MANAGER_SIM_IMAGE}"
 	echo "DATAPROXY_IMAGE           ${DATAPROXY_IMAGE}"
 	echo "SCQL_IMAGE                ${SCQL_IMAGE}"
+	echo "LOG_SYSTEM_IMAGE          ${LOG_SYSTEM_IMAGE}"
+	echo "MYSQL_IMAGE               ${MYSQL_IMAGE}"
 }
 
 function show_mpc_images() {
@@ -247,6 +275,8 @@ function show_mpc_images() {
 	echo "SECRETFLOW_IMAGE          ${SECRETFLOW_IMAGE}"
 	echo "SECRETFLOW_SERVING_IMAGE  ${SECRETFLOW_SERVING_IMAGE}"
 	echo "DATAPROXY_IMAGE           ${DATAPROXY_IMAGE}"
+	echo "LOG_SYSTEM_IMAGE          ${LOG_SYSTEM_IMAGE}"
+	echo "MYSQL_IMAGE               ${MYSQL_IMAGE}"
 }
 function show_scql_images() {
 	echo "SCQL_IMAGE                ${SCQL_IMAGE}"
@@ -258,6 +288,8 @@ function show_tee_images() {
 	echo "TEE_APP_IMAGE             ${TEE_APP_IMAGE}"
 	echo "TEE_DM_IMAGE              ${TEE_DM_IMAGE}"
 	echo "CAPSULE_MANAGER_SIM_IMAGE ${CAPSULE_MANAGER_SIM_IMAGE}"
+	echo "LOG_SYSTEM_IMAGE          ${LOG_SYSTEM_IMAGE}"
+	echo "MYSQL_IMAGE               ${MYSQL_IMAGE}"
 }
 
 function empty_image_env() {
@@ -270,6 +302,8 @@ function empty_image_env() {
 	export CAPSULE_MANAGER_SIM_IMAGE=""
 	export DATAPROXY_IMAGE=""
 	export SCQL_IMAGE=""
+	export LOG_SYSTEM_IMAGE=""
+	export MYSQL_IMAGE=""
 }
 
 function init_images_from_files() {
@@ -300,6 +334,10 @@ function init_images_from_files() {
 				export DATAPROXY_IMAGE=$image
 			elif [[ $image == *scql* ]]; then
 				export SCQL_IMAGE=$image
+			elif [[ $image == *log-system* ]]; then
+				export LOG_SYSTEM_IMAGE=$image
+			elif [[ $image == *mysql* ]]; then
+				export MYSQL_IMAGE=$image
 			fi
 		fi
 	done
@@ -346,6 +384,8 @@ function load_docker_images() {
 			docker pull "${TEE_DM_IMAGE}"
 			docker pull "${CAPSULE_MANAGER_SIM_IMAGE}"
 			docker pull "${DATAPROXY_IMAGE}"
+			docker pull "${LOG_SYSTEM_IMAGE}"
+			docker pull "${MYSQL_IMAGE}"
 			if need_scql; then
 				docker pull "${SCQL_IMAGE}"
 			fi
@@ -356,6 +396,8 @@ function load_docker_images() {
 			docker pull "${SECRETFLOW_IMAGE}"
 			docker pull "${SECRETFLOW_SERVING_IMAGE}"
 			docker pull "${DATAPROXY_IMAGE}"
+			docker pull "${LOG_SYSTEM_IMAGE}"
+			docker pull "${MYSQL_IMAGE}"
 			if need_scql; then
 				docker pull "${SCQL_IMAGE}"
 			fi
@@ -366,6 +408,8 @@ function load_docker_images() {
 			docker pull "${TEE_APP_IMAGE}"
 			docker pull "${TEE_DM_IMAGE}"
 			docker pull "${CAPSULE_MANAGER_SIM_IMAGE}"
+			docker pull "${LOG_SYSTEM_IMAGE}"
+			docker pull "${MYSQL_IMAGE}"
 		fi
 	fi
 }
@@ -442,6 +486,24 @@ function deploy_secretpad() {
 	if is_p2p_node; then
 		post_kuscia_node
 	fi
+}
+
+function deploy_log_system() {
+	log "Starting log-system deployment..."
+	local log_system_args=""
+	if [ -n "${LOG_SYSTEM_GRPC_PORT}" ]; then
+		log_system_args="${log_system_args} -g ${LOG_SYSTEM_GRPC_PORT}"
+	fi
+	if [ -n "${LOG_SYSTEM_HTTP_PORT}" ]; then
+		log_system_args="${log_system_args} -r ${LOG_SYSTEM_HTTP_PORT}"
+	fi
+	if [ -n "${LOG_SYSTEM_METRICS_PORT}" ]; then
+		log_system_args="${log_system_args} -t ${LOG_SYSTEM_METRICS_PORT}"
+	fi
+	if [ -n "${MYSQL_PORT}" ]; then
+		log_system_args="${log_system_args} -P ${MYSQL_PORT}"
+	fi
+	bash "$I_PATH"/deploy/log-system.sh ${log_system_args}
 }
 
 function build_kuscia_master_endpoint() {
@@ -587,6 +649,7 @@ prepare_environment
 deploy_kuscia
 deploy_kuscia_lite_alice_bob_tee
 deploy_secretpad
+deploy_log_system
 clear_env
 end_time=$(date +%s)
 # shellcheck disable=SC2004

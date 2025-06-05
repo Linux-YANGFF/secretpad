@@ -1,7 +1,7 @@
 ---
 mysql:
   host: "mysql"
-  port: 3306
+  port: ${MYSQL_PORT:-3307}
   user: "root"
   password: "mxFAThKLYCXrt2wDo0Cgbg=="
   database: "logs"
@@ -16,11 +16,11 @@ encryptionKey: "my-secret-key-123456789-"
 # 监听所有地址
 rest:
   host: "0.0.0.0"
-  port: 9001
+  port: ${LOG_SYSTEM_HTTP_PORT:-9001}
 logLevel: "info"
 
 Name: logsystem
-ListenOn: 0.0.0.0:50052
+ListenOn: 0.0.0.0:${LOG_SYSTEM_GRPC_PORT:-50052}
 
 # 限流配置
 RateLimit:
@@ -39,21 +39,24 @@ log-system:
       condition: service_healthy
   environment:
     MYSQL_HOST: mysql
-    MYSQL_PORT: 3306
+    MYSQL_PORT: ${MYSQL_PORT:-3307}
     MYSQL_USER: root
     MYSQL_PASSWORD_ENCRYPTED: mxFAThKLYCXrt2wDo0Cgbg==
     MYSQL_DATABASE: logs
     ENCRYPTION_KEY: my-secret-key-123456789-
     LOG_LEVEL: info
-    GRPC_LISTEN_ON: 0.0.0.0:50052
+    LOG_SYSTEM_GRPC_PORT: ${LOG_SYSTEM_GRPC_PORT:-50052}
+    LOG_SYSTEM_HTTP_PORT: ${LOG_SYSTEM_HTTP_PORT:-9001}
+    LOG_SYSTEM_METRICS_PORT: ${LOG_SYSTEM_METRICS_PORT:-9091}
+    LOG_SYSTEM_GRPC_LISTEN_ON: 0.0.0.0:${LOG_SYSTEM_GRPC_PORT:-50052}
   volumes:
     - ./log-system/etc/log-system-docker.yaml:/etc/log-system/log-system.yaml
   ports:
-    - "50052:50052"
-    - "9001:9001"
-    - "9091:9091"
+    - "${LOG_SYSTEM_GRPC_PORT:-50052}:${LOG_SYSTEM_GRPC_PORT:-50052}"
+    - "${LOG_SYSTEM_HTTP_PORT:-9001}:${LOG_SYSTEM_HTTP_PORT:-9001}"
+    - "${LOG_SYSTEM_METRICS_PORT:-9091}:${LOG_SYSTEM_METRICS_PORT:-9091}"
   healthcheck:
-    test: ["CMD", "grpc_health_probe", "-addr=:50052"]
+    test: ["CMD", "grpc_health_probe", "-addr=:${LOG_SYSTEM_GRPC_PORT:-50052}"]
     interval: 10s
     timeout: 5s
     retries: 3

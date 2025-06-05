@@ -24,7 +24,10 @@ NC='\033[0m'
 
 CTR_PREFIX="${USER}-kuscia"
 P2P_PREFIX="${USER}-kuscia-autonomy"
+LOG_SYSTEM_PREFIX="${USER}-log-system"
+MYSQL_PREFIX="${USER}-mysql"
 NETWORK_NAME="kuscia-exchange"
+LOG_SYSTEM_NETWORK_NAME="log-system-network"
 
 function print_usage() {
 	echo "$(basename "$0") NETWORK_MODE [OPTIONS]
@@ -88,6 +91,26 @@ function get_all_container_list() {
 	echo "$container_list"
 }
 
+function get_log_system_containers() {
+	local log_system_containers=""
+	
+	# Get log-system container
+	if docker ps -a --format '{{.Names}}' | grep -q "^${LOG_SYSTEM_PREFIX}$"; then
+		log_system_containers="${LOG_SYSTEM_PREFIX}"
+	fi
+	
+	# Get mysql container
+	if docker ps -a --format '{{.Names}}' | grep -q "^${MYSQL_PREFIX}$"; then
+		if [ -n "$log_system_containers" ]; then
+			log_system_containers="${log_system_containers} ${MYSQL_PREFIX}"
+		else
+			log_system_containers="${MYSQL_PREFIX}"
+		fi
+	fi
+	
+	echo "$log_system_containers"
+}
+
 function get_volume_list() {
 	local volume_type=$1
 
@@ -135,6 +158,44 @@ function check_running_containers() {
 	return 0
 }
 
+function check_running_log_system_containers() {
+	local log_system_containers=$(get_log_system_containers)
+	local running_containers=""
+	
+	for container in $log_system_containers; do
+		if docker ps --format '{{.Names}}' | grep -q "^${container}$"; then
+			if [ -n "$running_containers" ]; then
+				running_containers="${running_containers} ${container}"
+			else
+				running_containers="${container}"
+			fi
+		fi
+	done
+
+	if [ -n "$running_containers" ]; then
+		log_hint "There are still running log-system containers:"
+		echo "$running_containers"
+		read -rp "$(echo -e "${GREEN}" Do you want to stop them now? [y/N]: "${NC}")" choice
+		case "$choice" in
+		y | Y)
+			log "Stopping log-system containers ..."
+			docker stop $running_containers
+			log "Log-system containers stopped successfully!"
+			;;
+		n | N)
+			log_error "Please manually stop them before uninstalling!"
+			exit 1
+			;;
+		*)
+			log_error "Invalid choice"
+			exit 1
+			;;
+		esac
+	fi
+
+	return 0
+}
+
 function remove_containers() {
 	local container_type=$1
 
@@ -158,6 +219,22 @@ function remove_containers() {
 		log "Removing $container_type containers ..."
 		docker rm $container_list
 		log "Kuscia $container_type containers removed successfully!"
+	fi
+
+	return 0
+}
+
+function remove_log_system_containers() {
+	check_running_log_system_containers
+
+	local log_system_containers=$(get_log_system_containers)
+
+	if [ -z "$log_system_containers" ]; then
+		log_hint "No log-system containers found!"
+	else
+		log "Removing log-system containers ..."
+		docker rm $log_system_containers
+		log "Log-system containers removed successfully!"
 	fi
 
 	return 0
@@ -216,12 +293,44 @@ function remove_network() {
 	return 0
 }
 
+function remove_log_system_network() {
+	if [ -z "$(docker network ls --format '{{.Name}}' -f name=${LOG_SYSTEM_NETWORK_NAME})" ]; then
+		log_hint "No log-system $LOG_SYSTEM_NETWORK_NAME network found!"
+		return 0
+	fi
+
+	CONTAINERS_USING_NETWORK=$(docker ps -a --filter "network=${LOG_SYSTEM_NETWORK_NAME}" --format "{{.Names}}")
+
+	if [ -n "$CONTAINERS_USING_NETWORK" ]; then
+		log_hint "There are containers still using the $LOG_SYSTEM_NETWORK_NAME network:"
+		echo "$CONTAINERS_USING_NETWORK"
+		log_hint "Please remove them before removing the $LOG_SYSTEM_NETWORK_NAME network!"
+		return 1
+	fi
+
+	log "Removing $LOG_SYSTEM_NETWORK_NAME network ..."
+	if ! docker network rm $LOG_SYSTEM_NETWORK_NAME; then
+		log_hint "Log-system $LOG_SYSTEM_NETWORK_NAME network removed failed!"
+		return 1
+	else
+		log "Log-system $LOG_SYSTEM_NETWORK_NAME network removed successfully!"
+	fi
+
+	return 0
+}
+
 function uninstall() {
 	local network_mode=$1
 
 	remove_containers "$network_mode"
 	remove_volumes "$network_mode"
 	remove_network
+	
+	# Always remove log-system components when uninstalling all
+	if [ "$network_mode" == "all" ]; then
+		remove_log_system_containers
+		remove_log_system_network
+	fi
 }
 
 if [ $# -eq 0 ]; then

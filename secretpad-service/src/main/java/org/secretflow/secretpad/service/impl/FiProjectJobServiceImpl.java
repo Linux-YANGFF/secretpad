@@ -274,15 +274,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
      */
     private void checkDataTable(final String jobId, final String initiatorNodeId, final String initiatorTableId, 
                                final String partnerNodeId, final String partnerTableId) {
-        // 1. 检查参与方数据表是否存在
-        Optional<FiDatatableDO> partnerTableOpt = fiDatatableRepository.findAllByDatatableIdAndNodeId(partnerTableId, partnerNodeId)
-            .stream().findFirst();
-        if (partnerTableOpt.isEmpty()) {
-            throw SecretpadException.of(DatatableErrorCode.FI_DATATABLE_NOT_EXISTS, 
-                "参与方数据表不存在: " + partnerNodeId + ", 表ID: " + partnerTableId);
-        }
-        
-        // 2. 检查参与方是否授权数据给发起方
+        // 1. 检查参与方是否授权数据给发起方
         Optional<FiDatatableDO> authTableOpt = fiDatatableRepository.findByDatatableIdAndNodeIdAndGrantNodeId(
                 partnerTableId, partnerNodeId, initiatorNodeId);
         if (authTableOpt.isEmpty()) {
@@ -290,15 +282,14 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                 "参与方未授权数据表给发起方: 参与方=" + partnerNodeId + ", 发起方=" + initiatorNodeId);
         }
         
-        // 3. 检查发起方数据表是否存在
-        Optional<FiDatatableDO> initiatorTableOpt = fiDatatableRepository.findAllByDatatableIdAndNodeId(initiatorTableId, initiatorNodeId)
-            .stream().findFirst();
+        // 2. 检查发起方数据表是否存在
+        Optional<FiDatatableDO> initiatorTableOpt = fiDatatableRepository.findByDatatableIdAndNodeIdAndGrantNodeId(initiatorTableId, initiatorNodeId, partnerNodeId);
         if (initiatorTableOpt.isEmpty()) {
             throw SecretpadException.of(DatatableErrorCode.FI_DATATABLE_NOT_EXISTS, 
                 "发起方数据表不存在: " + initiatorNodeId + ", 表ID: " + initiatorTableId);
         }
         
-        // 4. 检查同一数据表是否被用于两个节点（这通常不合法）
+        // 3. 检查同一数据表是否被用于两个节点（这通常不合法）
         if (initiatorTableId.equals(partnerTableId) && initiatorNodeId.equals(partnerNodeId)) {
             throw SecretpadException.of(DatatableErrorCode.INVALID_DATA_TABLE_CONFIG, 
                 "发起方和参与方不能使用同一个数据表");

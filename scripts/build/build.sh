@@ -42,8 +42,3 @@ mvn -version
 java -version
 
 mvn clean package -DskipTests -Dfile.encoding=UTF-8
-cd third-service/log-system
-make
-cp etc/systemd/log-system.service /etc/systemd/system/
-cp etc/log-system.yaml /etc/
-cd ../../

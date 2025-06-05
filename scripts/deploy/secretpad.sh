@@ -105,31 +105,6 @@ function copy_kuscia_api_client_certs() {
 	log "Copy kuscia api client certs to web server container done"
 }
 
-function copy_secretpad_gozero_conf() {
-	local log_sysconf="/etc/log-system.yaml"
-	if [ -f ${log_sysconf} ]; then
-		log "${log_sysconf} exit, not apply"
-		return
-	fi
-
-	docker create --name temp_container "$SECRETPAD_IMAGE"
-	docker cp temp_container:/app/config/go-zero/log-system/log-system.yaml /etc/
-	docker cp temp_container:/app/config/go-zero/log-system/bin/log-system /usr/local/bin/log-system
-	docker cp temp_container:/app/config/go-zero/log-system/systemd/log-system.service /etc/systemd/system/
-	docker cp temp_container:/app/cron/. /etc/
-	docker rm temp_container
-
-	sed -i.bak -E \
-    	-e "s/(mysql:\n[[:space:]]*host: ).*/\1\"$NEW_IP\"/" \
-    	-e "s/(rest:\n[[:space:]]*host: ).*/\1\"$NEW_IP\"/" \
-    	"${log_sysconf}"
-
-	systemctl enable log-service
-	systemctl start log-service
-	systemctl restart crond.service
-
-	return
-}
 
 function render_secretpad_config() {
 	local volume_path=$1
@@ -139,6 +114,10 @@ function render_secretpad_config() {
 	export KUSCIA_API_LITE_ALICE_ADDRESS=${KUSCIA_CTR_PREFIX}-lite-alice:8083
 	export KUSCIA_API_LITE_BOB_ADDRESS=${KUSCIA_CTR_PREFIX}-lite-bob:8083
 	export KUSCIA_API_LITE_TEE_ADDRESS=${KUSCIA_CTR_PREFIX}-lite-tee:8083
+	# 设置 log-system API 地址，使用容器名进行通信
+	if [ -z "${LOG_SYSTEM_API_ADDRESS}" ]; then
+		export LOG_SYSTEM_API_ADDRESS="http://${USER}-log-system:${LOG_SYSTEM_GRPC_PORT}"
+	fi
 	log "Render webserver config done"
 }
 
@@ -351,7 +330,6 @@ function start() {
 		# copy alice/bob lite certs
 		copy_kuscia_api_lite_client_certs alice "${volume_path}"
 		copy_kuscia_api_lite_client_certs bob "${volume_path}"
-		copy_secretpad_gozero_conf
 		if need_tee; then
 			copy_kuscia_api_lite_client_certs tee "${volume_path}"
 		fi
@@ -395,6 +373,10 @@ function start() {
 			-e JAVA_OPTS="${JAVA_OPTS}" \
 			-e DATAPROXY_ENABLE="${DATAPROXY_ENABLE}" \
 			-e SCQL_ENABLE="${SCQL_ENABLE}" \
+			-e LOG_SYSTEM_API_ADDRESS="${LOG_SYSTEM_API_ADDRESS}" \
+			-e LOG_SYSTEM_GRPC_PORT="${LOG_SYSTEM_GRPC_PORT}" \
+			-e LOG_SYSTEM_HTTP_PORT="${LOG_SYSTEM_HTTP_PORT}" \
+			-e LOG_SYSTEM_METRICS_PORT="${LOG_SYSTEM_METRICS_PORT}" \
 			"${SECRETPAD_IMAGE}"
 		probe_secret_pad "${PAD_CTR}"
 		create_secretpad_svc "${KUSCIA_CTR}" "${PAD_CTR}" "$NODE_ID"

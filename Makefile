@@ -45,3 +45,8 @@ docs: ## Build docs.
 platform="linux/amd64"
 pack: ## Build pack all in one with tar.gz.
 	./scripts/pack/pack_allinone.sh ${platform}
+
+# 构建并导出 SecretPad tar 包
+.PHONY: build-tar
+build-tar: 
+	./scripts/build/build_image.sh true true

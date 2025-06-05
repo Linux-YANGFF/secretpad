@@ -832,6 +832,7 @@ create table if not exists `common_project_approval_config`
     `project_id`     varchar(64) default null, -- projectID
     `job_id`         varchar(64) default null, -- job id
     `invite_node_id` varchar(64) default null,
+    `participant_node_info` text default null,
     `is_deleted`     tinyint(1) default '0' not null, -- delete flag
     `gmt_create`     datetime default current_timestamp not null,
     `gmt_modified`   datetime default current_timestamp not null
