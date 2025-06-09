@@ -23,6 +23,8 @@ import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.system.SystemMetricsHistoryVO;
 import org.secretflow.secretpad.service.model.system.SystemMetricsRequest;
 import org.secretflow.secretpad.service.model.system.SystemMetricsVO;
+import org.secretflow.secretpad.service.model.system.TaskStatisticsRequest;
+import org.secretflow.secretpad.service.model.system.TaskStatisticsVO;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -33,6 +35,9 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 系统监控API控制器
@@ -94,5 +99,37 @@ public class SystemMonitorController {
                 historyData.getStartTime(), historyData.getEndTime(), historyData.getTotalCount());
         
         return SecretPadResponse.success(historyData);
+    }
+
+    /**
+     * 获取每日任务统计数据
+     *
+     * @param request 任务统计请求参数（可选，如果为空则使用默认7天范围）
+     * @return 每日任务统计数据列表，包含时间范围内每一天的PSI、FI、联合建模任务执行次数
+     */
+    @PostMapping(value = "/task/statistics", consumes = "application/json")
+    @Operation(summary = "获取每日任务统计数据", description = "按日期分别统计PSI、FI、联合建模三种任务的每日执行次数，返回时间范围内每一天的独立统计数据")
+    @ApiResponse(responseCode = "200", description = "成功",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = TaskStatisticsVO.class)))
+    @ApiResource(code = ApiResourceCodeConstants.SYSTEM_METRICS_CURRENT) // 复用现有的权限码
+    public SecretPadResponse<List<TaskStatisticsVO>> getTaskStatistics(
+            @RequestBody(required = false) TaskStatisticsRequest request) {
+        log.debug("收到获取每日任务统计数据请求: {}", request);
+        
+        // 如果请求为空，使用默认的7天范围
+        if (request == null) {
+            request = TaskStatisticsRequest.builder()
+                    .startDate(LocalDate.now().minusDays(6)) // 7天前
+                    .endDate(LocalDate.now()) // 今天
+                    .build();
+        }
+        
+        List<TaskStatisticsVO> statistics = systemMonitorService.getTaskStatistics(request);
+        
+        log.debug("获取每日任务统计数据成功 - 时间范围: {} 到 {}, 返回 {} 天的独立统计数据", 
+                request.getStartDate(), request.getEndDate(), statistics.size());
+        
+        return SecretPadResponse.success(statistics);
     }
 } 

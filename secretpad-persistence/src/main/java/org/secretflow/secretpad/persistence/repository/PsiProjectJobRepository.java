@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -45,4 +46,22 @@ public interface PsiProjectJobRepository extends BaseRepository<PsiProjectJobDO,
      */
     @Query("select count(p) > 0 from PsiProjectJobDO p where p.upk.projectId = :projectId and p.name = :name")
     boolean existsByUpk_ProjectIdAndName(@Param("projectId") String projectId, @Param("name") String name);
+    
+    /**
+     * 统计指定时间范围内按日期分组的PSI任务数量
+     * start_time字段存储的是毫秒时间戳，需要转换为日期进行统计
+     * 使用原生SQL查询以支持SQLite的timestamp转换函数
+     * 
+     * @param startTimeMillis 开始时间戳（毫秒）
+     * @param endTimeMillis 结束时间戳（毫秒）
+     * @return 返回格式：[日期, 任务数量] 的数组列表
+     */
+    @Query(value = "select date(start_time/1000, 'unixepoch') as taskDate, COUNT(DISTINCT job_id) as taskCount " +
+           "from psi_project_job p " +
+           "where start_time >= :startTimeMillis and start_time <= :endTimeMillis " +
+           "and is_deleted = 0 " +
+           "group by date(start_time/1000, 'unixepoch') " +
+           "order by taskDate", nativeQuery = true)
+    List<Object[]> countTasksByDateRange(@Param("startTimeMillis") long startTimeMillis, 
+                                        @Param("endTimeMillis") long endTimeMillis);
 } 

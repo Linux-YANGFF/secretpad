@@ -2,13 +2,13 @@ package org.secretflow.secretpad.service.executor;
 
 import com.opencsv.CSVReader;
 import com.opencsv.CSVWriter;
-import com.opencsv.exceptions.CsvValidationException;
 import lombok.extern.slf4j.Slf4j;
+
 import org.secretflow.secretpad.common.errorcode.ServingErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.service.model.serving.ServingStatusVO;
 import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.Disposable;
+
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -31,7 +31,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.springframework.beans.factory.annotation.Value;
-import java.util.Iterator;
+
 /**
  * 优化的预测执行方法 - 重构版 (写入文件)
  */
@@ -54,6 +54,13 @@ public class OptimizedPredictionExecutor {
             this.inputBatchWithOriginal = inputBatchWithOriginal;
             this.outputBatch = outputBatch;
         }
+    }
+
+    /**
+     * 创建配置好的CSVWriter，避免不必要的双引号
+     */
+    private static CSVWriter createOptimizedCSVWriter(FileWriter fileWriter) {
+        return new CSVWriter(fileWriter, ',', CSVWriter.NO_QUOTE_CHARACTER, '\\', CSVWriter.DEFAULT_LINE_END);
     }
 
     /**
@@ -108,8 +115,9 @@ public class OptimizedPredictionExecutor {
                     Path path = Paths.get(outputFilePath);
                     Files.createDirectories(path.getParent());
                     FileWriter fileWriter = new FileWriter(outputFilePath);
+                    CSVWriter csvWriter = createOptimizedCSVWriter(fileWriter);
                     log.info("Output CSV writer opened for: {}", outputFilePath);
-                    return new CSVWriter(fileWriter);
+                    return csvWriter;
                 }).subscribeOn(Schedulers.boundedElastic()), // IO 密集型操作
 
                 // 2. Publisher Factory: 使用 CSVWriter 的主要逻辑
@@ -122,15 +130,11 @@ public class OptimizedPredictionExecutor {
                             CSVReader reader = new CSVReader(fileReader);
                             String[] headers = reader.readNext(); // 读取表头
                             if (headers == null) {
-                                reader.close(); // 必须关闭
-                                fileReader.close();
                                 throw new IOException("Input CSV is empty or invalid: " + inputFilePath);
                             }
                             List<String> headerList = List.of(headers);
                             int idColumnIndex = headerList.indexOf(joinIdColumnName);
                             if (idColumnIndex == -1) {
-                                reader.close(); // 必须关闭
-                                fileReader.close();
                                 throw new IOException("Join ID column not found: " + joinIdColumnName);
                             }
 
@@ -144,13 +148,14 @@ public class OptimizedPredictionExecutor {
                             log.info("Input CSV reader opened for: {}", inputFilePath);
                             log.info("Output CSV header written: {}", List.of(newHeaders));
 
-                            // 返回 Reader 和 ID 列索引
-                            return Tuples.of(reader, idColumnIndex);
+                            // 返回 Reader, FileReader 和 ID 列索引的元组
+                            return Tuples.of(Tuples.of(reader, fileReader), idColumnIndex);
                         }).subscribeOn(Schedulers.boundedElastic()), // IO 密集型操作
 
                         // 2b. Publisher Factory: 使用 CSVReader 进行流式处理
                         readerTuple -> {
-                            CSVReader reader = readerTuple.getT1();
+                            CSVReader reader = readerTuple.getT1().getT1();
+                            FileReader fileReader = readerTuple.getT1().getT2();
                             int idIndex = readerTuple.getT2();
 
                             // 将 CSVReader 转换为 Flux<String[]>
@@ -230,11 +235,8 @@ public class OptimizedPredictionExecutor {
                                         String[] finalRow = new String[originalRow.length + 1];
                                         System.arraycopy(originalRow, 0, finalRow, 0, originalRow.length);
                                         finalRow[originalRow.length] = prediction;
-                                        try {
-                                            csvWriter.writeNext(finalRow); // 使用外部传入的writer
-                                        } catch (Exception e) { // CSVWriter doesn't declare checked exceptions
-                                           log.error("Error writing row to CSV: {}", (Object)finalRow, e);
-                                           // Consider throwing or handling more robustly
+                                        synchronized (csvWriter) { // 同步写入，避免并发问题
+                                            csvWriter.writeNext(finalRow);
                                         }
                                         // 更新进度
                                         int currentCount = processedCount.incrementAndGet();
@@ -247,13 +249,17 @@ public class OptimizedPredictionExecutor {
                                              progressCallback.accept(processedCount.get());
                                          }
                                          log.info("Stream processing complete for {}. Total rows processed: {}", outputFilePath, processedCount.get());
+                                    })
+                                    .doOnError(error -> {
+                                        log.error("Error during stream processing for {}: {}", outputFilePath, error.getMessage(), error);
                                     });
                         }, // End of reader publisher factory
 
-                        // 2c. Resource Closure: 关闭 CSVReader
+                        // 2c. Resource Closure: 关闭 CSVReader 和 FileReader
                         readerTuple -> Mono.fromRunnable(() -> {
                             try {
-                                readerTuple.getT1().close(); // 关闭 CSVReader
+                                readerTuple.getT1().getT1().close(); // 关闭 CSVReader
+                                readerTuple.getT1().getT2().close(); // 关闭 FileReader
                                 log.info("Input CSV reader closed for: {}", inputFilePath);
                             } catch (IOException e) {
                                 log.error("Failed to close input CSV reader for: {}", inputFilePath, e);
@@ -264,6 +270,7 @@ public class OptimizedPredictionExecutor {
                 // 3. Resource Closure: 关闭 CSVWriter
                 csvWriter -> Mono.fromRunnable(() -> {
                     try {
+                        csvWriter.flush(); // 确保所有数据写入
                         csvWriter.close(); // 关闭 CSVWriter
                         log.info("Output CSV writer closed for: {}", outputFilePath);
                     } catch (IOException e) {

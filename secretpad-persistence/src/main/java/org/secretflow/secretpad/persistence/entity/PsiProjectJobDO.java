@@ -2,6 +2,7 @@ package org.secretflow.secretpad.persistence.entity;
 
 import org.secretflow.secretpad.persistence.event.JobStatusChangeEvent;
 import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
+import org.secretflow.secretpad.persistence.converter.SqliteLocalDateTimeConverter;
 import org.springframework.context.ApplicationEvent;
 
 import java.io.Serializable;
@@ -12,6 +13,7 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.annotation.JsonFormat;
 
 /**
  * PSI项目任务实体类
@@ -47,9 +49,11 @@ public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
     private String errMsg;
     
     @Column(name = "start_time")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime startTime;
     
     @Column(name = "finished_time")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime finishedTime;
 
     public boolean isFinished() {

@@ -31,6 +31,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -167,4 +168,22 @@ public interface ProjectJobRepository extends BaseRepository<ProjectJobDO, Proje
      */
     @Query(value = "select * from project_job where project_id=:projectId and graph_id=:graphId order by id desc limit 1", nativeQuery = true)
     Optional<ProjectJobDO> findLatestJob(@Param("projectId") String projectId, @Param("graphId") String graphId);
+
+    /**
+     * 统计指定时间范围内按日期分组的联合建模任务(Job)数量
+     * 注意：ProjectJobDO表中每条记录代表一个联合建模job，不是project
+     * gmt_create字段存储为字符串格式，可以直接进行日期比较
+     * 
+     * @param startTimeStr 开始时间字符串（格式：yyyy-MM-dd HH:mm:ss）
+     * @param endTimeStr 结束时间字符串（格式：yyyy-MM-dd HH:mm:ss）
+     * @return 返回格式：[日期, job数量] 的数组列表
+     */
+    @Query(value = "select date(gmt_create) as jobDate, COUNT(DISTINCT job_id) as jobCount " +
+           "from project_job p " +
+           "where gmt_create >= :startTimeStr and gmt_create <= :endTimeStr " +
+           "and is_deleted = 0 " +
+           "group by date(gmt_create) " +
+           "order by jobDate", nativeQuery = true)
+    List<Object[]> countTasksByDateRange(@Param("startTimeStr") String startTimeStr, 
+                                        @Param("endTimeStr") String endTimeStr);
 }
