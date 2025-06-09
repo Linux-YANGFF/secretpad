@@ -19,6 +19,10 @@ package org.secretflow.secretpad.service;
 import org.secretflow.secretpad.service.model.system.SystemMetricsHistoryVO;
 import org.secretflow.secretpad.service.model.system.SystemMetricsRequest;
 import org.secretflow.secretpad.service.model.system.SystemMetricsVO;
+import org.secretflow.secretpad.service.model.system.TaskStatisticsRequest;
+import org.secretflow.secretpad.service.model.system.TaskStatisticsVO;
+
+import java.util.List;
 
 /**
  * 系统监控服务接口
@@ -42,4 +46,12 @@ public interface SystemMonitorService {
      * @return 历史监控数据
      */
     SystemMetricsHistoryVO getMetricsHistory(SystemMetricsRequest request);
+
+    /**
+     * 获取任务统计数据
+     *
+     * @param request 任务统计请求参数
+     * @return 任务统计数据列表
+     */
+    List<TaskStatisticsVO> getTaskStatistics(TaskStatisticsRequest request);
 } 

@@ -16,18 +16,34 @@
 
 package org.secretflow.secretpad.service.impl;
 
+import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
+import org.secretflow.secretpad.persistence.repository.ProjectJobRepository;
+import org.secretflow.secretpad.persistence.repository.PsiProjectJobRepository;
 import org.secretflow.secretpad.service.SystemMonitorService;
 import org.secretflow.secretpad.service.cache.SystemMetricsCache;
 import org.secretflow.secretpad.service.model.system.SystemMetricsHistoryVO;
 import org.secretflow.secretpad.service.model.system.SystemMetricsRequest;
 import org.secretflow.secretpad.service.model.system.SystemMetricsVO;
+import org.secretflow.secretpad.service.model.system.TaskStatisticsRequest;
+import org.secretflow.secretpad.service.model.system.TaskStatisticsVO;
 import org.secretflow.secretpad.service.util.SystemMonitorUtil;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.sql.Date;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 
 /**
  * 系统监控服务实现
@@ -41,6 +57,9 @@ import java.util.List;
 public class SystemMonitorServiceImpl implements SystemMonitorService {
 
     private final SystemMetricsCache metricsCache;
+    private final PsiProjectJobRepository psiProjectJobRepository;
+    private final FiProjectJobRepository fiProjectJobRepository;
+    private final ProjectJobRepository projectJobRepository;
 
     @Override
     public SystemMetricsVO getCurrentMetrics() {
@@ -105,6 +124,120 @@ public class SystemMonitorServiceImpl implements SystemMonitorService {
             // 返回空的历史数据
             return createEmptyHistory(request);
         }
+    }
+
+    @Override
+    public List<TaskStatisticsVO> getTaskStatistics(TaskStatisticsRequest request) {
+        log.debug("获取每日任务统计数据，请求参数: {}", request);
+        
+        try {
+            // 验证时间范围（最长3个月）
+            long daysBetween = ChronoUnit.DAYS.between(request.getStartDate(), request.getEndDate());
+            if (daysBetween > 90) {
+                throw new IllegalArgumentException("查询时间范围不能超过3个月");
+            }
+            
+            // 转换开始和结束日期为时间戳（毫秒）和字符串格式
+            LocalDateTime startDateTime = LocalDateTime.of(request.getStartDate(), LocalTime.MIN);
+            LocalDateTime endDateTime = LocalDateTime.of(request.getEndDate(), LocalTime.MAX);
+            
+            // PSI和FI表需要毫秒时间戳
+            long startTimeMillis = startDateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            long endTimeMillis = endDateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            
+            // Project表需要字符串格式
+            String startTimeStr = startDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            String endTimeStr = endDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            
+            log.debug("时间范围 - 毫秒戳: {} 到 {}, 字符串: {} 到 {}", 
+                     startTimeMillis, endTimeMillis, startTimeStr, endTimeStr);
+            
+            // 并行查询各种任务类型的统计数据
+            List<Object[]> psiResults = psiProjectJobRepository.countTasksByDateRange(startTimeMillis, endTimeMillis);
+            List<Object[]> fiResults = fiProjectJobRepository.countTasksByDateRange(startTimeMillis, endTimeMillis);
+            List<Object[]> projectResults = projectJobRepository.countTasksByDateRange(startTimeStr, endTimeStr);
+            
+            log.debug("查询结果 - PSI: {} 条, FI: {} 条, Project: {} 条", 
+                     psiResults.size(), fiResults.size(), projectResults.size());
+            
+            // 将查询结果转换为Map（日期 -> 数量）
+            Map<LocalDate, Integer> psiCountMap = convertToDateCountMap(psiResults);
+            Map<LocalDate, Integer> fiCountMap = convertToDateCountMap(fiResults);
+            Map<LocalDate, Integer> projectCountMap = convertToDateCountMap(projectResults);
+            
+            // 生成完整的日期范围，包含没有任务的日期
+            List<TaskStatisticsVO> result = new ArrayList<>();
+            LocalDate currentDate = request.getStartDate();
+            
+            while (!currentDate.isAfter(request.getEndDate())) {
+                int psiCount = psiCountMap.getOrDefault(currentDate, 0);
+                int fiCount = fiCountMap.getOrDefault(currentDate, 0);
+                int projectCount = projectCountMap.getOrDefault(currentDate, 0);
+                
+                TaskStatisticsVO vo = TaskStatisticsVO.builder()
+                        .date(currentDate)
+                        .psiTaskCount(psiCount)
+                        .fiTaskCount(fiCount)
+                        .projectTaskCount(projectCount)
+                        .build();
+                        
+                result.add(vo);
+                currentDate = currentDate.plusDays(1);
+            }
+            
+            log.debug("生成统计结果: {} 天的数据", result.size());
+            return result;
+            
+        } catch (Exception e) {
+            log.error("获取任务统计数据失败", e);
+            
+            // 出现异常时返回空的统计数据，保证接口可用性
+            List<TaskStatisticsVO> emptyResult = new ArrayList<>();
+            LocalDate currentDate = request.getStartDate();
+            
+            while (!currentDate.isAfter(request.getEndDate())) {
+                TaskStatisticsVO vo = TaskStatisticsVO.builder()
+                        .date(currentDate)
+                        .psiTaskCount(0)
+                        .fiTaskCount(0)
+                        .projectTaskCount(0)
+                        .build();
+                        
+                emptyResult.add(vo);
+                currentDate = currentDate.plusDays(1);
+            }
+            
+            return emptyResult;
+        }
+    }
+    
+    /**
+     * 将数据库查询结果转换为日期->数量的Map
+     * @param results 数据库查询结果，格式为[日期字符串, 数量]
+     * @return 日期到数量的映射
+     */
+    private Map<LocalDate, Integer> convertToDateCountMap(List<Object[]> results) {
+        Map<LocalDate, Integer> countMap = new HashMap<>();
+        
+        for (Object[] result : results) {
+            try {
+                if (result.length >= 2 && result[0] != null && result[1] != null) {
+                    String dateStr = result[0].toString();
+                    Number countNumber = (Number) result[1];
+                    int count = countNumber.intValue();
+                    
+                    // 解析日期字符串（格式：yyyy-MM-dd）
+                    LocalDate date = LocalDate.parse(dateStr);
+                    countMap.put(date, count);
+                    
+                    log.debug("解析任务统计: 日期={}, 数量={}", date, count);
+                }
+            } catch (Exception e) {
+                log.warn("解析任务统计数据失败: {}", Arrays.toString(result), e);
+            }
+        }
+        
+        return countMap;
     }
 
     /**
