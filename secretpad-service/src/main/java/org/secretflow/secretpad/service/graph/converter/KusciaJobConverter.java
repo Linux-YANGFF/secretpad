@@ -158,37 +158,13 @@ public class KusciaJobConverter implements JobConverter {
                 projectGraphNodeKusciaParamsDOThreadLocal.remove();
             }
         }
-        Job.CreateJobRequest request = Job.CreateJobRequest.newBuilder()
-        .setJobId(job.getJobId())
-        .setInitiator(initiator)
-        .setMaxParallelism(job.getMaxParallelism())
-        .addAllTasks(jobTasks)
-        .build();
 
-        log.info("\n----Final CreateJobRequest:");
-        log.info("----JobId: {}", request.getJobId());
-        log.info("----Initiator: {}", request.getInitiator());
-        log.info("----MaxParallelism: {}", request.getMaxParallelism());
-        log.info("----Tasks count: {}", request.getTasksCount());
-        request.getTasksList().forEach(task -> {
-            log.info("\n----Task details:");
-            log.info("----TaskId: {}", task.getTaskId());
-            log.info("----Alias: {}", task.getAlias());
-            log.info("----AppImage: {}", task.getAppImage());
-            log.info("----Parties: {}", task.getPartiesList().stream()
-                .map(Job.Party::getDomainId)
-                .collect(Collectors.joining(", ")));
-            log.info("----Dependencies: {}", task.getDependenciesList());
-            log.info("----InputConfig: {}", task.getTaskInputConfig());
-        });
-
-        return request;
-        // return Job.CreateJobRequest.newBuilder()
-        //         .setJobId(job.getJobId())
-        //         .setInitiator(initiator)
-        //         .setMaxParallelism(job.getMaxParallelism())
-        //         .addAllTasks(jobTasks)
-        //         .build();
+        return Job.CreateJobRequest.newBuilder()
+                .setJobId(job.getJobId())
+                .setInitiator(initiator)
+                .setMaxParallelism(job.getMaxParallelism())
+                .addAllTasks(jobTasks)
+                .build();
     }
 
     /**
