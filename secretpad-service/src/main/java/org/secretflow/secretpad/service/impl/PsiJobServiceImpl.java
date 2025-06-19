@@ -351,30 +351,12 @@ public class PsiJobServiceImpl implements PsiJobService {
                 }
             }
 
-            // 7. 批量从 Kuscia 获取 DomainData
+            // 7. 使用通用方法批量获取数据表名称映射
             if (!nodeDatatableIdsToFetch.isEmpty()) {
-                try {
-                    LOGGER.debug("Batch fetching datatable names for: {}", nodeDatatableIdsToFetch);
-                    final List<DomainData> domainDataList = datatableManager.findByIdsBase(
-                            new ArrayList<>(nodeDatatableIdsToFetch),
-                            (currentNodeId, extra) -> currentNodeId // 传递节点ID给底层
-                    );
-
-                    // 8. 创建 nodeId:datatableId -> name 的映射
-                    if (!CollectionUtils.isEmpty(domainDataList)) {
-                        for (final DomainData domainData : domainDataList) {
-                            // Kuscia 返回的 DomainData 可能没有直接的 nodeId，需要从请求或上下文获取
-                            // 假设 DomainData 包含 domain_id (节点ID) 和 domaindata_id (表ID)
-                            final String key = domainData.getDomainId() + ":" + domainData.getDomaindataId();
-                            datatableNameMap.put(key, domainData.getName());
-                            LOGGER.debug("Fetched datatable name: key={}, name={}", key, domainData.getName());
-                        }
-                    }
-                    LOGGER.debug("Datatable name map populated: {}", datatableNameMap);
-                } catch (final Exception e) {
-                    // 记录异常，但不中断列表返回，名称字段会使用默认值
-                    LOGGER.error("批量获取数据表名称失败", e);
-                }
+                datatableNameMap.putAll(datatableManager.getDatatableNameMap(
+                    new ArrayList<>(nodeDatatableIdsToFetch),
+                    (currentNodeId, extra) -> currentNodeId
+                ));
             }
         }
         
@@ -873,21 +855,14 @@ public class PsiJobServiceImpl implements PsiJobService {
      */
     private void checkDataTable(final String jobId, final String initiatorNodeId, final String initiatorTableId, 
                                final String partnerNodeId, final String partnerTableId) {
-        // 1. 检查参与方是否授权数据给发起方
+        // 检查参与方是否授权数据给发起方
         Optional<PsiDatatableDO> initiatorTableOpt = psiDatatableRepository.findByDtIdAndNodeIdAndGrandId(partnerTableId, partnerNodeId, initiatorNodeId);
         if (initiatorTableOpt.isEmpty()) {
             throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_AUTHORIZED, 
                 "参与方未授权数据表给发起方: 参与方=" + partnerNodeId + ", 发起方=" + initiatorNodeId);
         }
         
-        // 3. 检查发起方数据表是否存在
-        initiatorTableOpt = psiDatatableRepository.findByDtIdAndNodeIdAndGrandId(initiatorTableId, initiatorNodeId, partnerNodeId);
-        if (initiatorTableOpt.isEmpty()) {
-            throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_FOUND, 
-                "发起方数据表不存在: " + initiatorNodeId + ", 表ID: " + initiatorTableId);
-        }
-        
-        // 4. 检查同一数据表是否被用于两个节点（这通常不合法）
+        // 检查同一数据表是否被用于两个节点
         if (initiatorTableId.equals(partnerTableId) && initiatorNodeId.equals(partnerNodeId)) {
             throw SecretpadException.of(PsiJobErrorCode.INVALID_DATA_TABLE_CONFIG, 
                 "发起方和参与方不能使用同一个数据表");

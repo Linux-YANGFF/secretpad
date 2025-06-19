@@ -101,5 +101,19 @@ public class MessageController {
         return SecretPadResponse.success(pendingCount);
     }
 
+    /**
+     * 获取任务详情，用于审批时查看任务信息
+     *
+     * @param request 任务详情请求
+     * @return 任务详情信息
+     */
+    @PostMapping(value = "/job/detail", consumes = "application/json")
+    @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
+    public SecretPadResponse<MessageJobDetailVO> getJobDetail(@Valid @RequestBody MessageJobDetailRequest request) {
+        LOGGER.info("获取任务详情请求: {}", JsonUtils.toJSONString(request));
+        MessageJobDetailVO jobDetail = messageService.getJobDetail(request);
+        return SecretPadResponse.success(jobDetail);
+    }
+
 
 }

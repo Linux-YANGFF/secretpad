@@ -17,7 +17,6 @@ import org.secretflow.v1alpha1.kusciaapi.Job;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import java.util.stream.Collectors;
 import java.util.*;
 
 /**
@@ -69,7 +68,6 @@ public class PsiKusciaJobConverter {
      */
     public Job.CreateJobRequest convert(String jobId, PsiJobConfigDO config) {
         try {
-            log.info("开始转换PSI任务: {}", jobId);
             
             // 创建任务ID
             String taskId = DatatableConstants.PSI_TASK_DATATABLE_NAME + jobId;
@@ -115,26 +113,6 @@ public class PsiKusciaJobConverter {
                 log.warn("无法打印完整请求信息: {}", e.getMessage());
             }
 
-            log.info("\n----Final CreateJobRequest:");
-            log.info("----JobId: {}", request.getJobId());
-            log.info("----Initiator: {}", request.getInitiator());
-            log.info("----MaxParallelism: {}", request.getMaxParallelism());
-            log.info("----Tasks count: {}", request.getTasksCount());
-            request.getTasksList().forEach(task -> {
-                log.info("\n----Task details:");
-                log.info("----TaskId: {}", task.getTaskId());
-                log.info("----Alias: {}", task.getAlias());
-                log.info("----AppImage: {}", task.getAppImage());
-                log.info("----Parties: {}", task.getPartiesList().stream()
-                    .map(Job.Party::getDomainId)
-                    .collect(Collectors.joining(", ")));
-                log.info("----Dependencies: {}", task.getDependenciesList());
-                log.info("----InputConfig: {}", task.getTaskInputConfig());
-            });
-            
-            // 记录请求详情
-            // logRequestDetails(request);
-            
             return request;
         } catch (Exception e) {
             log.error("构建Kuscia任务请求失败: {}", e.getMessage(), e);

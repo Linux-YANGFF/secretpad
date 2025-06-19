@@ -66,5 +66,11 @@ public class MessageVO {
      */
     private String voteID;
 
+    /**
+     * 任务是否存在
+     * 仅对type="COMMON_JOB_CREATE"的消息有意义
+     * true: 任务存在, false: 任务已被删除, null: 不适用于该消息类型
+     */
+    private Boolean isJobExists;
 
 }

@@ -97,4 +97,23 @@ public abstract class AbstractDatatableManager {
 
     public abstract List<DatatableDTO> findAllDatatableByNodeId(String nodeId);
 
+    /**
+     * 批量获取数据表名称映射
+     * 
+     * @param nodeDatatableIds 数据表节点ID列表
+     * @param searchTargetNodeManager 搜索目标节点管理器
+     * @return 数据表名称映射，key格式为"nodeId:datatableId"，value为数据表名称
+     */
+    public abstract Map<String, String> getDatatableNameMap(List<NodeDatatableId> nodeDatatableIds, SearchTargetNodeManager searchTargetNodeManager);
+
+    /**
+     * 获取单个数据表名称的便捷方法
+     * 
+     * @param datatableId 数据表ID
+     * @param nodeId 节点ID
+     * @param searchTargetNodeManager 搜索目标节点管理器
+     * @return 数据表名称，如果找不到则返回ID作为备选
+     */
+    public abstract String getDatatableName(String datatableId, String nodeId, SearchTargetNodeManager searchTargetNodeManager);
+
 }

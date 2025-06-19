@@ -38,6 +38,8 @@ import org.springframework.util.CollectionUtils;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -372,12 +374,77 @@ public class DatatableManager extends AbstractDatatableManager {
 
 
     private List<DatatableDTO> filterByDatasourceTypes(List<DatatableDTO> datatableDTOList, List<String> types) {
-        if (CollectionUtils.isEmpty(types)) {
+        if (CollectionUtils.isEmpty(types) || types.contains("ALL")) {
             return datatableDTOList;
         }
-        return datatableDTOList.stream().filter(
-                it -> types.contains(it.getDatasourceType())
-        ).collect(Collectors.toList());
+        return datatableDTOList.stream()
+                .filter(datatableDTO -> types.contains(datatableDTO.getDatasourceType()))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 批量获取数据表名称映射
+     * 通用方法，用于根据NodeDatatableId列表获取数据表名称映射
+     * 
+     * @param nodeDatatableIds 数据表节点ID列表
+     * @param searchTargetNodeManager 搜索目标节点管理器
+     * @return 数据表名称映射，key格式为"nodeId:datatableId"，value为数据表名称
+     */
+    @Override
+    public Map<String, String> getDatatableNameMap(List<DatatableDTO.NodeDatatableId> nodeDatatableIds, SearchTargetNodeManager searchTargetNodeManager) {
+        Map<String, String> datatableNameMap = new HashMap<>();
+        
+        if (CollectionUtils.isEmpty(nodeDatatableIds)) {
+            return datatableNameMap;
+        }
+        
+        try {
+            // 调用底层方法获取DomainData列表
+            List<Domaindata.DomainData> domainDataList = findByIdsBase(nodeDatatableIds, searchTargetNodeManager);
+            
+            if (!CollectionUtils.isEmpty(domainDataList)) {
+                for (Domaindata.DomainData domainData : domainDataList) {
+                    // 构建映射key: nodeId:datatableId -> name
+                    String key = domainData.getDomainId() + ":" + domainData.getDomaindataId();
+                    // 优先使用名称，如果名称为空则使用ID作为备选
+                    String name = org.apache.commons.lang3.StringUtils.isNotEmpty(domainData.getName()) 
+                        ? domainData.getName() 
+                        : domainData.getDomaindataId();
+                    datatableNameMap.put(key, name);
+                }
+            }
+            
+        } catch (Exception e) {
+            LOGGER.error("批量获取数据表名称失败，数据表ID: {}", nodeDatatableIds, e);
+        }
+        
+        return datatableNameMap;
+    }
+
+    /**
+     * 根据数据表ID获取数据表名称的便捷方法
+     * 
+     * @param datatableId 数据表ID
+     * @param nodeId 节点ID
+     * @param searchTargetNodeManager 搜索目标节点管理器
+     * @return 数据表名称，如果找不到则返回ID作为备选
+     */
+    public String getDatatableName(String datatableId, String nodeId, SearchTargetNodeManager searchTargetNodeManager) {
+        if (org.apache.commons.lang3.StringUtils.isEmpty(datatableId)) {
+            return "";
+        }
+        
+        List<DatatableDTO.NodeDatatableId> ids = Collections.singletonList(DatatableDTO.NodeDatatableId.from(nodeId, datatableId));
+        Map<String, String> nameMap = getDatatableNameMap(ids, searchTargetNodeManager);
+        
+        String key = nodeId + ":" + datatableId;
+        String name = nameMap.get(key);
+        
+        if (org.apache.commons.lang3.StringUtils.isEmpty(name)) {
+            return datatableId;
+        }
+        
+        return name;
     }
 }
 

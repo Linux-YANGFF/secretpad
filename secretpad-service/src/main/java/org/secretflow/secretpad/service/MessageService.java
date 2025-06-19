@@ -18,6 +18,8 @@ package org.secretflow.secretpad.service;
 
 import org.secretflow.secretpad.service.model.message.MessageDetailVO;
 import org.secretflow.secretpad.service.model.message.MessageListVO;
+import org.secretflow.secretpad.service.model.message.MessageJobDetailRequest;
+import org.secretflow.secretpad.service.model.message.MessageJobDetailVO;
 
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.data.domain.Pageable;
@@ -37,5 +39,13 @@ public interface MessageService {
     MessageDetailVO detail(Boolean isInitiator, String nodeID, String voteID, String voteType);
 
     Long pendingCount(String nodeID);
+
+    /**
+     * 获取任务详情
+     * 
+     * @param request 任务详情请求
+     * @return 任务详情
+     */
+    MessageJobDetailVO getJobDetail(MessageJobDetailRequest request);
 
 }

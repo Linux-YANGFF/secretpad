@@ -282,21 +282,11 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                 "参与方未授权数据表给发起方: 参与方=" + partnerNodeId + ", 发起方=" + initiatorNodeId);
         }
         
-        // 2. 检查发起方数据表是否存在
-        Optional<FiDatatableDO> initiatorTableOpt = fiDatatableRepository.findByDatatableIdAndNodeIdAndGrantNodeId(initiatorTableId, initiatorNodeId, partnerNodeId);
-        if (initiatorTableOpt.isEmpty()) {
-            throw SecretpadException.of(DatatableErrorCode.FI_DATATABLE_NOT_EXISTS, 
-                "发起方数据表不存在: " + initiatorNodeId + ", 表ID: " + initiatorTableId);
-        }
-        
-        // 3. 检查同一数据表是否被用于两个节点（这通常不合法）
+        // 检查同一数据表是否被用于两个节点
         if (initiatorTableId.equals(partnerTableId) && initiatorNodeId.equals(partnerNodeId)) {
             throw SecretpadException.of(DatatableErrorCode.INVALID_DATA_TABLE_CONFIG, 
                 "发起方和参与方不能使用同一个数据表");
         }
-        
-        LOGGER.info("联合预测任务数据表授权检查通过: jobId={}, initiatorNodeId={}, initiatorTableId={}, partnerNodeId={}, partnerTableId={}", 
-                jobId, initiatorNodeId, initiatorTableId, partnerNodeId, partnerTableId);
     }
 
     @Override
@@ -825,28 +815,13 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             }
         }
         
-        // 批量获取数据表信息
-        Map<String, String> datatableNameMap = new HashMap<>();
-        if (!nodeDatatableIdsToFetch.isEmpty()) {
-            try {
-                final List<Domaindata.DomainData> domainDataList = datatableManager.findByIdsBase(
-                        new ArrayList<>(nodeDatatableIdsToFetch),
-                        (currentNodeId, extra) -> currentNodeId
-                );
-                
-                if (!CollectionUtils.isEmpty(domainDataList)) {
-                    for (final Domaindata.DomainData domainData : domainDataList) {
-                        final String key = domainData.getDomainId() + ":" + domainData.getDomaindataId();
-                        datatableNameMap.put(key, domainData.getName());
-                        LOGGER.debug("Fetched datatable name: key={}, name={}", key, domainData.getName());
-                    }
-                }
-            } catch (Exception e) {
-                LOGGER.error("批量获取数据表名称失败", e);
-            }
-        }
-        
-        return datatableNameMap;
+        // 使用通用方法批量获取数据表名称映射
+        return nodeDatatableIdsToFetch.isEmpty() 
+            ? new HashMap<>() 
+            : datatableManager.getDatatableNameMap(
+                new ArrayList<>(nodeDatatableIdsToFetch),
+                (currentNodeId, extra) -> currentNodeId
+            );
     }
     
     /**
