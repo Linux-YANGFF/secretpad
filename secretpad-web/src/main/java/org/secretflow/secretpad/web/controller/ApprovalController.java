@@ -30,6 +30,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * ApprovalController.
@@ -39,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping(value = "/api/v1alpha1/approval")
+@Tag(name = "审批管理", description = "隐私计算任务的审批流程管理，包括创建审批、状态查询等功能")
 public class ApprovalController {
 
     private final ApprovalService approvalService;
@@ -54,6 +57,7 @@ public class ApprovalController {
      * @return
      */
     @PostMapping(value = "/create", consumes = "application/json")
+    @Operation(summary = "创建审批", description = "创建新的审批流程，用于隐私计算任务的多方协作审批")
     @DataResource(field = "initiatorId", resourceType = DataResourceTypeEnum.NODE_ID)
     public SecretPadResponse<Object> create(@Valid @RequestBody CreateApprovalRequest createApprovalRequest) {
         approvalService.createApproval(createApprovalRequest.getInitiatorId(), createApprovalRequest.getVoteConfig(), createApprovalRequest.getVoteType());
@@ -67,6 +71,7 @@ public class ApprovalController {
      * @return
      */
     @PostMapping(value = "/pull/status", consumes = "application/json")
+    @Operation(summary = "查询审批状态", description = "查询TEE下载等操作在流水线中的投票审批状态")
     public SecretPadResponse<PullStatusVO> pullStatus(@Valid @RequestBody PullStatusRequest pullStatusRequest) {
         PullStatusVO pullStatusVO = approvalService.pullStatus(pullStatusRequest.getProjectID(), pullStatusRequest.getJobID(), pullStatusRequest.getTaskID(), pullStatusRequest.getResourceID(), pullStatusRequest.getResourceType());
         return SecretPadResponse.success(pullStatusVO);

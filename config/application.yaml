@@ -285,4 +285,4 @@ go:
   apis:
     services:
       log-service:
-        base-url: ${LOG_SYSTEM_API_ADDRESS:http://localhost:${LOG_SYSTEM_GRPC_PORT:50052}}
+        base-url: ${LOG_SYSTEM_API_ADDRESS:localhost:${LOG_SYSTEM_GRPC_PORT:50052}}

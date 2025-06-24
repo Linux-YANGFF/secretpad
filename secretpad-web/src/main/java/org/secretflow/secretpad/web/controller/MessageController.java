@@ -30,6 +30,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * MessageController.
@@ -39,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping(value = "/api/v1alpha1/message")
+@Tag(name = "消息管理", description = "系统消息和审批流程管理，包括投票审批、消息通知等功能")
 public class MessageController {
 
     private final static Logger LOGGER = LoggerFactory.getLogger(MessageController.class);
@@ -55,6 +58,7 @@ public class MessageController {
      * @return
      */
     @PostMapping(value = "/reply", consumes = "application/json")
+    @Operation(summary = "回复投票邀请", description = "对收到的投票邀请进行回复，包括同意、拒绝等操作")
     @DataResource(field = "voteParticipantId", resourceType = DataResourceTypeEnum.NODE_ID)
     public SecretPadResponse<Object> reply(@Valid @RequestBody VoteReplyRequest voteReplyRequest) {
         messageService.reply(voteReplyRequest.getAction(), voteReplyRequest.getReason(), voteReplyRequest.getVoteParticipantId(), voteReplyRequest.getVoteId());
@@ -68,6 +72,7 @@ public class MessageController {
      * @return
      */
     @PostMapping(value = "/list", consumes = "application/json")
+    @Operation(summary = "获取消息列表", description = "分页查询用户的消息列表，包括投票、审批、通知等各类消息")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
     public SecretPadResponse<MessageListVO> list(@Valid @RequestBody MessageListRequest request) {
         LOGGER.info("params = {}", JsonUtils.toJSONString(request));
@@ -82,6 +87,7 @@ public class MessageController {
      * @return
      */
     @PostMapping(value = "/detail", consumes = "application/json")
+    @Operation(summary = "获取消息详情", description = "查询指定消息的详细内容和处理状态")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
     public SecretPadResponse<MessageDetailVO> detail(@Valid @RequestBody MessageDetailRequest messageDetailRequest) {
         MessageDetailVO messageDetailVO = messageService.detail(messageDetailRequest.getIsInitiator(), messageDetailRequest.getOwnerId(), messageDetailRequest.getVoteId(), messageDetailRequest.getVoteType());
@@ -95,6 +101,7 @@ public class MessageController {
      * @return
      */
     @PostMapping(value = "/pending", consumes = "application/json")
+    @Operation(summary = "获取待处理消息数量", description = "查询当前用户待处理的消息数量，用于消息提醒")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
     public SecretPadResponse<Long> pending(@Valid @RequestBody MessagePendingCountRequest messagePendingCountRequest) {
         Long pendingCount = messageService.pendingCount(messagePendingCountRequest.getOwnerId());
@@ -108,12 +115,12 @@ public class MessageController {
      * @return 任务详情信息
      */
     @PostMapping(value = "/job/detail", consumes = "application/json")
+    @Operation(summary = "获取任务详情", description = "获取审批相关的任务详细信息，用于审批决策参考")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
     public SecretPadResponse<MessageJobDetailVO> getJobDetail(@Valid @RequestBody MessageJobDetailRequest request) {
         LOGGER.info("获取任务详情请求: {}", JsonUtils.toJSONString(request));
         MessageJobDetailVO jobDetail = messageService.getJobDetail(request);
         return SecretPadResponse.success(jobDetail);
     }
-
 
 }

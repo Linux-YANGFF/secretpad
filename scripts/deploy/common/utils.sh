@@ -20,6 +20,13 @@ DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 source "$DIR/log.sh"
 source "$DIR/secretpad.env"
 
+function simplify_image_name() {
+	local image_name=$1
+	# 去掉registry前缀，只保留镜像名和标签
+	# 例如：secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/kuscia:0.13.0b0 -> kuscia:0.13.0b0
+	echo "${image_name}" | sed 's|.*\/\([^\/]*\)$|\1|'
+}
+
 function need_start_docker_container() {
 	ctr=$1
 
@@ -442,7 +449,7 @@ function applySfServingAppImage() {
 	log "SECRETFLOW_SERVING_IMAGE_TAG $SECRETFLOW_SERVING_IMAGE_TAG "
 	# shellcheck disable=SC2001
 	SECRETFLOW_SERVING_IMAGE_NAME=$(echo "$SECRETFLOW_SERVING_IMAGE" | sed "s/:${SECRETFLOW_SERVING_IMAGE_TAG}//")
-	log "SECRETFLOW_SERVING_IMAGE_NAME $SECRETFLOW_SERVING_IMAGE_NAME "
+	log "SECRETFLOW_SERVING_IMAGE_NAME $(simplify_image_name "${SECRETFLOW_SERVING_IMAGE_NAME}") "
 	sed "s|{{.SECRETFLOW_SERVING_IMAGE_NAME}}|${SECRETFLOW_SERVING_IMAGE_NAME}|g;
     s|{{.SECRETFLOW_SERVING_IMAGE_TAG}}|${SECRETFLOW_SERVING_IMAGE_TAG}|g" \
 		sf-serving.yaml >sf-serving-0.yaml
@@ -471,7 +478,7 @@ function applySfScqlAppImage() {
 	log "SCQL_IMAGE_TAG $SCQL_IMAGE_TAG "
 	# shellcheck disable=SC2001
 	SCQL_IMAGE_NAME=$(echo "$SCQL_IMAGE" | sed "s/:${SCQL_IMAGE_TAG}//")
-	log "SCQL_IMAGE_NAME $SCQL_IMAGE_NAME "
+	log "SCQL_IMAGE_NAME $(simplify_image_name "${SCQL_IMAGE_NAME}") "
 	sed "s|{{.SCQL_IMAGE_NAME}}|${SCQL_IMAGE_NAME}|g;
     s|{{.SCQL_IMAGE_TAG}}|${SCQL_IMAGE_TAG}|g" \
 		sf-scql.yaml >sf-scql-0.yaml

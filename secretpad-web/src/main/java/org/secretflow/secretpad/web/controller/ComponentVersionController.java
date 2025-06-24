@@ -24,6 +24,7 @@ import org.secretflow.secretpad.service.ComponentService;
 import org.secretflow.secretpad.service.model.component.ComponentVersion;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,6 +41,7 @@ import javax.annotation.Resource;
 
 @RestController
 @RequestMapping(value = "/api/v1alpha1")
+@Tag(name = "组件版本管理", description = "查询系统组件版本信息，包括SecretFlow等核心组件的版本详情")
 public class ComponentVersionController {
 
     @Resource
@@ -54,7 +56,7 @@ public class ComponentVersionController {
      *
      * @return successful SecretPadResponse with secretflow component version
      */
-    @Operation(summary = "list version")
+    @Operation(summary = "查询组件版本列表", description = "获取系统中所有组件的版本信息，包括SecretFlow引擎、算法组件等的详细版本")
     @PostMapping("/version/list")
     @ApiResource(code = ApiResourceCodeConstants.COMPONENT_VERSION_LIST)
     public SecretPadResponse<ComponentVersion> listVersion() {

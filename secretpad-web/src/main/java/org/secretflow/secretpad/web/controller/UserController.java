@@ -24,6 +24,8 @@ import org.secretflow.secretpad.service.UserService;
 import org.secretflow.secretpad.service.model.auth.UserUpdatePwdRequest;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping(value = "/api/v1alpha1/user")
+@Tag(name = "用户管理", description = "用户信息查询和密码管理功能")
 public class UserController {
 
     @Autowired
@@ -48,6 +51,7 @@ public class UserController {
      * @return successful SecretPadResponse with user name
      */
     @PostMapping(value = "/get")
+    @Operation(summary = "获取用户信息", description = "查询当前登录用户的基本信息")
     @ApiResource(code = ApiResourceCodeConstants.USER_GET)
     public SecretPadResponse<UserContextDTO> get() {
         return SecretPadResponse.success(UserContext.getUser());
@@ -62,6 +66,7 @@ public class UserController {
      */
 
     @PostMapping(value = "/updatePwd")
+    @Operation(summary = "修改用户密码", description = "用户修改自己的登录密码")
     @ApiResource(code = ApiResourceCodeConstants.USER_UPDATE_PWD)
     public SecretPadResponse<Boolean> updatePwd(@Valid @RequestBody UserUpdatePwdRequest userUpdatePwdRequest) {
         UserContextDTO userContextDTO = UserContext.getUser();

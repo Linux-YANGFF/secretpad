@@ -34,7 +34,7 @@ import java.io.InputStream;
 
 @RestController
 @RequestMapping("/api/v1alpha1/psi/job")
-@Tag(name = "PSI任务管理")
+@Tag(name = "PSI任务管理", description = "隐私集合求交(Private Set Intersection)任务的全生命周期管理，包括任务创建、启动、状态监控、结果下载等功能")
 public class PsiJobController {
     private final static Logger LOGGER = LoggerFactory.getLogger(PsiJobController.class);
 
@@ -44,7 +44,7 @@ public class PsiJobController {
     /**
      * 创建PSI任务
      */
-    @Operation(summary = "创建PSI任务")
+    @Operation(summary = "创建PSI任务", description = "创建新的隐私集合求交任务，配置参与方数据源、求交字段、输出设置等参数")
     @PostMapping("/create")
     @DataResource(field = "initiatorNodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_CREATE)
@@ -55,7 +55,7 @@ public class PsiJobController {
     /**
      * 开始PSI任务
      */
-    @Operation(summary = "开始PSI任务")
+    @Operation(summary = "启动PSI任务", description = "启动已创建的PSI任务开始执行求交计算，所有参与方确认后任务将开始运行")
     @PostMapping("/start")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_START)
@@ -66,7 +66,7 @@ public class PsiJobController {
     /**
      * 获取PSI任务列表
      */
-    @Operation(summary = "获取PSI任务列表")
+    @Operation(summary = "获取PSI任务列表", description = "分页查询PSI任务列表，支持按状态、时间范围、参与方等条件筛选任务")
     @PostMapping("/list")
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_LIST)
     public SecretPadResponse<PsiJobListVO> listPsiJobs(@Valid @RequestBody PsiJobListRequest request) {
@@ -76,7 +76,7 @@ public class PsiJobController {
     /**
      * 获取PSI授权数据表列表
      */
-    @Operation(summary = "获取PSI授权数据表列表")
+    @Operation(summary = "获取PSI授权数据表列表", description = "查询当前节点可用于PSI计算的已授权数据表列表，包括数据表的基本信息和字段详情")
     @PostMapping("/datatables")
     @ApiResource(code = ApiResourceCodeConstants.PSI_DATATABLE_LIST)
     public SecretPadResponse<List<PsiListDatatableVO>> listPsiDatatables(@Valid @RequestBody PsiJobDatatablesRequest request) {
@@ -89,7 +89,7 @@ public class PsiJobController {
      * @param request 包含jobIds的请求
      * @return PSI任务状态信息
      */
-    @Operation(summary = "批量查询PSI任务状态")
+    @Operation(summary = "批量查询PSI任务状态", description = "批量查询多个PSI任务的当前状态、执行进度和各参与方的状态信息")
     @PostMapping("/status")
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_STATUS)
     public SecretPadResponse<PsiJobStatusVO> getPsiJobStatus(@Valid @RequestBody PsiJobStatusRequest request) {
@@ -102,7 +102,7 @@ public class PsiJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "取消PSI任务")
+    @Operation(summary = "取消PSI任务", description = "取消正在执行或等待中的PSI任务，取消后任务无法继续执行")
     @PostMapping("/cancel")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_CANCEL)
@@ -117,7 +117,7 @@ public class PsiJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "停止PSI任务")
+    @Operation(summary = "停止PSI任务", description = "停止正在执行的PSI任务，停止后可通过重启接口恢复执行")
     @PostMapping("/stop")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_STOP)
@@ -132,7 +132,7 @@ public class PsiJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "重启PSI任务")
+    @Operation(summary = "重启PSI任务", description = "重启之前被停止的PSI任务，任务将从停止点继续执行")
     @PostMapping("/restart")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_RESTART)
@@ -147,7 +147,7 @@ public class PsiJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "删除PSI任务")
+    @Operation(summary = "删除PSI任务", description = "永久删除指定的PSI任务及其相关数据，此操作不可恢复，请谨慎使用")
     @PostMapping("/delete")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_DELETE)
@@ -162,7 +162,7 @@ public class PsiJobController {
      * @param request 包含jobId的请求
      * @return 操作结果
      */
-    @Operation(summary = "获取PSI任务日志")
+    @Operation(summary = "获取PSI任务日志", description = "获取PSI任务的执行日志信息，包括各阶段的运行日志和错误信息")
     @PostMapping("/logs")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_LOGS)
@@ -177,7 +177,7 @@ public class PsiJobController {
      * @param request 下载PSI结果请求
      */
     @ResponseBody
-    @Operation(summary = "下载PSI结果文件")
+    @Operation(summary = "下载PSI结果文件", description = "下载PSI任务的求交结果文件，包含双方数据的交集记录")
     @PostMapping(value = "/downloadResult")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_DOWNLOAD_RESULT)
@@ -211,7 +211,7 @@ public class PsiJobController {
         }
     }
 
-    @Operation(summary = "获取PSI任务详细日志")
+    @Operation(summary = "获取PSI任务详细日志", description = "获取PSI任务的详细日志信息，支持分页查询和日志级别筛选")
     @PostMapping("/detail-logs")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_DETAIL_LOGS)

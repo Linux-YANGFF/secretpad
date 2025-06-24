@@ -176,17 +176,39 @@ public class GoApiClient {
     private ManagedChannel getGrpcChannel(final GoServiceEnum serviceEnum) {
         return grpcChannelCache.computeIfAbsent(serviceEnum, key -> {
             final String baseUrl = goApiConfig.getBaseUrl(serviceEnum);
-            final String[] hostPort = baseUrl.split(":");
-            if (hostPort.length != 2) {
-                throw new IllegalArgumentException("Invalid gRPC base URL: " + baseUrl);
-            }
-            final String host = hostPort[0];
-            final int port = Integer.parseInt(hostPort[1]);
+            final String host;
+            final int port;
+            
+            try {
+                // 处理带协议的URL格式 (如: http://localhost:50052)
+                if (baseUrl.startsWith("http://") || baseUrl.startsWith("https://")) {
+                    final String urlWithoutProtocol = baseUrl.replaceFirst("^https?://", "");
+                    final String[] hostPort = urlWithoutProtocol.split(":");
+                    if (hostPort.length != 2) {
+                        throw new IllegalArgumentException("Invalid gRPC URL format: " + baseUrl + ". Expected format: [protocol://]host:port");
+                    }
+                    host = hostPort[0];
+                    port = Integer.parseInt(hostPort[1]);
+                } else {
+                    // 处理纯host:port格式 (如: localhost:50052)
+                    final String[] hostPort = baseUrl.split(":");
+                    if (hostPort.length != 2) {
+                        throw new IllegalArgumentException("Invalid gRPC URL format: " + baseUrl + ". Expected format: host:port");
+                    }
+                    host = hostPort[0];
+                    port = Integer.parseInt(hostPort[1]);
+                }
 
-            logger.info("Creating new gRPC channel for service: {} at {}:{}", serviceEnum, host, port);
-            return ManagedChannelBuilder.forAddress(host, port)
-                    .usePlaintext() // 使用非加密连接
-                    .build();
+                logger.info("Creating new gRPC channel for service: {} at {}:{}", serviceEnum, host, port);
+                return ManagedChannelBuilder.forAddress(host, port)
+                        .usePlaintext() // 使用非加密连接
+                        .build();
+            } catch (final NumberFormatException e) {
+                throw new IllegalArgumentException("Invalid port number in gRPC URL: " + baseUrl, e);
+            } catch (final Exception e) {
+                logger.error("Failed to create gRPC channel for service {} with URL {}: {}", serviceEnum, baseUrl, e.getMessage());
+                throw new RuntimeException("Failed to create gRPC channel for service: " + serviceEnum, e);
+            }
         });
     }
 }

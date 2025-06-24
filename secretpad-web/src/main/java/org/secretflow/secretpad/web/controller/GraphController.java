@@ -26,6 +26,7 @@ import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.graph.*;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,6 +45,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping(value = "/api/v1alpha1")
+@Tag(name = "计算图管理", description = "隐私计算任务的DAG图管理，包括组件配置、图构建、任务执行、结果查看等功能")
 public class GraphController {
 
     @Autowired
@@ -55,7 +57,7 @@ public class GraphController {
      * @return successful SecretPadResponse with component international config
      */
     @PostMapping("/component/i18n")
-    @Operation(summary = "component international config")
+    @Operation(summary = "获取组件国际化配置", description = "获取系统所有计算组件的多语言配置信息，用于前端界面显示")
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_COMM_I18N)
     public SecretPadResponse<Object> listComponentI18n() {
         return SecretPadResponse.success(graphService.listComponentI18n());
@@ -67,7 +69,7 @@ public class GraphController {
      * @return successful SecretPadResponse with component list view object
      */
     @PostMapping("/component/list")
-    @Operation(summary = "component list")
+    @Operation(summary = "获取计算组件列表", description = "查询系统支持的所有计算组件，包括数据处理、机器学习、统计分析等组件")
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_COMM_LIST)
     public SecretPadResponse<Map<String, CompListVO>> listComponents() {
         return SecretPadResponse.success(graphService.listComponents());
@@ -79,7 +81,7 @@ public class GraphController {
      * @param request get component request list
      * @return successful SecretPadResponse with component detail list
      */
-    @Operation(summary = "component detail list")
+    @Operation(summary = "批量获取组件详情", description = "批量查询指定组件的详细配置信息，包括输入输出参数、组件描述等")
     @PostMapping("/component/batch")
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_COMM_BATH)
     public SecretPadResponse<Object> batchGetComponent(@Valid @RequestBody List<GetComponentRequest> request) {
@@ -92,7 +94,7 @@ public class GraphController {
      * @param request create graph request
      * @return successful SecretPadResponse with create graph view object
      */
-    @Operation(summary = "create graph")
+    @Operation(summary = "创建计算图", description = "在项目中创建新的DAG计算图，定义数据流和计算节点的执行顺序")
     @PostMapping("/graph/create")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_CREATE)
@@ -106,7 +108,7 @@ public class GraphController {
      * @param request delete graph request
      * @return successful SecretPadResponse with null data
      */
-    @Operation(summary = "delete graph")
+    @Operation(summary = "删除计算图", description = "删除指定的计算图及其相关数据，此操作不可恢复")
     @PostMapping("/graph/delete")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_DELETE)
@@ -121,7 +123,7 @@ public class GraphController {
      * @param request list graph request
      * @return successful SecretPadResponse with graph meta view object list
      */
-    @Operation(summary = "graph list")
+    @Operation(summary = "获取计算图列表", description = "查询项目中的所有计算图，包括图的基本信息和执行状态")
     @PostMapping("/graph/list")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_LIST)
@@ -135,7 +137,7 @@ public class GraphController {
      * @param request update graph meta request
      * @return successful SecretPadResponse with null data
      */
-    @Operation(summary = "update graph meta information")
+    @Operation(summary = "更新计算图元信息", description = "更新计算图的基本信息，如名称、描述等")
     @PostMapping("/graph/meta/update")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_META_UPDATE)
@@ -150,7 +152,7 @@ public class GraphController {
      * @param request full update graph request
      * @return successful SecretPadResponse with null data
      */
-    @Operation(summary = "fully update graph")
+    @Operation(summary = "完整更新计算图", description = "完整更新计算图的结构和配置，包括节点、连线、参数等所有信息")
     @PostMapping("/graph/update")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_UPDATE)
@@ -165,7 +167,7 @@ public class GraphController {
      * @param request update graph node request
      * @return successful SecretPadResponse with null data
      */
-    @Operation(summary = "update graph node")
+    @Operation(summary = "更新计算图节点", description = "更新计算图中指定节点的配置参数和连接关系")
     @PostMapping("/graph/node/update")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_NODE_UPDATE)
@@ -180,7 +182,7 @@ public class GraphController {
      * @param request start graph request
      * @return successful SecretPadResponse with start graph view object
      */
-    @Operation(summary = "start graph")
+    @Operation(summary = "启动计算图", description = "启动计算图执行隐私计算任务，所有参与方确认后开始执行")
     @PostMapping("/graph/start")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_START)
@@ -194,7 +196,7 @@ public class GraphController {
      * @param request list graph node status request
      * @return successful SecretPadResponse with graph status
      */
-    @Operation(summary = "graph node status")
+    @Operation(summary = "获取计算图节点状态", description = "查询计算图中各个节点的执行状态和进度信息")
     @PostMapping("/graph/node/status")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_NODE_STATUS)
@@ -208,7 +210,7 @@ public class GraphController {
      * @param request stop graph node request
      * @return successful SecretPadResponse with null data
      */
-    @Operation(summary = "stop graph")
+    @Operation(summary = "停止计算图", description = "停止正在执行的计算图任务")
     @PostMapping("/graph/stop")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_STOP)
@@ -223,7 +225,7 @@ public class GraphController {
      * @param request get graph detail request
      * @return successful SecretPadResponse with graph detail view object
      */
-    @Operation(summary = "graph detail")
+    @Operation(summary = "获取计算图详情", description = "查询计算图的完整配置信息，包括所有节点、连线和参数配置")
     @PostMapping("/graph/detail")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_DETAIL)
@@ -237,7 +239,7 @@ public class GraphController {
      * @param request query graph node output request
      * @return successful SecretPadResponse with graph node output view object
      */
-    @Operation(summary = "graph node output")
+    @Operation(summary = "获取计算图节点输出", description = "查询计算图节点的输出结果，包括数据表、模型、报告等")
     @PostMapping("/graph/node/output")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_NODE_OUTPUT)
@@ -251,7 +253,7 @@ public class GraphController {
      * @param request query graph node logs request
      * @return successful SecretPadResponse with graph node task logs view object
      */
-    @Operation(summary = "graph node logs")
+    @Operation(summary = "获取计算图节点日志", description = "查询计算图节点的执行日志，用于任务监控和问题诊断")
     @PostMapping("/graph/node/logs")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_NODE_LOGS)
@@ -265,7 +267,7 @@ public class GraphController {
      * @param request update graph node request
      * @return successful SecretPadResponse with null data
      */
-    @Operation(summary = "update graph node,refresh  node max index")
+    @Operation(summary = "刷新节点最大索引", description = "刷新计算图中节点的最大索引值，用于新增节点时确定唯一标识")
     @PostMapping("/graph/node/max_index")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_NODE_UPDATE)

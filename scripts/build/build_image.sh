@@ -23,13 +23,12 @@ GITHUB_FLAG=${2:-true}  # 第二个参数控制github_flag
 
 ./scripts/build/build.sh ${GITHUB_FLAG}
 
-DATETIME=$(date +"%Y%m%d%H%M%S")
+# 获取版本标签（简洁格式）
 git fetch --tags
 # shellcheck disable=SC2046
 # shellcheck disable=SC2006
 VERSION_TAG="$(git describe --tags $(git rev-list --tags --max-count=1))"
-commit_id=$(git log -n 1 --pretty=oneline | awk '{print $1}' | cut -b 1-6)
-tag=${VERSION_TAG}-${DATETIME}-"${commit_id}"
+tag=${VERSION_TAG}
 
 # 支持自定义镜像名称和版本
 IMAGE_NAME=${IMAGE_NAME:-"secretpad"}
@@ -42,7 +41,6 @@ else
 fi
 
 echo "Building image: $local_image"
-echo "commit_id: $commit_id"
 
 BUILDER_EXISTS=$(
 	docker buildx inspect secretpad_image_buildx >/dev/null 2>&1

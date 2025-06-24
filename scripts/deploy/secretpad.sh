@@ -114,10 +114,19 @@ function render_secretpad_config() {
 	export KUSCIA_API_LITE_ALICE_ADDRESS=${KUSCIA_CTR_PREFIX}-lite-alice:8083
 	export KUSCIA_API_LITE_BOB_ADDRESS=${KUSCIA_CTR_PREFIX}-lite-bob:8083
 	export KUSCIA_API_LITE_TEE_ADDRESS=${KUSCIA_CTR_PREFIX}-lite-tee:8083
-	# 设置 log-system API 地址，使用容器名进行通信
+	
+	# 设置 log-system API 地址，使用包含实例标识的容器名进行通信
 	if [ -z "${LOG_SYSTEM_API_ADDRESS}" ]; then
-		export LOG_SYSTEM_API_ADDRESS="http://${USER}-log-system:${LOG_SYSTEM_GRPC_PORT}"
+		local log_system_instance_id=${NODE_ID:-${USER}}
+		export LOG_SYSTEM_API_ADDRESS="${USER}-log-system-${log_system_instance_id}:${LOG_SYSTEM_GRPC_PORT:-50052}"
 	fi
+	
+	# 打印调试信息
+	log "LOG_SYSTEM_API_ADDRESS: ${LOG_SYSTEM_API_ADDRESS}"
+	log "LOG_SYSTEM_GRPC_PORT: ${LOG_SYSTEM_GRPC_PORT}"
+	log "LOG_SYSTEM_HTTP_PORT: ${LOG_SYSTEM_HTTP_PORT}"
+	log "LOG_SYSTEM_METRICS_PORT: ${LOG_SYSTEM_METRICS_PORT}"
+	
 	log "Render webserver config done"
 }
 
