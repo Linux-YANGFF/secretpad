@@ -16,8 +16,7 @@
 #
 
 export KUSCIA_IMAGE="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/kuscia:0.13.0b0"
-# export SECRETPAD_IMAGE="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/secretpad:0.12.0b0"
-export SECRETPAD_IMAGE="172.16.20.240:8003/secretpad/secretpad:0.12.0b0"
+export SECRETPAD_IMAGE="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/secretpad:0.12.0b0"
 export SECRETFLOW_IMAGE="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/secretflow-lite-anolis8:1.11.0b1"
 export SECRETFLOW_SERVING_IMAGE="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/serving-anolis8:0.8.0b0"
 export TEE_APP_IMAGE="secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/teeapps-sim-ubuntu20.04:0.1.2b0"
@@ -71,6 +70,45 @@ example:
     install.sh autonomy-node -n alice -g 18083 -k 18082 -p 18080 -q 13081 -P mtls  -m 'https://secretpad:8080' -t xdeploy-tokenx
     "
 }
+
+
+function show_all_images() {
+	echo "SECRETPAD_IMAGE           $(simplify_image_name "${SECRETPAD_IMAGE}")"
+	echo "KUSCIA_IMAGE              $(simplify_image_name "${KUSCIA_IMAGE}")"
+	echo "SECRETFLOW_IMAGE          $(simplify_image_name "${SECRETFLOW_IMAGE}")"
+	echo "SECRETFLOW_SERVING_IMAGE  $(simplify_image_name "${SECRETFLOW_SERVING_IMAGE}")"
+	echo "TEE_APP_IMAGE             $(simplify_image_name "${TEE_APP_IMAGE}")"
+	echo "TEE_DM_IMAGE              $(simplify_image_name "${TEE_DM_IMAGE}")"
+	echo "CAPSULE_MANAGER_SIM_IMAGE $(simplify_image_name "${CAPSULE_MANAGER_SIM_IMAGE}")"
+	echo "DATAPROXY_IMAGE           $(simplify_image_name "${DATAPROXY_IMAGE}")"
+	echo "SCQL_IMAGE                $(simplify_image_name "${SCQL_IMAGE}")"
+	echo "LOG_SYSTEM_IMAGE          $(simplify_image_name "${LOG_SYSTEM_IMAGE}")"
+	echo "MYSQL_IMAGE               $(simplify_image_name "${MYSQL_IMAGE}")"
+}
+
+function show_mpc_images() {
+	echo "SECRETPAD_IMAGE           $(simplify_image_name "${SECRETPAD_IMAGE}")"
+	echo "KUSCIA_IMAGE              $(simplify_image_name "${KUSCIA_IMAGE}")"
+	echo "SECRETFLOW_IMAGE          $(simplify_image_name "${SECRETFLOW_IMAGE}")"
+	echo "SECRETFLOW_SERVING_IMAGE  $(simplify_image_name "${SECRETFLOW_SERVING_IMAGE}")"
+	echo "DATAPROXY_IMAGE           $(simplify_image_name "${DATAPROXY_IMAGE}")"
+	echo "LOG_SYSTEM_IMAGE          $(simplify_image_name "${LOG_SYSTEM_IMAGE}")"
+	echo "MYSQL_IMAGE               $(simplify_image_name "${MYSQL_IMAGE}")"
+}
+function show_scql_images() {
+	echo "SCQL_IMAGE                $(simplify_image_name "${SCQL_IMAGE}")"
+}
+
+function show_tee_images() {
+	echo "SECRETPAD_IMAGE           $(simplify_image_name "${SECRETPAD_IMAGE}")"
+	echo "KUSCIA_IMAGE              $(simplify_image_name "${KUSCIA_IMAGE}")"
+	echo "TEE_APP_IMAGE             $(simplify_image_name "${TEE_APP_IMAGE}")"
+	echo "TEE_DM_IMAGE              $(simplify_image_name "${TEE_DM_IMAGE}")"
+	echo "CAPSULE_MANAGER_SIM_IMAGE $(simplify_image_name "${CAPSULE_MANAGER_SIM_IMAGE}")"
+	echo "LOG_SYSTEM_IMAGE          $(simplify_image_name "${LOG_SYSTEM_IMAGE}")"
+	echo "MYSQL_IMAGE               $(simplify_image_name "${MYSQL_IMAGE}")"
+}
+
 case "${1}" in
 master | lite)
 	export MODE=$1
@@ -255,43 +293,6 @@ function check_tee_image() {
 	fi
 }
 
-function show_all_images() {
-	echo "SECRETPAD_IMAGE           ${SECRETPAD_IMAGE}"
-	echo "KUSCIA_IMAGE              ${KUSCIA_IMAGE}"
-	echo "SECRETFLOW_IMAGE          ${SECRETFLOW_IMAGE}"
-	echo "SECRETFLOW_SERVING_IMAGE  ${SECRETFLOW_SERVING_IMAGE}"
-	echo "TEE_APP_IMAGE             ${TEE_APP_IMAGE}"
-	echo "TEE_DM_IMAGE              ${TEE_DM_IMAGE}"
-	echo "CAPSULE_MANAGER_SIM_IMAGE ${CAPSULE_MANAGER_SIM_IMAGE}"
-	echo "DATAPROXY_IMAGE           ${DATAPROXY_IMAGE}"
-	echo "SCQL_IMAGE                ${SCQL_IMAGE}"
-	echo "LOG_SYSTEM_IMAGE          ${LOG_SYSTEM_IMAGE}"
-	echo "MYSQL_IMAGE               ${MYSQL_IMAGE}"
-}
-
-function show_mpc_images() {
-	echo "SECRETPAD_IMAGE           ${SECRETPAD_IMAGE}"
-	echo "KUSCIA_IMAGE              ${KUSCIA_IMAGE}"
-	echo "SECRETFLOW_IMAGE          ${SECRETFLOW_IMAGE}"
-	echo "SECRETFLOW_SERVING_IMAGE  ${SECRETFLOW_SERVING_IMAGE}"
-	echo "DATAPROXY_IMAGE           ${DATAPROXY_IMAGE}"
-	echo "LOG_SYSTEM_IMAGE          ${LOG_SYSTEM_IMAGE}"
-	echo "MYSQL_IMAGE               ${MYSQL_IMAGE}"
-}
-function show_scql_images() {
-	echo "SCQL_IMAGE                ${SCQL_IMAGE}"
-}
-
-function show_tee_images() {
-	echo "SECRETPAD_IMAGE           ${SECRETPAD_IMAGE}"
-	echo "KUSCIA_IMAGE              ${KUSCIA_IMAGE}"
-	echo "TEE_APP_IMAGE             ${TEE_APP_IMAGE}"
-	echo "TEE_DM_IMAGE              ${TEE_DM_IMAGE}"
-	echo "CAPSULE_MANAGER_SIM_IMAGE ${CAPSULE_MANAGER_SIM_IMAGE}"
-	echo "LOG_SYSTEM_IMAGE          ${LOG_SYSTEM_IMAGE}"
-	echo "MYSQL_IMAGE               ${MYSQL_IMAGE}"
-}
-
 function empty_image_env() {
 	export SECRETPAD_IMAGE=""
 	export KUSCIA_IMAGE=""
@@ -306,6 +307,13 @@ function empty_image_env() {
 	export MYSQL_IMAGE=""
 }
 
+function simplify_image_name() {
+	local image_name=$1
+	# 去掉registry前缀，只保留镜像名和标签
+	# 例如：secretflow-registry.cn-hangzhou.cr.aliyuncs.com/secretflow/kuscia:0.13.0b0 -> kuscia:0.13.0b0
+	echo "${image_name}" | sed 's|.*\/\([^\/]*\)$|\1|'
+}
+
 function init_images_from_files() {
 	empty_image_env
 	# shellcheck disable=SC2231
@@ -313,7 +321,9 @@ function init_images_from_files() {
 		if [ -f "$file" ]; then
 			echo "$file"
 			imageInfo="$(docker load <"$file")"
-			echo "echo ${imageInfo}"
+			# 简化显示的镜像名称
+			simplified_image=$(simplify_image_name "$(echo "${imageInfo}" | sed "s/Loaded image: //")")
+			echo "Loaded image: ${simplified_image}"
 			# shellcheck disable=SC2001
 			image=$(echo "${imageInfo}" | sed "s/Loaded image: //")
 			if [[ $image == *kuscia* ]]; then
@@ -491,6 +501,12 @@ function deploy_secretpad() {
 function deploy_log_system() {
 	log "Starting log-system deployment..."
 	local log_system_args=""
+	
+	# 添加实例标识参数
+	if [ -n "${NODE_ID}" ]; then
+		log_system_args="${log_system_args} -i ${NODE_ID}"
+	fi
+	
 	if [ -n "${LOG_SYSTEM_GRPC_PORT}" ]; then
 		log_system_args="${log_system_args} -g ${LOG_SYSTEM_GRPC_PORT}"
 	fi
@@ -503,7 +519,19 @@ function deploy_log_system() {
 	if [ -n "${MYSQL_PORT}" ]; then
 		log_system_args="${log_system_args} -P ${MYSQL_PORT}"
 	fi
+	
+	log "Deploying log-system with args: ${log_system_args}"
+	
+	# 先部署 log-system
 	bash "$I_PATH"/deploy/log-system.sh ${log_system_args}
+	
+	# 部署完成后设置环境变量供 secretpad 使用
+	export LOG_SYSTEM_GRPC_PORT
+	export LOG_SYSTEM_HTTP_PORT  
+	export LOG_SYSTEM_METRICS_PORT
+	export LOG_SYSTEM_API_ADDRESS="${USER}-log-system-${NODE_ID}:${LOG_SYSTEM_GRPC_PORT:-50052}"
+	
+	log "LOG_SYSTEM_API_ADDRESS set to: ${LOG_SYSTEM_API_ADDRESS}"
 }
 
 function build_kuscia_master_endpoint() {
@@ -529,6 +557,11 @@ function dp_enabled() {
 }
 
 function deploy_kuscia() {
+	# 在启动kuscia之前显示简化的镜像信息
+	echo "KUSCIA_IMAGE=$(simplify_image_name "${KUSCIA_IMAGE}")"
+	echo "SECRETFLOW_IMAGE=$(simplify_image_name "${SECRETFLOW_IMAGE}")"
+	echo "DATAPROXY_IMAGE=$(simplify_image_name "${DATAPROXY_IMAGE}")"
+	
 	build_kuscia_master_endpoint
 	init_kuscia_config
 	# shellcheck disable=SC2016
@@ -648,10 +681,11 @@ function deploy_kuscia_lite_alice_bob_tee() {
 prepare_environment
 deploy_kuscia
 deploy_kuscia_lite_alice_bob_tee
-deploy_secretpad
 deploy_log_system
+deploy_secretpad
 clear_env
 end_time=$(date +%s)
 # shellcheck disable=SC2004
 execution_time=$(($end_time - $start_time))
 log "All components started successfully, time spend: $execution_time second"
+

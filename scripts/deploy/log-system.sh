@@ -33,28 +33,31 @@ fi
 # 默认配置
 #=============================================================================
 
-# 网络配置
-NETWORK_NAME=${NETWORK_NAME:-"log-system-network"}
+# 网络配置 - 修改为与secretpad相同的网络
+NETWORK_NAME=${NETWORK_NAME:-"kuscia-exchange"}  # 改为与secretpad相同的网络
 
-# log-system 相关配置
+# 实例标识，用于区分不同的secretpad实例
+INSTANCE_ID=${NODE_ID:-${USER}}
+
+# log-system 相关配置 - 添加实例标识避免容器名冲突
 LOG_SYSTEM_IMAGE=${LOG_SYSTEM_IMAGE:-"log-system:1.0.0"}
-LOG_SYSTEM_CTR=${LOG_SYSTEM_CTR:-"${USER}-log-system"}
+LOG_SYSTEM_CTR=${LOG_SYSTEM_CTR:-"${USER}-log-system-${INSTANCE_ID}"}
 LOG_SYSTEM_GRPC_PORT=${LOG_SYSTEM_GRPC_PORT:-"50052"}
 LOG_SYSTEM_HTTP_PORT=${LOG_SYSTEM_HTTP_PORT:-"9001"}
 LOG_SYSTEM_METRICS_PORT=${LOG_SYSTEM_METRICS_PORT:-"9091"}
-LOG_SYSTEM_CONFIG_DIR=${LOG_SYSTEM_CONFIG_DIR:-"/etc/log-system"}
+LOG_SYSTEM_CONFIG_DIR=${LOG_SYSTEM_CONFIG_DIR:-"/etc/log-system-${INSTANCE_ID}"}
 LOG_SYSTEM_CONFIG_FILE=${LOG_SYSTEM_CONFIG_FILE:-"${LOG_SYSTEM_CONFIG_DIR}/log-system.yaml"}
 
-# MySQL 相关配置 - 简化后总是使用Docker MySQL
+# MySQL 相关配置 - 共享MySQL容器，不添加实例标识
 MYSQL_IMAGE=${MYSQL_IMAGE:-"mysql:8.0"}
-MYSQL_CTR=${MYSQL_CTR:-"${USER}-mysql"}
+MYSQL_CTR=${MYSQL_CTR:-"${USER}-mysql-shared"}  # 使用共享的MySQL容器名
 MYSQL_PORT=${MYSQL_PORT:-"3307"}  # 默认使用3307避免与宿主机冲突
 MYSQL_USER=${MYSQL_USER:-"root"}
 MYSQL_PASSWORD=${MYSQL_PASSWORD:-"Bjdx@123"}
 MYSQL_DATABASE=${MYSQL_DATABASE:-"logs"}
 MYSQL_PASSWORD_ENCRYPTED=${MYSQL_PASSWORD_ENCRYPTED:-"mxFAThKLYCXrt2wDo0Cgbg=="}
 ENCRYPTION_KEY=${ENCRYPTION_KEY:-"my-secret-key-123456789-"}
-MYSQL_DATA_DIR=${MYSQL_DATA_DIR:-"$HOME/mysql-data"}
+MYSQL_DATA_DIR=${MYSQL_DATA_DIR:-"$HOME/mysql-shared-data"}  # 使用共享的数据目录
 
 #=============================================================================
 # 端口管理函数
@@ -141,24 +144,29 @@ function create_docker_network() {
 }
 
 function deploy_mysql_container() {
-    log "Deploying MySQL container..."
+    log "Checking MySQL container status..."
     
-    # 检查 MySQL 容器是否已存在
-    if docker ps -a | grep -q "$MYSQL_CTR"; then
-        if docker ps | grep -q "$MYSQL_CTR"; then
-            log "MySQL container is already running"
-            return 0
-        else
-            log "Removing stopped MySQL container"
-            docker rm "$MYSQL_CTR" >/dev/null 2>&1
-        fi
+    # 检查 MySQL 容器是否已存在并运行
+    if docker ps | grep -q "$MYSQL_CTR"; then
+        log_success "MySQL container '$MYSQL_CTR' is already running, reusing it"
+        return 0
     fi
     
-    # 创建数据目录
+    # 检查 MySQL 容器是否存在但未运行
+    if docker ps -a | grep -q "$MYSQL_CTR"; then
+        log "MySQL container '$MYSQL_CTR' exists but not running, starting it..."
+        docker start "$MYSQL_CTR"
+        log_success "MySQL container started successfully"
+        return 0
+    fi
+    
+    log "Deploying new MySQL container..."
+    
+    # 创建共享数据目录
     mkdir -p "$MYSQL_DATA_DIR"
     
-    # 启动 MySQL 容器
-    log "Starting MySQL container (port mapping: ${MYSQL_PORT}:3306)..."
+    # 启动新的 MySQL 容器
+    log "Starting MySQL container (shared) (port mapping: ${MYSQL_PORT}:3306)..."
     docker run -d --name "$MYSQL_CTR" \
         --network "${NETWORK_NAME}" \
         --restart always \
@@ -173,7 +181,7 @@ function deploy_mysql_container() {
         --collation-server=utf8mb4_unicode_ci \
         --default-authentication-plugin=mysql_native_password
     
-    log_success "MySQL container started successfully"
+    log_success "MySQL shared container started successfully"
 }
 
 function wait_for_mysql() {
@@ -197,16 +205,16 @@ function wait_for_mysql() {
 }
 
 function setup_mysql_database() {
-    log "Initializing MySQL database..."
+    log "Initializing MySQL database for shared use..."
     
-    # 创建数据库（如果需要）
+    # 只创建共享的logs数据库，所有实例都使用同一个数据库
     docker exec "$MYSQL_CTR" mysql -u root -p"$MYSQL_PASSWORD" \
-        -e "CREATE DATABASE IF NOT EXISTS $MYSQL_DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" \
+        -e "CREATE DATABASE IF NOT EXISTS \`$MYSQL_DATABASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" \
         >/dev/null 2>&1 || {
         log_warn "Database may already exist: $MYSQL_DATABASE"
     }
     
-    log_success "MySQL database initialization completed"
+    log_success "MySQL database initialization completed (shared database: $MYSQL_DATABASE)"
 }
 
 #=============================================================================
@@ -214,10 +222,13 @@ function setup_mysql_database() {
 #=============================================================================
 
 function generate_log_system_config() {
-    log "Generating log-system configuration file..."
+    log "Generating log-system configuration file for instance: $INSTANCE_ID..."
     
-    # 创建配置目录
+    # 创建实例专用配置目录
     mkdir -p "$LOG_SYSTEM_CONFIG_DIR"
+    
+    # 所有实例使用相同的共享数据库
+    local db_name="$MYSQL_DATABASE"
     
     # 生成配置文件 - 与Go源码中的Config结构完全匹配
     # 注意：容器间通信使用MySQL容器内部端口3306，宿主机映射端口${MYSQL_PORT}仅用于外部访问
@@ -228,7 +239,7 @@ mysql:
   port: "3306"
   user: "${MYSQL_USER}"
   password: "${MYSQL_PASSWORD_ENCRYPTED}"
-  database: "${MYSQL_DATABASE}"
+  database: "${db_name}"
   charset: "utf8mb4"
   parseTime: true
   loc: "Local"
@@ -247,26 +258,28 @@ logLevel: "info"
 ListenOn: "0.0.0.0:${LOG_SYSTEM_GRPC_PORT}"
 EOF
     
-    log_success "Log-system configuration file generated: $LOG_SYSTEM_CONFIG_FILE"
+    log_success "Log-system configuration file generated for instance $INSTANCE_ID: $LOG_SYSTEM_CONFIG_FILE"
 }
 
 function deploy_log_system_container() {
-    log "Deploying log-system container..."
+    log "Deploying log-system container for instance: $INSTANCE_ID..."
     
     # 检查 log-system 容器是否已存在
     if docker ps -a | grep -q "$LOG_SYSTEM_CTR"; then
         if docker ps | grep -q "$LOG_SYSTEM_CTR"; then
-            log "Log-system container is already running, restarting..."
+            log "Log-system container '$LOG_SYSTEM_CTR' is already running, restarting..."
             docker restart "$LOG_SYSTEM_CTR"
             return 0
         else
-            log "Removing stopped log-system container"
+            log "Removing stopped log-system container: $LOG_SYSTEM_CTR"
             docker rm "$LOG_SYSTEM_CTR" >/dev/null 2>&1
         fi
     fi
     
-    # 启动 log-system 容器
-    log "Starting log-system container..."
+    # 启动 log-system 容器，使用共享数据库
+    local db_name="$MYSQL_DATABASE"
+    
+    log "Starting log-system container for instance: $INSTANCE_ID..."
     docker run -d --name "$LOG_SYSTEM_CTR" \
         --network "${NETWORK_NAME}" \
         --restart always \
@@ -275,7 +288,7 @@ function deploy_log_system_container() {
         -e MYSQL_PORT="3306" \
         -e MYSQL_USER="$MYSQL_USER" \
         -e MYSQL_PASSWORD_ENCRYPTED="$MYSQL_PASSWORD_ENCRYPTED" \
-        -e MYSQL_DATABASE="$MYSQL_DATABASE" \
+        -e MYSQL_DATABASE="$db_name" \
         -e ENCRYPTION_KEY="$ENCRYPTION_KEY" \
         -e LOG_LEVEL="info" \
         -e LOG_SYSTEM_GRPC_PORT="$LOG_SYSTEM_GRPC_PORT" \
@@ -287,7 +300,7 @@ function deploy_log_system_container() {
         -p "$LOG_SYSTEM_METRICS_PORT:$LOG_SYSTEM_METRICS_PORT" \
         "$LOG_SYSTEM_IMAGE"
     
-    log_success "Log-system container started successfully"
+    log_success "Log-system container started successfully for instance: $INSTANCE_ID"
 }
 
 function wait_for_log_system() {
@@ -297,7 +310,10 @@ function wait_for_log_system() {
     local attempt=1
     
     while [ $attempt -le $max_attempts ]; do
-        if curl -s "http://localhost:$LOG_SYSTEM_HTTP_PORT/health" >/dev/null 2>&1; then
+        # log-system的健康检查服务实际运行在8866端口，而不是REST API端口
+        if docker exec "$LOG_SYSTEM_CTR" sh -c "echo | nc -w 1 localhost 8866" >/dev/null 2>&1 || \
+           docker exec "$LOG_SYSTEM_CTR" sh -c "echo | timeout 2 telnet localhost 8866" >/dev/null 2>&1 || \
+           docker logs "$LOG_SYSTEM_CTR" 2>&1 | grep -q "启动健康检查服务"; then
             log_success "Log-system service is ready"
             return 0
         fi
@@ -340,11 +356,12 @@ function deploy_log_system() {
 }
 
 function show_deployment_info() {
-    log "=== Log-system Deployment Information ==="
+    log "=== Log-system Deployment Information (Instance: $INSTANCE_ID) ==="
     echo "Service Status:"
-    echo "  MySQL Container: $MYSQL_CTR"
+    echo "  MySQL Container (Shared): $MYSQL_CTR"
     echo "  MySQL Port: $MYSQL_PORT"
     echo "  Log-system Container: $LOG_SYSTEM_CTR"
+    echo "  Database: $MYSQL_DATABASE (shared)"
     echo ""
     echo "Service Endpoints:"
     echo "  gRPC Service: localhost:$LOG_SYSTEM_GRPC_PORT"
@@ -353,12 +370,16 @@ function show_deployment_info() {
     echo ""
     echo "Configuration Files:"
     echo "  Log-system Config: $LOG_SYSTEM_CONFIG_FILE"
-    echo "  MySQL Data Directory: $MYSQL_DATA_DIR"
+    echo "  MySQL Data Directory (Shared): $MYSQL_DATA_DIR"
     echo ""
     echo "Management Commands:"
     echo "  View logs: docker logs $LOG_SYSTEM_CTR"
-    echo "  Stop services: docker stop $LOG_SYSTEM_CTR $MYSQL_CTR"
-    echo "  Start services: docker start $MYSQL_CTR && docker start $LOG_SYSTEM_CTR"
+    echo "  Stop log-system: docker stop $LOG_SYSTEM_CTR"
+    echo "  Start log-system: docker start $LOG_SYSTEM_CTR"
+    echo "  Stop MySQL (affects ALL instances): docker stop $MYSQL_CTR"
+    echo "  Start MySQL: docker start $MYSQL_CTR"
+    echo ""
+    echo "Note: MySQL container and database are shared among multiple secretpad instances."
 }
 
 #=============================================================================
@@ -370,6 +391,7 @@ function show_usage() {
 Usage: $0 [OPTIONS]
 
 Options:
+    -i <instance_id>    Instance identifier (default: \$NODE_ID or \$USER)
     -g <port>           log-system gRPC port, default $LOG_SYSTEM_GRPC_PORT
     -r <port>           log-system HTTP port, default $LOG_SYSTEM_HTTP_PORT
     -t <port>           log-system metrics port, default $LOG_SYSTEM_METRICS_PORT
@@ -378,15 +400,28 @@ Options:
     -h                  show this help
 
 Examples:
-    $0                  # Deploy with default configuration
-    $0 -g 50053 -r 9002 -t 9092
-    $0 -d /opt/mysql-data
+    $0                            # Deploy with default instance ID
+    $0 -i alice                   # Deploy for alice instance
+    $0 -i bob -g 50053 -r 9002    # Deploy for bob instance with custom ports
+    $0 -d /opt/mysql-shared-data  # Use custom MySQL data directory
+
+Notes:
+    - MySQL container is shared among multiple instances
+    - Each instance gets its own database within the shared MySQL
+    - Log-system containers are instance-specific to avoid conflicts
 EOF
 }
 
 # 解析命令行参数
-while getopts "g:r:t:P:d:h" opt; do
+while getopts "i:g:r:t:P:d:h" opt; do
     case $opt in
+        i)
+            export INSTANCE_ID=$OPTARG
+            # 重新设置容器名和配置路径
+            export LOG_SYSTEM_CTR="${USER}-log-system-${INSTANCE_ID}"
+            export LOG_SYSTEM_CONFIG_DIR="/etc/log-system-${INSTANCE_ID}"
+            export LOG_SYSTEM_CONFIG_FILE="${LOG_SYSTEM_CONFIG_DIR}/log-system.yaml"
+            ;;
         g)
             export LOG_SYSTEM_GRPC_PORT=$OPTARG
             ;;

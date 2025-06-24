@@ -25,6 +25,8 @@ import org.secretflow.secretpad.service.model.auth.LoginRequest;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.web.util.AuthUtils;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +40,7 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 @RequestMapping(value = "/api")
+@Tag(name = "用户认证", description = "用户登录、登出和会话管理功能")
 public class AuthController {
     private final AuthService authService;
 
@@ -54,6 +57,7 @@ public class AuthController {
      */
     @ResponseBody
     @PostMapping(value = "/login", consumes = "application/json")
+    @Operation(summary = "用户登录", description = "用户使用用户名和密码进行身份认证，成功后返回访问令牌")
     public SecretPadResponse<UserContextDTO> login(@Valid @RequestBody LoginRequest request) {
         UserContextDTO login = authService.login(request.getName(), request.getPasswordHash());
         return SecretPadResponse.success(login);
@@ -70,6 +74,7 @@ public class AuthController {
 
     @ResponseBody
     @PostMapping(value = "/logout", consumes = "application/json")
+    @Operation(summary = "用户登出", description = "用户主动登出系统，使当前访问令牌失效")
     @ApiResource(code = ApiResourceCodeConstants.AUTH_LOGOUT)
     public SecretPadResponse<String> logout(HttpServletRequest request) {
         UserContextDTO userContextDTO = UserContext.getUser();

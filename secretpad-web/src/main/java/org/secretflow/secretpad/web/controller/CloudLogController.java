@@ -26,6 +26,7 @@ import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.graph.GraphNodeCloudLogsRequest;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,7 @@ import java.util.Objects;
  */
 @RestController
 @RequestMapping("/api/v1alpha1/cloud_log")
+@Tag(name = "云日志管理", description = "云端日志系统集成，支持SLS、ELK等日志平台的集成查询")
 public class CloudLogController {
 
     @Autowired
@@ -55,7 +57,7 @@ public class CloudLogController {
      * @param graphNodeLogsRequest query graph node cloud logs request
      * @return successful SecretPadResponse with graph node task logs view object
      */
-    @Operation(summary = "graph node cloud logs,such as sls,elk,etc.")
+    @Operation(summary = "查询计算图节点云日志", description = "查询计算图节点在云端日志系统（如SLS、ELK等）中的执行日志")
     @PostMapping("/sls")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.GRAPH_NODE_LOGS)

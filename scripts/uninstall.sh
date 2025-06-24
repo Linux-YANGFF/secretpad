@@ -25,9 +25,9 @@ NC='\033[0m'
 CTR_PREFIX="${USER}-kuscia"
 P2P_PREFIX="${USER}-kuscia-autonomy"
 LOG_SYSTEM_PREFIX="${USER}-log-system"
-MYSQL_PREFIX="${USER}-mysql"
+MYSQL_PREFIX="${USER}-mysql-shared"
 NETWORK_NAME="kuscia-exchange"
-LOG_SYSTEM_NETWORK_NAME="log-system-network"
+# LOG_SYSTEM_NETWORK_NAME="log-system-network"  # 不再需要单独的网络
 
 function print_usage() {
 	echo "$(basename "$0") NETWORK_MODE [OPTIONS]
@@ -67,6 +67,25 @@ function get_running_container_list() {
 		;;
 	"all")
 		container_list=$(docker ps --format '{{.Names}}' -f name=^"${CTR_PREFIX}")
+		# 在all模式下，也包含运行中的log-system和mysql容器
+		local running_log_containers=""
+		local all_log_containers=$(get_log_system_containers)
+		for container in $all_log_containers; do
+			if docker ps --format '{{.Names}}' | grep -q "^${container}$"; then
+				if [ -n "$running_log_containers" ]; then
+					running_log_containers="${running_log_containers} ${container}"
+				else
+					running_log_containers="${container}"
+				fi
+			fi
+		done
+		if [ -n "$running_log_containers" ]; then
+			if [ -n "$container_list" ]; then
+				container_list="${container_list} ${running_log_containers}"
+			else
+				container_list="${running_log_containers}"
+			fi
+		fi
 		;;
 	esac
 
@@ -85,6 +104,15 @@ function get_all_container_list() {
 		;;
 	"all")
 		container_list=$(docker ps -a --format '{{.Names}}' -f name=^"${CTR_PREFIX}")
+		# 在all模式下，也包含log-system和mysql容器
+		local log_system_containers=$(get_log_system_containers)
+		if [ -n "$log_system_containers" ]; then
+			if [ -n "$container_list" ]; then
+				container_list="${container_list} ${log_system_containers}"
+			else
+				container_list="${log_system_containers}"
+			fi
+		fi
 		;;
 	esac
 
@@ -94,10 +122,15 @@ function get_all_container_list() {
 function get_log_system_containers() {
 	local log_system_containers=""
 	
-	# Get log-system container
-	if docker ps -a --format '{{.Names}}' | grep -q "^${LOG_SYSTEM_PREFIX}$"; then
-		log_system_containers="${LOG_SYSTEM_PREFIX}"
-	fi
+	# Get all log-system containers (including instance-specific ones)
+	local all_log_containers=$(docker ps -a --format '{{.Names}}' | grep "^${LOG_SYSTEM_PREFIX}")
+	for container in $all_log_containers; do
+		if [ -n "$log_system_containers" ]; then
+			log_system_containers="${log_system_containers} ${container}"
+		else
+			log_system_containers="${container}"
+		fi
+	done
 	
 	# Get mysql container
 	if docker ps -a --format '{{.Names}}' | grep -q "^${MYSQL_PREFIX}$"; then
@@ -196,6 +229,30 @@ function check_running_log_system_containers() {
 	return 0
 }
 
+function check_mysql_usage() {
+	local mysql_container="$MYSQL_PREFIX"
+	
+	# 检查是否有其他log-system容器仍在使用MySQL
+	local running_log_systems=$(docker ps --format '{{.Names}}' | grep "^${LOG_SYSTEM_PREFIX}" | wc -l)
+	local all_log_systems=$(docker ps -a --format '{{.Names}}' | grep "^${LOG_SYSTEM_PREFIX}" | wc -l)
+	
+	if [ "$all_log_systems" -gt 1 ]; then
+		log_hint "Warning: There are $all_log_systems log-system instances using the shared MySQL container."
+		log_hint "Removing MySQL will affect all log-system instances!"
+		read -rp "$(echo -e "${GREEN}" Do you really want to remove the shared MySQL container? [y/N]: "${NC}")" choice
+		case "$choice" in
+		y | Y)
+			return 0  # 允许删除
+			;;
+		*)
+			return 1  # 不删除MySQL
+			;;
+		esac
+	fi
+	
+	return 0  # 只有一个实例或没有实例时可以删除
+}
+
 function remove_containers() {
 	local container_type=$1
 
@@ -228,13 +285,38 @@ function remove_log_system_containers() {
 	check_running_log_system_containers
 
 	local log_system_containers=$(get_log_system_containers)
+	local mysql_container="$MYSQL_PREFIX"
+	local non_mysql_containers=""
+	
+	# 分离MySQL容器和其他log-system容器
+	for container in $log_system_containers; do
+		if [ "$container" != "$mysql_container" ]; then
+			if [ -n "$non_mysql_containers" ]; then
+				non_mysql_containers="${non_mysql_containers} ${container}"
+			else
+				non_mysql_containers="${container}"
+			fi
+		fi
+	done
 
-	if [ -z "$log_system_containers" ]; then
-		log_hint "No log-system containers found!"
-	else
-		log "Removing log-system containers ..."
-		docker rm $log_system_containers
+	# 先删除非MySQL容器
+	if [ -n "$non_mysql_containers" ]; then
+		log "Removing log-system containers (excluding MySQL): $non_mysql_containers"
+		docker rm $non_mysql_containers
 		log "Log-system containers removed successfully!"
+	else
+		log_hint "No log-system containers found (excluding MySQL)!"
+	fi
+	
+	# 检查是否应该删除MySQL容器
+	if echo "$log_system_containers" | grep -q "$mysql_container"; then
+		if check_mysql_usage; then
+			log "Removing shared MySQL container: $mysql_container"
+			docker rm "$mysql_container"
+			log "Shared MySQL container removed successfully!"
+		else
+			log_hint "Shared MySQL container preserved (still used by other instances)"
+		fi
 	fi
 
 	return 0
@@ -293,44 +375,12 @@ function remove_network() {
 	return 0
 }
 
-function remove_log_system_network() {
-	if [ -z "$(docker network ls --format '{{.Name}}' -f name=${LOG_SYSTEM_NETWORK_NAME})" ]; then
-		log_hint "No log-system $LOG_SYSTEM_NETWORK_NAME network found!"
-		return 0
-	fi
-
-	CONTAINERS_USING_NETWORK=$(docker ps -a --filter "network=${LOG_SYSTEM_NETWORK_NAME}" --format "{{.Names}}")
-
-	if [ -n "$CONTAINERS_USING_NETWORK" ]; then
-		log_hint "There are containers still using the $LOG_SYSTEM_NETWORK_NAME network:"
-		echo "$CONTAINERS_USING_NETWORK"
-		log_hint "Please remove them before removing the $LOG_SYSTEM_NETWORK_NAME network!"
-		return 1
-	fi
-
-	log "Removing $LOG_SYSTEM_NETWORK_NAME network ..."
-	if ! docker network rm $LOG_SYSTEM_NETWORK_NAME; then
-		log_hint "Log-system $LOG_SYSTEM_NETWORK_NAME network removed failed!"
-		return 1
-	else
-		log "Log-system $LOG_SYSTEM_NETWORK_NAME network removed successfully!"
-	fi
-
-	return 0
-}
-
 function uninstall() {
 	local network_mode=$1
 
 	remove_containers "$network_mode"
 	remove_volumes "$network_mode"
 	remove_network
-	
-	# Always remove log-system components when uninstalling all
-	if [ "$network_mode" == "all" ]; then
-		remove_log_system_containers
-		remove_log_system_network
-	fi
 }
 
 if [ $# -eq 0 ]; then

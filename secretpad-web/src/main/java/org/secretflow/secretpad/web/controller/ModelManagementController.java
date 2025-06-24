@@ -24,6 +24,7 @@ import org.secretflow.secretpad.service.model.model.*;
 import org.secretflow.secretpad.service.model.serving.ServingDetailVO;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,6 +42,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/v1alpha1/model")
+@Tag(name = "模型管理", description = "机器学习模型的生命周期管理，包括模型查询、详情、在线服务部署等功能")
 public class ModelManagementController {
 
     @Resource
@@ -48,7 +50,7 @@ public class ModelManagementController {
 
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @PostMapping(value = "/page", consumes = "application/json")
-    @Operation(summary = "query model list", description = "query model list")
+    @Operation(summary = "分页查询模型列表", description = "分页查询项目中的所有训练模型，支持按名称、状态等条件筛选")
     public SecretPadResponse<ModelPackListVO> modelPackPage(@RequestBody @Valid QueryModelPageRequest queryModelPageRequest) {
         ModelPackListVO modelPackListVO = modelManagementService.modelPackPage(queryModelPageRequest);
         return SecretPadResponse.success(modelPackListVO);
@@ -57,7 +59,7 @@ public class ModelManagementController {
 
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @PostMapping(value = "/detail", consumes = "application/json")
-    @Operation(summary = "query model detail", description = "query model detail")
+    @Operation(summary = "获取模型详情", description = "查询指定模型的详细信息，包括模型结构、参数、训练配置等")
     public SecretPadResponse<ModelPackDetailVO> modelPackDetail(@RequestBody @Valid QueryModelDetailRequest queryModelDetailRequest) {
         ModelPackDetailVO modelPackDetailVO = modelManagementService.modelPackDetail(queryModelDetailRequest.getModelId(), queryModelDetailRequest.getProjectId());
         return SecretPadResponse.success(modelPackDetailVO);
@@ -65,7 +67,7 @@ public class ModelManagementController {
 
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @PostMapping(value = "/info", consumes = "application/json")
-    @Operation(summary = "query model info", description = "query model info")
+    @Operation(summary = "获取模型基本信息", description = "查询指定模型的基本信息和元数据")
     public SecretPadResponse<ModelPackInfoVO> modelPackInfo(@RequestBody @Valid QueryModelDetailRequest queryModelDetailRequest) {
         ModelPackInfoVO modelPackInfoVO = modelManagementService.modelPackInfo(queryModelDetailRequest.getModelId(), queryModelDetailRequest.getProjectId());
         return SecretPadResponse.success(modelPackInfoVO);
@@ -74,14 +76,14 @@ public class ModelManagementController {
 
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @PostMapping(value = "/serving/create", consumes = "application/json")
-    @Operation(summary = "create model serving", description = "create model serving online")
+    @Operation(summary = "创建模型在线服务", description = "将训练好的模型部署为在线推理服务，支持实时预测")
     public SecretPadResponse<ModelPartiesVO> createServing(@RequestBody @Valid CreateModelServingRequest createModelServingRequest) {
         modelManagementService.createModelServing(createModelServingRequest.getProjectId(), createModelServingRequest.getModelId(), createModelServingRequest.getPartyConfigs());
         return SecretPadResponse.success();
     }
 
     @PostMapping(value = "/serving/detail", consumes = "application/json")
-    @Operation(summary = "query model serving", description = "query model serving details")
+    @Operation(summary = "查询模型在线服务详情", description = "查询模型在线服务的配置和运行状态信息")
     public SecretPadResponse<ServingDetailVO> modelServing(@RequestBody @Valid QueryModelServingRequest queryModelServingRequest) {
         ServingDetailVO servingDetailVO = modelManagementService.queryModelServingDetail(queryModelServingRequest.getServingId());
         return SecretPadResponse.success(servingDetailVO);
@@ -89,14 +91,14 @@ public class ModelManagementController {
 
 
     @PostMapping(value = "/serving/delete", consumes = "application/json")
-    @Operation(summary = "delete model serving", description = "delete model serving")
+    @Operation(summary = "删除模型在线服务", description = "删除已部署的模型在线服务，停止推理功能")
     public SecretPadResponse deleteModelServing(@RequestBody @Valid DeleteModelServingRequest deleteModelServingRequest) {
         modelManagementService.deleteModelServing(deleteModelServingRequest.getServingId());
         return SecretPadResponse.success();
     }
 
     @PostMapping(value = "/discard", consumes = "application/json")
-    @Operation(summary = "discard model pack", description = "discard model pack")
+    @Operation(summary = "废弃模型", description = "将模型标记为废弃状态，不再可用于推理服务")
     public SecretPadResponse discardModelPack(@RequestBody @Valid DiscardModelPackRequest discardModelPackRequest) {
         modelManagementService.discardModelPack(discardModelPackRequest.getModelId());
         return SecretPadResponse.success();
@@ -104,7 +106,7 @@ public class ModelManagementController {
 
 
     @PostMapping(value = "/delete", consumes = "application/json")
-    @Operation(summary = "delete model pack", description = "delete model pack")
+    @Operation(summary = "删除模型", description = "永久删除指定的模型文件和相关数据，此操作不可恢复")
     public SecretPadResponse deleteModelPack(@RequestBody @Valid DeleteModelPackRequest deleteModelPackRequest) {
         modelManagementService.deleteModelPack(deleteModelPackRequest.getNodeId(), deleteModelPackRequest.getModelId());
         return SecretPadResponse.success();

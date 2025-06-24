@@ -32,6 +32,7 @@ import org.secretflow.secretpad.service.model.project.*;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -47,6 +48,7 @@ import java.util.Set;
  */
 @RestController
 @RequestMapping(value = "/api/v1alpha1/project")
+@Tag(name = "项目管理", description = "隐私计算项目的全生命周期管理，包括项目创建、参与方管理、数据授权、任务调度等功能")
 public class ProjectController {
     @Autowired
     private ProjectService projectService;
@@ -65,7 +67,7 @@ public class ProjectController {
     @ResponseBody
     @ApiResource(code = ApiResourceCodeConstants.PRJ_CREATE)
     @PostMapping(value = "/create", consumes = "application/json")
-    @Operation(summary = "create a new project", description = "create a new project")
+    @Operation(summary = "创建新项目", description = "创建新的隐私计算项目，支持PSI、联合学习、联合预测等多种计算类型")
     public SecretPadResponse<CreateProjectVO> createProject(@Valid @RequestBody CreateProjectRequest request) {
         return SecretPadResponse.success(new CreateProjectVO(projectService.createProject(request)));
     }
@@ -77,7 +79,7 @@ public class ProjectController {
      */
     @ResponseBody
     @PostMapping(value = "/list", consumes = "application/json")
-    @Operation(summary = "list project", description = "list project")
+    @Operation(summary = "获取项目列表", description = "查询当前用户可访问的所有隐私计算项目列表")
     @ApiResource(code = ApiResourceCodeConstants.PRJ_LIST)
     public SecretPadResponse<List<ProjectVO>> listProject() {
         return SecretPadResponse.success(projectService.listProject());
@@ -91,7 +93,7 @@ public class ProjectController {
      */
     @ResponseBody
     @PostMapping(value = "/get", consumes = "application/json")
-    @Operation(summary = "query project detail", description = "query project detail")
+    @Operation(summary = "获取项目详情", description = "查询指定项目的详细信息，包括参与方、数据表、计算图等信息")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_GET)
     public SecretPadResponse<ProjectVO> getProject(@Valid @RequestBody GetProjectRequest request) {
@@ -106,7 +108,7 @@ public class ProjectController {
      */
     @ResponseBody
     @PostMapping(value = "/update", consumes = "application/json")
-    @Operation(summary = "update project", description = "update project")
+    @Operation(summary = "更新项目信息", description = "更新项目的基本信息，如项目名称、描述等")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_UPDATE)
     public SecretPadResponse<Void> updateProject(@Valid @RequestBody UpdateProjectRequest request) {
@@ -122,7 +124,7 @@ public class ProjectController {
      */
     @ResponseBody
     @PostMapping(value = "/delete", consumes = "application/json")
-    @Operation(summary = "delete project", description = "delete project")
+    @Operation(summary = "删除项目", description = "删除指定项目及其相关的所有数据，此操作不可恢复")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_DELETE)
     public SecretPadResponse<Void> deleteProject(@Valid @RequestBody GetProjectRequest request) {
@@ -138,7 +140,7 @@ public class ProjectController {
      */
     @ResponseBody
     @PostMapping(value = "/inst/add")
-    @Operation(summary = "add institution to the project", description = "add institution to the project")
+    @Operation(summary = "添加机构到项目", description = "邀请其他机构加入当前项目参与隐私计算")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_ADD_INST)
     public SecretPadResponse<Object> addProjectInst(@Valid @RequestBody AddInstToProjectRequest request) {
@@ -155,7 +157,7 @@ public class ProjectController {
      */
     @ResponseBody
     @PostMapping(value = "/node/add")
-    @Operation(summary = "add node to the project", description = "add node to the project")
+    @Operation(summary = "添加节点到项目", description = "将计算节点添加到项目中，使其能够参与隐私计算任务")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_ADD_NODE)
     public SecretPadResponse<Object> addProjectNode(@Valid @RequestBody AddNodeToProjectRequest request) {
@@ -172,7 +174,7 @@ public class ProjectController {
      */
     @ResponseBody
     @PostMapping(value = "/datatable/add")
-    @Operation(summary = "add datatable to the project", description = "add datatable to the project")
+    @Operation(summary = "添加数据表到项目", description = "将数据表添加到项目中并配置数据授权，使其可用于隐私计算")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_ADD_TABLE)
     public SecretPadResponse<Object> addProjectDatatable(@Valid @RequestBody AddProjectDatatableRequest request) {
@@ -190,7 +192,7 @@ public class ProjectController {
     @PostMapping(value = "/datatable/delete")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_DATATABLE_DELETE)
-    @Operation(summary = "delete datatable and cancel datatable authorization in the project", description = "delete datatable and cancel datatable authorization in the project")
+    @Operation(summary = "从项目中移除数据表", description = "从项目中移除数据表并取消相关的数据授权")
     public SecretPadResponse<Object> deleteProjectDatatable(@Valid @RequestBody DeleteProjectDatatableRequest request) {
         projectService.deleteDatatableToProject(request);
         return SecretPadResponse.success();
@@ -206,7 +208,7 @@ public class ProjectController {
     @PostMapping(value = "/datatable/get")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_DATATABLE_GET)
-    @Operation(summary = "query project datatable detail", description = "query project datatable detail")
+    @Operation(summary = "获取项目数据表详情", description = "查询项目中指定数据表的详细信息和字段结构")
     public SecretPadResponse<Object> getProjectDatatable(@Valid @RequestBody GetProjectDatatableRequest request) {
         return SecretPadResponse.success(projectService.getProjectDatatable(request));
     }
@@ -219,7 +221,7 @@ public class ProjectController {
      */
     @ResponseBody
     @PostMapping(value = "/job/list")
-    @Operation(summary = "project job list", description = "project job list")
+    @Operation(summary = "获取项目任务列表", description = "分页查询项目中的所有计算任务，包括PSI、联合学习等任务的执行历史")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_JOB_LIST)
     public SecretPadResponse<PageResponse<ProjectJobSummaryVO>> listJob(@Valid @RequestBody ListProjectJobRequest request) {
@@ -234,7 +236,7 @@ public class ProjectController {
      */
     @ResponseBody
     @PostMapping(value = "/job/get")
-    @Operation(summary = "project job detail", description = "project job detail")
+    @Operation(summary = "获取项目任务详情", description = "查询项目中指定任务的详细信息，包括任务配置、执行状态、结果等")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_JOB_GET)
     public SecretPadResponse<ProjectJobVO> getJob(@Valid @RequestBody GetProjectJobRequest request) {
@@ -251,7 +253,7 @@ public class ProjectController {
     @PostMapping(value = "/job/stop")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_JOB_STOP)
-    @Operation(summary = "stop project job", description = "stop project job")
+    @Operation(summary = "停止项目任务", description = "停止正在执行的项目任务")
     public SecretPadResponse<Void> stopJob(@Valid @RequestBody StopProjectJobTaskRequest request) {
         projectService.stopProjectJob(request);
         return SecretPadResponse.success();
@@ -267,7 +269,7 @@ public class ProjectController {
     @PostMapping(value = "/job/task/logs")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_TASK_LOGS)
-    @Operation(summary = "project job task logs", description = "project job task logs")
+    @Operation(summary = "获取项目任务日志", description = "查询项目任务的执行日志，用于问题诊断和状态跟踪")
     public SecretPadResponse<GraphNodeTaskLogsVO> getJobLog(@Valid @RequestBody GetProjectJobTaskLogRequest request) {
         return SecretPadResponse.success(projectService.getProjectJobTaskLogs(request));
     }
@@ -282,7 +284,7 @@ public class ProjectController {
     @PostMapping(value = "/job/task/output")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_TASK_OUTPUT)
-    @Operation(summary = "project job task output", description = "project job task output")
+    @Operation(summary = "获取项目任务输出", description = "查询项目任务的计算结果和输出数据")
     public SecretPadResponse<GraphNodeOutputVO> getJobTaskOutput(@Valid @RequestBody GetProjectJobTaskOutputRequest request) {
         return SecretPadResponse.success(graphService.getGraphNodeTaskOutputVO(request));
     }
@@ -293,7 +295,7 @@ public class ProjectController {
      * @return successful SecretPadResponse with tee node list view object
      */
     @PostMapping(value = "/tee/list")
-    @Operation(summary = "tee list", description = "tee list")
+    @Operation(summary = "获取TEE节点列表", description = "查询可用的可信执行环境(TEE)节点列表，用于创建项目时选择")
     public SecretPadResponse<List<NodeVO>> getTeeNodeList() {
         return SecretPadResponse.success(nodeService.listTeeNode());
     }
@@ -305,6 +307,7 @@ public class ProjectController {
      * @return ProjectOutputVO
      */
     @PostMapping(value = "/getOutTable", consumes = "application/json")
+    @Operation(summary = "获取项目输出表", description = "获取项目中所有计算图的输出数据表信息")
     public SecretPadResponse<ProjectOutputVO> getProjectAllOutTable(@Valid @RequestBody GetProjectGraphRequest request) {
         return SecretPadResponse.success(projectService.getProjectAllOutTable(request.getProjectId(), request.getGraphId()));
     }
@@ -317,7 +320,7 @@ public class ProjectController {
      */
     @ResponseBody
     @PostMapping(value = "/update/tableConfig", consumes = "application/json")
-    @Operation(summary = "update project table config", description = "update project table config")
+    @Operation(summary = "更新项目数据表配置", description = "更新项目中数据表的字段配置和权限设置")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_UPDATE)
     public SecretPadResponse<Void> updateProjectTableConfig(@Valid @RequestBody AddProjectDatatableRequest request) {
@@ -333,7 +336,7 @@ public class ProjectController {
      */
     @ResponseBody
     @PostMapping(value = "/datasource/list", consumes = "application/json")
-    @Operation(summary = "Obtain the list of data sources that are controlled by the node as project participants", description = "Obtain the list of data sources that are controlled by the node as project participants")
+    @Operation(summary = "获取项目数据源列表", description = "查询项目参与方控制的数据源列表")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_GET)
     public SecretPadResponse<Set<ProjectGraphDomainDataSourceVO>> projectGraphDomainDataSourceList(@Valid @RequestBody GetProjectGraphDomainDataSourceRequest request) {
@@ -341,7 +344,7 @@ public class ProjectController {
     }
 
     @PostMapping("/datatable/add_psi_auth")
-    @Operation(summary = "添加授权数据表到PSI项目类型")
+    @Operation(summary = "添加PSI数据表授权", description = "为PSI项目添加数据表授权，允许其他参与方在PSI计算中使用该数据表")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_PSI_ADD_TABLE)
     public SecretPadResponse<Void> addDatatablePsiToProject(@Valid @RequestBody AddPsiDatatableGrantRequest request) {
@@ -350,7 +353,7 @@ public class ProjectController {
     }
 
     @PostMapping("/datatable/delete_psi_auth")
-    @Operation(summary = "从PSI项目类型中删除授权数据表")
+    @Operation(summary = "删除PSI数据表授权", description = "从PSI项目中删除数据表授权，取消其他参与方对该数据表的访问权限")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_PSI_DELETE_TABLE)
     public SecretPadResponse<Void> deleteDatatableFromPsiProject(@Valid @RequestBody DeletePsiDatatableRequest request) {
@@ -359,7 +362,7 @@ public class ProjectController {
     }
 
     @PostMapping("/datatable/update_psi_auth")
-    @Operation(summary = "更新PSI项目类型授权的数据表配置")
+    @Operation(summary = "更新PSI数据表授权配置", description = "更新PSI项目中数据表的授权配置和字段权限")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_PSI_UPDATE_TABLE)
     public SecretPadResponse<Void> updatePsiDatatableConfig(@Valid @RequestBody AddPsiDatatableGrantRequest request) {
@@ -374,7 +377,7 @@ public class ProjectController {
      * @return 响应
      */
     @PostMapping("/datatable/add_fi_auth")
-    @Operation(summary = "添加联合预测数据表授权", description = "将数据表授权给联合预测项目")
+    @Operation(summary = "添加联合预测数据表授权", description = "为联合预测项目添加数据表授权，允许在联合预测任务中使用该数据表")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_DATATABLE_GRANT)
     public SecretPadResponse<Void> grantDatatableToFiProject(
@@ -390,7 +393,7 @@ public class ProjectController {
      * @return 响应
      */
     @PostMapping("/datatable/delete_fi_auth")
-    @Operation(summary = "删除联合预测数据表授权", description = "从联合预测项目中移除数据表授权")
+    @Operation(summary = "删除联合预测数据表授权", description = "从联合预测项目中移除数据表授权，取消对该数据表的访问权限")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_DATATABLE_DELETE)
     public SecretPadResponse<Void> deleteDatatableFromFiProject(
@@ -406,7 +409,7 @@ public class ProjectController {
      * @return 响应
      */
     @PostMapping("/datatable/update_fi_auth")
-    @Operation(summary = "更新联合预测数据表配置", description = "更新联合预测项目中的数据表配置")
+    @Operation(summary = "更新联合预测数据表授权配置", description = "更新联合预测项目中数据表的授权配置和字段权限设置")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_DATATABLE_CONFIG_UPDATE)
     public SecretPadResponse<Void> updateFiDatatableConfig(

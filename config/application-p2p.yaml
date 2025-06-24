@@ -121,8 +121,9 @@ white-list:
     - /api/v1alpha1/inst/node/delete
     - /api/v1alpha1/inst/node/register
 
+# Go服务API配置
 go:
   apis:
     services:
       log-service:
-        base-url: ${LOG_SYSTEM_API_ADDRESS:http://localhost:${LOG_SYSTEM_GRPC_PORT:50052}}
+        base-url: ${LOG_SYSTEM_API_ADDRESS:localhost:${LOG_SYSTEM_GRPC_PORT:50052}}

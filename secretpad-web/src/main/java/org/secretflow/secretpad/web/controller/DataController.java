@@ -41,6 +41,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * Data controller
  *
@@ -49,6 +52,7 @@ import java.io.InputStream;
  */
 @RestController
 @RequestMapping(value = "/api/v1alpha1/data")
+@Tag(name = "数据文件管理", description = "数据文件的上传、下载和创建功能，支持CSV等格式的数据文件处理")
 public class DataController {
 
     private final static Logger LOGGER = LoggerFactory.getLogger(DataController.class);
@@ -69,6 +73,7 @@ public class DataController {
      */
     @ResponseBody
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "上传数据文件", description = "上传CSV等格式的数据文件到指定节点，用于后续创建数据表")
     @ApiResource(code = ApiResourceCodeConstants.DATA_UPLOAD)
     public SecretPadResponse<UploadDataResultVO> upload(
             @RequestParam(value = "Node-Id") String nodeId,
@@ -86,6 +91,7 @@ public class DataController {
     @ResponseBody
     @Deprecated(forRemoval = true)
     @PostMapping(value = "/create", consumes = "application/json")
+    @Operation(summary = "创建数据", description = "【已弃用】基于数据源创建数据对象")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.DATA_CREATE)
     public SecretPadResponse<String> createData(
@@ -102,6 +108,7 @@ public class DataController {
      */
     @ResponseBody
     @PostMapping(value = "/download")
+    @Operation(summary = "下载数据文件", description = "下载指定的数据文件，支持原始数据和计算结果的下载")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.DATA_DOWNLOAD)
     public void download(HttpServletResponse response, @Valid @RequestBody DownloadDataRequest request) {

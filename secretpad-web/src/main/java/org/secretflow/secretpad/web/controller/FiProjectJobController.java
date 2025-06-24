@@ -35,7 +35,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/v1alpha1/fi/job")
-@Tag(name = "联合预测任务管理")
+@Tag(name = "联合预测任务管理", description = "联合预测(Federated Inference)任务的全生命周期管理，包括任务创建、执行、监控、结果下载等功能")
 public class FiProjectJobController {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FiProjectJobController.class);
@@ -46,7 +46,7 @@ public class FiProjectJobController {
     /**
      * 创建联合预测任务
      */
-    @Operation(summary = "创建联合预测任务")
+    @Operation(summary = "创建联合预测任务", description = "在指定项目中创建新的联合预测任务，需要配置参与方信息、模型参数、预测数据源等")
     @PostMapping("/create")
     @DataResource(field = "initiatorNodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_CREATE)
@@ -57,7 +57,7 @@ public class FiProjectJobController {
     /**
      * 获取联合预测授权数据表列表
      */
-    @Operation(summary = "获取联合预测授权数据表列表")
+    @Operation(summary = "获取联合预测授权数据表列表", description = "查询当前节点可用于联合预测的已授权数据表列表，包括数据表的元信息和字段信息")
     @PostMapping("/datatables")
     @ApiResource(code = ApiResourceCodeConstants.FI_DATATABLE_LIST)
     public SecretPadResponse<List<FiListDatatableVO>> listFiProjectDatatables(@Valid @RequestBody FiProjectJobDatatablesRequest request) {
@@ -67,7 +67,7 @@ public class FiProjectJobController {
     /**
      * 获取联合预测任务列表
      */
-    @Operation(summary = "获取联合预测任务列表")
+    @Operation(summary = "获取联合预测任务列表", description = "分页查询联合预测任务列表，支持按状态、时间范围等条件筛选，返回任务概要信息")
     @PostMapping("/list")
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_LIST)
     public SecretPadResponse<FiJobListVO> listFiJobs(@Valid @RequestBody FiJobListRequest request) {
@@ -77,7 +77,7 @@ public class FiProjectJobController {
     /**
      * 获取联合预测任务状态
      */
-    @Operation(summary = "获取联合预测任务列表")
+    @Operation(summary = "获取联合预测任务状态", description = "查询指定联合预测任务的当前执行状态、进度信息和各参与方的状态详情")
     @PostMapping("/status")
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_STATUS)
     public SecretPadResponse<FiJobStatusVO> getFiJobStatus(@Valid @RequestBody FiJobStatusRequest request) {
@@ -90,7 +90,7 @@ public class FiProjectJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "删除联合预测任务")
+    @Operation(summary = "删除联合预测任务", description = "永久删除指定的联合预测任务及其相关数据，此操作不可恢复，请谨慎使用")
     @PostMapping("/delete")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_DELETE)
@@ -105,7 +105,7 @@ public class FiProjectJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "取消联合预测任务")
+    @Operation(summary = "取消联合预测任务", description = "取消正在执行或等待中的联合预测任务，已完成的任务无法取消")
     @PostMapping("/cancel")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_CANCEL)
@@ -120,7 +120,7 @@ public class FiProjectJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "获取联合预测任务日志")
+    @Operation(summary = "获取联合预测任务日志", description = "获取联合预测任务的执行日志信息，包括任务各阶段的运行日志和错误信息")
     @PostMapping("/logs")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_LOGS)
@@ -135,7 +135,7 @@ public class FiProjectJobController {
      * @param request 下载联合预测结果请求
      */
     @ResponseBody
-    @Operation(summary = "下载联合预测结果文件")
+    @Operation(summary = "下载联合预测结果文件", description = "下载联合预测任务的预测结果文件，支持CSV、JSON等格式的结果数据导出")
     @PostMapping(value = "/downloadResult")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_RESULT_DOWNLOAD)
@@ -169,7 +169,7 @@ public class FiProjectJobController {
         }
     }
 
-    @Operation(summary = "获取联合预测任务详细日志")
+    @Operation(summary = "获取联合预测任务详细日志", description = "获取联合预测任务的详细日志信息，包括分页查询和日志级别筛选功能")
     @PostMapping("/detail-logs")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_DETAIL_LOGS)
