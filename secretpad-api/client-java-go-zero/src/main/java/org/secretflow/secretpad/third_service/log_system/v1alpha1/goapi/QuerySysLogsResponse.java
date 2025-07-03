@@ -29,6 +29,7 @@ public class QuerySysLogsResponse {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class SysLogEntry {
+        private long id;
         private String timestamp;
         private String thread;
         private String level;

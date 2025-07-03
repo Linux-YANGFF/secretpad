@@ -39,6 +39,7 @@ message AdminLog {
   string response_data = 12; // 响应结果 (JSON, 脱敏)
   string session_id = 13; // 会话 ID
   int64 timestamp = 14; // Unix毫秒时间戳
+  int64 id = 15; // 日志唯一标识
 }
 
 // 写管理日志请求
@@ -95,6 +96,7 @@ message SysLog {
   string trace_id = 13; // 链路追踪 ID
   string resource_usage = 14; // 资源消耗 (JSON)
   int64 timestamp = 15; // Unix毫秒时间戳
+  int64 id = 16; // 日志唯一标识
 }
 
 // 写系统日志请求
