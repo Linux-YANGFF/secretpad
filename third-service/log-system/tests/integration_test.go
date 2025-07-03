@@ -231,7 +231,6 @@ func TestIntegrationCrossPartitionQuery(t *testing.T) {
 
 	// 获取当前日期
 	now := time.Now()
-	currentMonth := now.Format("200601")
 
 	// 查询上个月和当前月的日期范围
 	prevMonth := now.AddDate(0, -1, 0)

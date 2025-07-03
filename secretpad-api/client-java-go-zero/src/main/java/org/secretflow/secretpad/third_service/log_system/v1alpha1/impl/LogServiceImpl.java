@@ -76,7 +76,7 @@ public class LogServiceImpl implements LogService {
                 // 转换每个日志条目
                 for (org.secretflow.v1alpha1.log.AdminLog grpcLog : grpcResponse.getLogsList()) {
                     QueryAdminLogsResponse.AdminLogEntry entry = QueryAdminLogsResponse.AdminLogEntry.builder()
-                            .id(0) // 不是从gRPC获取的，使用默认值
+                            .id(grpcLog.getId()) // 从gRPC响应中获取日志ID
                             .timestamp(String.valueOf(grpcLog.getTimestamp()))
                             .thread(grpcLog.getThread())
                             .level(grpcLog.getLevel())
@@ -143,6 +143,7 @@ public class LogServiceImpl implements LogService {
                 // 转换每个日志条目
                 for (org.secretflow.v1alpha1.log.SysLog grpcLog : grpcResponse.getLogsList()) {
                     QuerySysLogsResponse.SysLogEntry entry = QuerySysLogsResponse.SysLogEntry.builder()
+                            .id(grpcLog.getId())
                             .timestamp(String.valueOf(grpcLog.getTimestamp()))
                             .thread(grpcLog.getThread())
                             .level(grpcLog.getLevel())

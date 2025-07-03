@@ -526,6 +526,7 @@ func (s *LogService) QuerySysLogs(ctx context.Context, req *pb.QuerySysLogsReque
 
 	for _, log := range logs {
 		sysLog := &pb.SysLog{
+			Id:        log.Id, // 设置日志ID
 			Thread:    log.Thread,
 			Level:     log.Level,
 			Logger:    log.Logger,
@@ -629,6 +630,7 @@ func (s *LogService) QueryAdminLogs(ctx context.Context, req *pb.QueryAdminLogsR
 
 	for _, log := range logs {
 		adminLog := &pb.AdminLog{
+			Id:            log.Id, // 设置日志ID
 			Thread:        log.Thread,
 			Level:         log.Level,
 			Logger:        log.Logger,

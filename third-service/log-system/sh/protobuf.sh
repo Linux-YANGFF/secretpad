@@ -7,6 +7,10 @@ set -o pipefail
 
 PROTOC=protoc
 
+# 确保Go bin目录在PATH中
+export GOPATH="${GOPATH:-$(go env GOPATH)}"
+export PATH="$GOPATH/bin:$PATH"
+
 # 项目根目录
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 LOG_SYSTEM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -15,16 +19,24 @@ PB_OUTPUT_PATH="${PROTO_ROOT_PATH}/pb"  # pb 文件生成目录
 
 # 准备工作
 function pre_install() {
+  echo "Setting up Go environment..."
+  echo "GOPATH: $GOPATH"
+  echo "PATH includes Go bin: $(echo $PATH | grep -o "$GOPATH/bin" || echo "NOT FOUND")"
+  
   # 安装 protoc-gen-go 工具
   if ! command -v protoc-gen-go &>/dev/null; then
     echo "Installing protoc-gen-go..."
     GO111MODULE=on go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+  else
+    echo "protoc-gen-go already installed at $(which protoc-gen-go)"
   fi
 
   # 安装 protoc-gen-go-grpc 工具
   if ! command -v protoc-gen-go-grpc &>/dev/null; then
     echo "Installing protoc-gen-go-grpc..."
     GO111MODULE=on go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+  else
+    echo "protoc-gen-go-grpc already installed at $(which protoc-gen-go-grpc)"
   fi
 }
 

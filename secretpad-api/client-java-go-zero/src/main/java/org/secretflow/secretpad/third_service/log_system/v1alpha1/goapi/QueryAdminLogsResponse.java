@@ -29,7 +29,7 @@ public class QueryAdminLogsResponse {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class AdminLogEntry { // Mirrors gRPC AdminLogEntry
-        private int id;
+        private long id;
         private String timestamp;
         private String thread;
         private String level;
