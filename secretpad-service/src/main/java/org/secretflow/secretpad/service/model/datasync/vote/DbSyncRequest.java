@@ -44,7 +44,8 @@ public class DbSyncRequest {
             DataSyncConstants.TEE_NODE_DATATABLE_MANAGEMENT,
             DataSyncConstants.PROJECT_APPROVAL_CONFIG,
             DataSyncConstants.PROJECT,
-            DataSyncConstants.PROJECT_NODE})
+            DataSyncConstants.PROJECT_NODE,
+            DataSyncConstants.COMMON_PROJECT_APPROVAL_CONFIG})
     @NotBlank
     private String syncDataType;
 
@@ -62,7 +63,8 @@ public class DbSyncRequest {
             @JsonSubTypes.Type(value = TeeNodeDatatableManagementSyncRequest.class, name = DataSyncConstants.TEE_NODE_DATATABLE_MANAGEMENT),
             @JsonSubTypes.Type(value = ProjectDO.class, name = DataSyncConstants.PROJECT),
             @JsonSubTypes.Type(value = ProjectApprovalConfigDO.class, name = DataSyncConstants.PROJECT_APPROVAL_CONFIG),
-            @JsonSubTypes.Type(value = ProjectNodeDO.class, name = DataSyncConstants.PROJECT_NODE)
+            @JsonSubTypes.Type(value = ProjectNodeDO.class, name = DataSyncConstants.PROJECT_NODE),
+            @JsonSubTypes.Type(value = CommonProjectApprovalConfigDO.class, name = DataSyncConstants.COMMON_PROJECT_APPROVAL_CONFIG)
     })
     private ProjectNodesInfo projectNodesInfo;
 

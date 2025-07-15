@@ -45,6 +45,9 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Optional;
+
 import static org.secretflow.secretpad.common.constant.SystemConstants.SKIP_P2P;
 
 /**
@@ -109,10 +112,41 @@ public class TeeResourceInit implements CommandLineRunner {
 
     @Transactional
     public NodeDO initTeeNodeInDb() {
-        NodeDO tee = NodeDO.builder().nodeId("tee").name("tee").controlNodeId("tee").auth("tee").description("tee").instId("")
-                .type(DomainConstants.DomainTypeEnum.embedded.name()).netAddress("127.0.0.1:48080").mode(DomainConstants.DomainModeEnum.tee.code).build();
-        nodeRepository.save(tee);
-        return tee;
+        // 检查TEE节点是否已经存在
+        NodeDO existingTeeNode = nodeRepository.findByNodeId("tee");
+        if (existingTeeNode != null) {
+            log.info("TEE node already exists, nodeId=tee, instId={}", existingTeeNode.getInstId());
+            return existingTeeNode;
+        }
+        
+        // 如果不存在，则创建新的TEE节点
+        NodeDO tee = NodeDO.builder()
+                .nodeId("tee")
+                .name("tee")
+                .controlNodeId("tee")
+                .auth("tee")
+                .description("tee")
+                .instId("")
+                .type(DomainConstants.DomainTypeEnum.embedded.name())
+                .netAddress("127.0.0.1:48080")
+                .mode(DomainConstants.DomainModeEnum.tee.code)
+                .build();
+        
+        try {
+            nodeRepository.save(tee);
+            log.info("TEE node created successfully, nodeId=tee");
+            return tee;
+        } catch (Exception e) {
+            log.error("Failed to create TEE node, checking if it was created concurrently", e);
+            // 重新查询，可能是并发创建导致的冲突
+            NodeDO concurrentlyCreatedNode = nodeRepository.findByNodeId("tee");
+            if (concurrentlyCreatedNode != null) {
+                log.info("TEE node was created concurrently, using existing node");
+                return concurrentlyCreatedNode;
+            }
+            // 如果仍然不存在，重新抛出异常
+            throw e;
+        }
     }
 
     /**
@@ -142,17 +176,51 @@ public class TeeResourceInit implements CommandLineRunner {
      */
     @Transactional
     public void initTeeNodeRouteInDb() {
-        // Create a route from ALICE to TEE
-        NodeRouteDO aliceTee = NodeRouteDO.builder().routeId("3").srcNodeId("alice").dstNodeId("tee").srcNetAddress("127.0.0.1:28080").dstNetAddress("127.0.0.1:48080").build();
-        nodeRouteRepository.save(aliceTee);
-        // Create a route from TEE to ALICE
-        NodeRouteDO teeAlice = NodeRouteDO.builder().routeId("4").srcNodeId("tee").dstNodeId("alice").srcNetAddress("127.0.0.1:48080").dstNetAddress("127.0.0.1:28080").build();
-        nodeRouteRepository.save(teeAlice);
-        // Create a route from BOB to TEE
-        NodeRouteDO bobTee = NodeRouteDO.builder().routeId("5").srcNodeId("bob").dstNodeId("tee").srcNetAddress("127.0.0.1:38080").dstNetAddress("127.0.0.1:48080").build();
-        nodeRouteRepository.save(bobTee);
-        // Create a route from TEE to BOB
-        NodeRouteDO teeBob = NodeRouteDO.builder().routeId("6").srcNodeId("tee").dstNodeId("bob").srcNetAddress("127.0.0.1:48080").dstNetAddress("127.0.0.1:38080").build();
-        nodeRouteRepository.save(teeBob);
+        // 定义需要创建的路由
+        String[][] routeConfigs = {
+            {"3", "alice", "tee", "127.0.0.1:28080", "127.0.0.1:48080"},
+            {"4", "tee", "alice", "127.0.0.1:48080", "127.0.0.1:28080"},
+            {"5", "bob", "tee", "127.0.0.1:38080", "127.0.0.1:48080"},
+            {"6", "tee", "bob", "127.0.0.1:48080", "127.0.0.1:38080"}
+        };
+        
+        for (String[] config : routeConfigs) {
+            String routeId = config[0];
+            String srcNodeId = config[1];
+            String dstNodeId = config[2];
+            String srcNetAddress = config[3];
+            String dstNetAddress = config[4];
+            
+            // 检查路由是否已经存在（通过srcNodeId和dstNodeId组合查询）
+            Optional<NodeRouteDO> existingRoute = nodeRouteRepository.findBySrcNodeIdAndDstNodeId(srcNodeId, dstNodeId);
+            if (existingRoute.isPresent()) {
+                log.info("Route already exists: {} -> {}, routeId={}", srcNodeId, dstNodeId, existingRoute.get().getRouteId());
+                continue;
+            }
+            
+            // 创建新路由
+            NodeRouteDO route = NodeRouteDO.builder()
+                    .routeId(routeId)
+                    .srcNodeId(srcNodeId)
+                    .dstNodeId(dstNodeId)
+                    .srcNetAddress(srcNetAddress)
+                    .dstNetAddress(dstNetAddress)
+                    .build();
+            
+            try {
+                nodeRouteRepository.save(route);
+                log.info("Route created successfully: {} -> {}, routeId={}", srcNodeId, dstNodeId, routeId);
+            } catch (Exception e) {
+                log.error("Failed to create route: {} -> {}, routeId={}", srcNodeId, dstNodeId, routeId, e);
+                // 检查是否是并发创建导致的冲突
+                Optional<NodeRouteDO> concurrentlyCreatedRoute = nodeRouteRepository.findBySrcNodeIdAndDstNodeId(srcNodeId, dstNodeId);
+                if (concurrentlyCreatedRoute.isPresent()) {
+                    log.info("Route was created concurrently: {} -> {}", srcNodeId, dstNodeId);
+                    continue;
+                }
+                // 如果仍然不存在，重新抛出异常
+                throw e;
+            }
+        }
     }
 }

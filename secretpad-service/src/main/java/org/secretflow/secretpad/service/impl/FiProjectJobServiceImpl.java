@@ -25,11 +25,8 @@ import org.secretflow.v1alpha1.common.Common;
 import org.secretflow.v1alpha1.kusciaapi.Job;
 import org.secretflow.secretpad.kuscia.v1alpha1.service.impl.KusciaGrpcClientAdapter;
 import org.secretflow.secretpad.service.log.ExternalLogService;
-import org.springframework.context.i18n.LocaleContextHolder;
 import jakarta.annotation.Resource;
 import org.secretflow.secretpad.service.log.AdminLogParams;
-import org.secretflow.secretpad.service.log.AdminLogParams.OperationType;
-import org.secretflow.secretpad.service.log.AdminLogParams.Module;
 import org.secretflow.secretpad.service.JobLogService;
 import org.secretflow.secretpad.service.model.common.JobDetailLogVO;
 import org.secretflow.secretpad.service.model.common.GetJobDetailLogRequest;
@@ -60,7 +57,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * 联合预测任务服务实现
+ * FI联合预测任务服务实现类
  *
  * @author yangfangfan
  * @date 2025/04/20
@@ -69,6 +66,12 @@ import java.io.InputStream;
 public class FiProjectJobServiceImpl implements FiProjectJobService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FiProjectJobServiceImpl.class);
+    
+    /** 任务不存在的错误码 */
+    private static final int JOB_NOT_FOUND_CODE = 11202;
+    
+    /** 日期时间格式化器 */
+    private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     @Autowired
     private ProjectRepository projectRepository;
@@ -106,12 +109,10 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     @Value("${secretpad.node-id:}")
     private String localNodeId;
     
-    private final ObjectMapper objectMapper = new ObjectMapper();
-
     @Autowired
     private ProjectModelServiceRepository projectModelServiceRepository;
     
-    private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Autowired
     private NodeRepository nodeRepository;
@@ -134,11 +135,12 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     @Resource
     private ExternalLogService externalLogService;
 
-     // 任务不存在的错误码
-    private static final int JOB_NOT_FOUND_CODE = 11202;
-
     /**
-     * 创建联合预测任务
+     * 创建FI联合预测任务
+     * 
+     * @param request 创建任务请求参数
+     * @return 创建任务响应结果
+     * @throws SecretpadException 当任务创建失败时抛出
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -180,61 +182,17 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                 request.getPartnerNodeId(), request.getPartnerTableId());
 
         try {
-            // 8. 构建UPK
-            FiProjectJobDO.UPK upk = new FiProjectJobDO.UPK(jobId, DatatableConstants.FI_PROJECT_ID);
+            LOGGER.info("开始创建FI任务: projectId={}, name={}, jobId={}", 
+                    request.getProjectId(), request.getName(), jobId);
+                    
+            // 8. 创建并保存FI任务基本信息
+            FiProjectJobDO fiJob = createFiJobEntity(jobId, request);
             
-            // 9. 创建任务记录
-            FiProjectJobDO job = FiProjectJobDO.builder()
-                    .upk(upk)
-                    .name(request.getName())
-                    .description(StringUtils.defaultString(request.getDescription(), ""))
-                    .status(CommonJobStatusEnum.PENDING_APPROVAL.name())
-                    .build();
-        
-            // 10. 转换接收方列表为JSON字符串
-            String receiverPartiesJson = objectMapper.writeValueAsString(request.getReceiverParties());
-        
-            // 11. 将键列转换为JSON
-            String initiatorKeyColumnsJson;
-            String partnerKeyColumnsJson;
-            try {
-                initiatorKeyColumnsJson = objectMapper.writeValueAsString(request.getInitiatorKeyColumns());
-                partnerKeyColumnsJson = objectMapper.writeValueAsString(request.getPartnerKeyColumns());
-            } catch (JsonProcessingException e) {
-                throw SecretpadException.of(JobErrorCode.INVALID_PARAM, "键列参数格式错误");
-            }
+            // 9. 保存FI任务配置
+            saveFiJobConfig(jobId, request);
             
-            // 将参与方配置转换为JSON
-            String partyConfigJson;
-            if (request.getPartyConfigs() == null || request.getPartyConfigs().isEmpty()) {
-                throw SecretpadException.of(JobErrorCode.INVALID_PARAM, "参与方配置不能为空");
-            }
-            try {
-                partyConfigJson = objectMapper.writeValueAsString(request.getPartyConfigs());
-            } catch (JsonProcessingException e) {
-                LOGGER.error("参与方配置序列化失败: {}", e.getMessage());
-                throw SecretpadException.of(JobErrorCode.INVALID_PARAM, "参与方配置格式错误: " + e.getMessage());
-            }
-            
-            // 12. 创建任务配置
-            FiJobConfigDO jobConfig = FiJobConfigDO.Factory.newConfig(
-                jobId,
-                request.getInitiatorNodeId(),
-                request.getPartnerNodeId(),
-                request.getSourceProjectId(),
-                request.getModelId(),
-                request.getInitiatorTableId(),
-                request.getPartnerTableId(),
-                receiverPartiesJson,
-                request.getResultColumns(),
-                initiatorKeyColumnsJson,
-                partnerKeyColumnsJson,
-                partyConfigJson
-            );
-            
-            // 13. 保存任务
-            fiProjectJobRepository.save(job);
-            fiJobConfigRepository.save(jobConfig);
+            // 10. 根据部署模式处理数据持久化和同步
+            handleFiJobPersistence(fiJob);
 
             // 14. 创建操作日志
             projectJobLogService.addJobLog(
@@ -268,7 +226,77 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         }
     }
     
+    /**
+     * 创建FI任务实体对象
+     * 
+     * @param jobId 任务ID
+     * @param request 创建任务请求
+     * @return FI任务实体对象
+     */
+    private FiProjectJobDO createFiJobEntity(String jobId, CreateFiProjectJobRequest request) {
+        return FiProjectJobDO.builder()
+                .upk(new FiProjectJobDO.UPK(jobId, request.getProjectId()))
+                .name(request.getName())
+                .description(request.getDescription())
+                .status(CommonJobStatusEnum.PENDING_APPROVAL.name())
+                .build();
+    }
 
+    /**
+     * 根据部署模式处理FI任务的数据持久化和同步
+     */
+    private void handleFiJobPersistence(final FiProjectJobDO fiJob) {
+        // 所有模式都直接保存到数据库，数据同步由JPA框架的EntityChangeListener自动处理
+        // FiProjectJobDO已在data.sync配置中，会自动通过CenterDataSyncProducerTemplate进行同步
+        // 不需要手动调用投票同步机制
+        fiProjectJobRepository.save(fiJob);
+        LOGGER.debug("FI任务已保存: jobId={}, platformType={}", 
+                fiJob.getUpk().getJobId(), envService.getPlatformType());
+    }
+    
+    /**
+     * 保存FI任务配置
+     */
+    private void saveFiJobConfig(final String jobId, final CreateFiProjectJobRequest request) {
+        try {
+            // 转换接收方列表为JSON字符串
+            final String receiverPartiesJson = objectMapper.writeValueAsString(request.getReceiverParties());
+            
+            // 将键列转换为JSON
+            final String initiatorKeyColumnsJson = objectMapper.writeValueAsString(request.getInitiatorKeyColumns());
+            final String partnerKeyColumnsJson = objectMapper.writeValueAsString(request.getPartnerKeyColumns());
+            
+            // 将参与方配置转换为JSON
+            if (request.getPartyConfigs() == null || request.getPartyConfigs().isEmpty()) {
+                throw SecretpadException.of(JobErrorCode.INVALID_PARAM, "参与方配置不能为空");
+            }
+            final String partyConfigJson = objectMapper.writeValueAsString(request.getPartyConfigs());
+            
+            // 创建任务配置
+            final FiJobConfigDO jobConfig = FiJobConfigDO.Factory.newConfig(
+                jobId,
+                request.getInitiatorNodeId(),
+                request.getPartnerNodeId(),
+                request.getSourceProjectId(),
+                request.getModelId(),
+                request.getInitiatorTableId(),
+                request.getPartnerTableId(),
+                receiverPartiesJson,
+                request.getResultColumns(),
+                initiatorKeyColumnsJson,
+                partnerKeyColumnsJson,
+                partyConfigJson
+            );
+            
+            // 保存配置
+            fiJobConfigRepository.save(jobConfig);
+            
+        } catch (final Exception e) {
+            LOGGER.error("保存FI任务配置失败: jobId={}", jobId, e);
+            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_CREATE_ERROR, "保存任务配置失败: " + e.getMessage());
+        }
+    }
+    
     /**
      * 检查数据表权限和有效性
      */
@@ -289,6 +317,12 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         }
     }
 
+    /**
+     * 查询FI项目可用数据表列表
+     * 
+     * @param request 查询请求参数
+     * @return FI数据表列表
+     */
     @Override
     public List<FiListDatatableVO> listFiProjectDatatables(final FiProjectJobDatatablesRequest request) {
         final String queryNodeId = request.getNodeId();
@@ -678,28 +712,39 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             // 更新任务状态为已取消
             updateJobStatusToCanceled(job);
             
+            // 根据部署模式处理状态变更的同步
+            handleFiJobStatusSync(job, "取消联合预测任务成功");
+            
+            final String jobName = job.getName();
+            
             // 记录管理日志
             externalLogService.adminLog(
                 "FI任务取消",
                 "fi_job.cancel", 
                 AdminLogParams.success(AdminLogParams.OperationType.CANCEL, AdminLogParams.Module.FI)
                     .withRequestParams(AdminLogParams.buildParamsFromRequest(request))
-                    .addRequestParam("jobName", job.getName()),
+                    .addRequestParam("jobName", jobName),
                 jobId
             );
             
             LOGGER.info("联合预测任务[{}]已成功取消", jobId);
-            projectJobLogService.addJobLog(
-                ProjectJobLogService.LogLevel.INFO, 
-                jobId, 
-                DatatableConstants.FI_PROJECT_ID, 
-                "联合预测任务已成功取消"
-            );
+            projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, job.getUpk().getProjectId(), "任务已成功取消");
+            
         } catch (final Exception e) {
             handleCancelException(jobId, e);
         }
     }
-
+    
+    /**
+     * 根据部署模式处理FI任务状态变更的同步
+     */
+    private void handleFiJobStatusSync(final FiProjectJobDO fiJob, final String operation) {
+        // 任务状态变更同步由JPA框架的EntityChangeListener自动处理
+        // FiProjectJobDO已在data.sync配置中，会自动通过CenterDataSyncProducerTemplate进行同步
+        // 不需要手动调用投票同步机制
+        LOGGER.debug("FI任务状态变更将自动同步: jobId={}, operation={}, platformType={}", 
+                fiJob.getUpk().getJobId(), operation, envService.getPlatformType());
+    }
 
     /**
      * 获取联合预测任务日志

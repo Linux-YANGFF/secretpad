@@ -17,18 +17,29 @@
 package org.secretflow.secretpad.service.enums;
 
 /**
- * VoteSyncTypeEnum.
+ * VoteSyncTypeEnum - 投票同步类型枚举
+ * 
+ * 注意：此枚举仅用于投票流程相关的数据同步
+ * PSI/FI任务实体数据应通过JPA数据同步机制处理，已在data.sync配置中
  *
  * @author cml
  * @date 2023/11/02
  */
 public enum VoteSyncTypeEnum {
+    // 投票核心数据
     VOTE_REQUEST,
     VOTE_INVITE,
+    
+    // 特殊审批流程
     NODE_ROUTE,
     TEE_NODE_DATATABLE_MANAGEMENT,
-    PROJECT_APPROVAL_CONFIG,
-    PROJECT,
-    PROJECT_NODE,
-    PROJECT_INST,
+    
+    // 项目相关投票
+    PROJECT_APPROVAL_CONFIG,  // 用于PROJECT_CREATE, PROJECT_ARCHIVE等
+    PROJECT,                  // 项目创建投票时的项目实体
+    PROJECT_NODE,             // 项目创建投票时的项目节点关系
+    PROJECT_INST,             // 项目创建投票时的项目机构关系
+    
+    // 通用任务审批配置（PSI/FI任务投票）
+    COMMON_PROJECT_APPROVAL_CONFIG,
 }

@@ -40,5 +40,7 @@ public class DataSyncConstants {
 
     public static final String PROJECT_NODE = "PROJECT_NODE";
 
+    public static final String COMMON_PROJECT_APPROVAL_CONFIG = "COMMON_PROJECT_APPROVAL_CONFIG";
+
 
 }

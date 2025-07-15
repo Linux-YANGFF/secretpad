@@ -6,6 +6,7 @@ import org.secretflow.secretpad.persistence.entity.FiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.FiPsiTemplateDO;
 import org.secretflow.secretpad.service.constant.DatatableConstants;
 import org.secretflow.secretpad.service.fi.manager.FiPsiTemplateManager;
+import org.secretflow.secretpad.service.handler.CommonDatasourceHandler;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -56,6 +57,9 @@ public class FiKusciaJobConverter {
     @Autowired
     private FiPsiTemplateManager fiPsiTemplateManager;
     
+    @Autowired
+    private CommonDatasourceHandler commonDatasourceHandler;
+    
     private final ObjectMapper objectMapper = new ObjectMapper();
     
     /**
@@ -67,7 +71,8 @@ public class FiKusciaJobConverter {
      */
     public Job.CreateJobRequest convert(String jobId, FiJobConfigDO config) {
         try {
-            log.info("开始转换联合预测任务: {}", jobId);
+            // 验证数据源支持
+            validateDatasourceSupport(config);
             
             // 获取模板
             FiPsiTemplateDO template = fiPsiTemplateManager.getDefaultTemplate();
@@ -125,8 +130,6 @@ public class FiKusciaJobConverter {
             // 构建最终请求
             Job.CreateJobRequest request = requestBuilder.build();
 
-            log.info("联合预测任务转换完成: {}", jobId);
-            
             return request;
             
         } catch (Exception e) {
@@ -149,9 +152,6 @@ public class FiKusciaJobConverter {
                                                            initiatorTableId, partnerTableId,
                                                            initiatorKeyColumns, partnerKeyColumns);
             
-            // 记录将要替换的参数（调试用）
-            log.debug("模板替换参数: {}", params);
-            
             // 替换模板中的参数 - 整个配置
             String renderedTemplate = replaceTemplateParams(template.getConfig(), params);
             
@@ -168,55 +168,23 @@ public class FiKusciaJobConverter {
             if (taskInputConfigNode.isTextual()) {
                 // 如果是字符串格式，直接获取文本
                 taskInputConfig = taskInputConfigNode.asText();
-                log.debug("从模板中获取到字符串格式的task_input_config");
             } else {
                 // 如果是对象格式，转换为字符串
                 taskInputConfig = objectMapper.writeValueAsString(taskInputConfigNode);
-                log.debug("从模板中获取到对象格式的task_input_config，转换为字符串");
             }
-            
-            // 对任务输入配置进行后处理，修正顺序问题
-            taskInputConfig = correctTaskInputConfig(taskInputConfig, initiatorNodeId, partnerNodeId, 
-                                                    initiatorKeyColumns, partnerKeyColumns);
-            
+                
             // 确保输出是有效的JSON字符串
             try {
-                // 尝试解析字符串形式的JSON配置，确保格式正确
                 objectMapper.readTree(taskInputConfig);
             } catch (Exception e) {
                 log.error("渲染后的任务输入配置不是有效的JSON字符串: {}", e.getMessage());
-                log.debug("渲染后的任务输入配置: {}", taskInputConfig);
                 throw new RuntimeException("任务输入配置渲染结果不是有效的JSON: " + e.getMessage());
             }
             
             return taskInputConfig;
         } catch (Exception e) {
             log.error("渲染任务配置失败，原始错误: {}", e.getMessage());
-            log.debug("模板参数: jobId={}, initiatorNode={}, partnerNode={}", 
-                   jobId, initiatorNodeId, partnerNodeId);
-            
-            // 抛出更有用的异常信息
             throw new RuntimeException("渲染PSI任务配置失败: " + e.getMessage(), e);
-        }
-    }
-    
-    /**
-     * 修正任务输入配置中的参数
-     */
-    private String correctTaskInputConfig(String taskInputConfig, String initiatorNodeId, String partnerNodeId,
-                                          List<String> initiatorKeyColumns, List<String> partnerKeyColumns) {
-        try {
-            // 解析任务输入配置为JSON对象 - 确保是有效的JSON
-            JsonNode rootNode = objectMapper.readTree(taskInputConfig);
-            log.debug("任务输入配置已验证为有效JSON");
-            
-            // 此处可以添加任何特殊处理逻辑，如果需要的话
-            
-            return taskInputConfig; // 默认情况下直接返回原始配置
-        } catch (Exception e) {
-            log.error("处理任务输入配置时出错: {}", e.getMessage(), e);
-            // 如果处理失败，返回原始配置
-            return taskInputConfig;
         }
     }
     
@@ -273,5 +241,21 @@ public class FiKusciaJobConverter {
             result = result.replace(placeholder, value);
         }
         return result;
+    }
+    
+    /**
+     * 验证数据源支持
+     */
+    private void validateDatasourceSupport(FiJobConfigDO config) {
+        try {
+            commonDatasourceHandler.validateDatasourceSupport(
+                config.getInitiatorNodeId(), config.getInitiatorTableId());
+                
+            commonDatasourceHandler.validateDatasourceSupport(
+                config.getInitiatorNodeId(), config.getPartnerTableId());
+        } catch (Exception e) {
+            throw SecretpadException.of(JobErrorCode.JOB_CONVERTER_ERROR, 
+                "FI任务数据源验证失败: " + e.getMessage());
+        }
     }
 } 

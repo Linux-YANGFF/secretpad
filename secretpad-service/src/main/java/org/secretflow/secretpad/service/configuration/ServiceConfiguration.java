@@ -62,13 +62,13 @@ public class ServiceConfiguration {
     }
 
     /**
-     * Job chain for all job handlers
+     * Graph job chain for all graph job handlers
      *
      * @param jobHandlers all job handlers
-     * @return job chain
+     * @return graph job chain
      */
     @Bean
-    JobChain jobChain(List<AbstractJobHandler> jobHandlers) {
+    JobChain graphJobChain(List<AbstractJobHandler> jobHandlers) {
         return new JobChain<>(jobHandlers);
     }
 

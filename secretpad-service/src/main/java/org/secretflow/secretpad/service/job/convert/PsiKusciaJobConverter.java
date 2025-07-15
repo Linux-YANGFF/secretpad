@@ -5,6 +5,7 @@ import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.common.util.ProtoUtils;
 import org.secretflow.secretpad.persistence.entity.PsiJobConfigDO;
 import org.secretflow.secretpad.service.constant.DatatableConstants;
+import org.secretflow.secretpad.service.handler.CommonDatasourceHandler;
 import org.secretflow.proto.component.Cluster;
 import org.secretflow.proto.kuscia.TaskConfig;
 import org.secretflow.proto.pipeline.Pipeline;
@@ -37,6 +38,8 @@ public class PsiKusciaJobConverter {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final JsonFormat.TypeRegistry typeRegistry;
+    
+    private final CommonDatasourceHandler commonDatasourceHandler;
 
     @SuppressWarnings("unused")
     @Value("${sfcluster-desc.ray-fed-config.cross-silo-comm-backend:brpc_link}")
@@ -47,7 +50,8 @@ public class PsiKusciaJobConverter {
     /**
      * 构造函数，初始化TypeRegistry和设备配置
      */
-    public PsiKusciaJobConverter() {
+    public PsiKusciaJobConverter(CommonDatasourceHandler commonDatasourceHandler) {
+        this.commonDatasourceHandler = commonDatasourceHandler;
         this.typeRegistry = JsonFormat.TypeRegistry.newBuilder()
                 .add(TaskConfig.TaskInputConfig.getDescriptor())
                 .add(Cluster.SFClusterDesc.getDescriptor())
@@ -68,6 +72,8 @@ public class PsiKusciaJobConverter {
      */
     public Job.CreateJobRequest convert(String jobId, PsiJobConfigDO config) {
         try {
+            // 验证数据源支持
+            validateDatasourceSupport(config);
             
             // 创建任务ID
             String taskId = DatatableConstants.PSI_TASK_DATATABLE_NAME + jobId;
@@ -267,5 +273,21 @@ public class PsiKusciaJobConverter {
                 .setRayFedConfig(rayFedConfig)
                 .addAllDevices(deviceDescs)
                 .build();
+    }
+    
+    /**
+     * 验证数据源支持
+     */
+    private void validateDatasourceSupport(PsiJobConfigDO config) {
+        try {
+            commonDatasourceHandler.validateDatasourceSupport(
+                config.getInitiatorNodeId(), config.getInitiatorDatatableId());
+                
+            commonDatasourceHandler.validateDatasourceSupport(
+                config.getInitiatorNodeId(), config.getPartnerDatatableId());
+        } catch (Exception e) {
+            throw SecretpadException.of(JobErrorCode.JOB_CONVERTER_ERROR, 
+                "PSI任务数据源验证失败: " + e.getMessage());
+        }
     }
 }

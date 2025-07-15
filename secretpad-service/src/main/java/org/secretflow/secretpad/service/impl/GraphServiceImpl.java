@@ -117,7 +117,7 @@ public class GraphServiceImpl implements GraphService {
     @Autowired
     private ProjectService projectService;
     @Autowired
-    private JobChain jobChain;
+    private JobChain graphJobChain;
     @Autowired
     private AbstractNodeManager nodeManager;
     @Autowired
@@ -702,7 +702,7 @@ public class GraphServiceImpl implements GraphService {
 
         verifyNodeAndRouteHealthy(parties.values().stream().flatMap(Set::stream).collect(Collectors.toSet()), request.getProjectId());
         ProjectJob projectJob = ProjectJob.genProjectJob(graphDO, selectedNodes, parties);
-        jobChain.proceed(projectJob);
+        graphJobChain.proceed(projectJob);
         if (!GraphContext.isScheduled()) {
             GraphContext.remove();
         }

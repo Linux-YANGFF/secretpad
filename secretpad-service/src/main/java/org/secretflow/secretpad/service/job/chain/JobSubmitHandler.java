@@ -148,8 +148,7 @@ public class JobSubmitHandler extends AbstractJobHandler {
                     // 保存更新后的任务
                     psiProjectJobRepository.save(psiJob);
                     
-                    // 记录日志
-                    projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.ERROR, jobId, projectId, "任务提交失败: " + errorMsg);
+                    // 移除重复的日志记录，错误日志将通过事件机制统一处理
                     
                     log.info("PSI任务提交失败，已更新状态: jobId={}", jobId);
                 }
@@ -172,8 +171,7 @@ public class JobSubmitHandler extends AbstractJobHandler {
                     // 保存更新后的任务
                     fiProjectJobRepository.save(fiJob);
                     
-                    // 记录日志
-                    projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.ERROR, jobId, projectId, "任务提交失败: " + errorMsg);
+                    // 移除重复的日志记录，错误日志将通过事件机制统一处理
                     
                     log.info("联合预测任务提交失败，已更新状态: jobId={}", jobId);
                 }

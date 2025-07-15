@@ -23,6 +23,8 @@ import org.secretflow.secretpad.service.enums.VoteSyncTypeEnum;
 import org.secretflow.secretpad.service.model.datasync.vote.DbSyncRequest;
 import org.secretflow.secretpad.service.model.datasync.vote.TeeNodeDatatableManagementSyncRequest;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -35,7 +37,9 @@ import java.util.List;
  */
 @Service
 public class VoteSyncServiceImpl implements VoteSyncService {
-    private final VoteRequestRepository voteRequestRepository;
+    private static final Logger LOGGER = LoggerFactory.getLogger(VoteSyncServiceImpl.class);
+    
+        private final VoteRequestRepository voteRequestRepository;
 
     private final VoteInviteRepository voteInviteRepository;
 
@@ -49,10 +53,16 @@ public class VoteSyncServiceImpl implements VoteSyncService {
 
     private final ProjectApprovalConfigRepository projectApprovalConfigRepository;
 
+    private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
+
+    private final ProjectInstRepository projectInstRepository;
+
     public VoteSyncServiceImpl(VoteRequestRepository voteRequestRepository, VoteInviteRepository voteInviteRepository,
                                NodeRouteRepository nodeRouteRepository, TeeNodeDatatableManagementRepository teeNodeDatatableManagementRepository,
                                ProjectRepository projectRepository, ProjectNodeRepository projectNodeRepository,
-                               ProjectApprovalConfigRepository projectApprovalConfigRepository) {
+                               ProjectApprovalConfigRepository projectApprovalConfigRepository,
+                               CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository,
+                               ProjectInstRepository projectInstRepository) {
         this.voteRequestRepository = voteRequestRepository;
         this.voteInviteRepository = voteInviteRepository;
         this.nodeRouteRepository = nodeRouteRepository;
@@ -60,6 +70,8 @@ public class VoteSyncServiceImpl implements VoteSyncService {
         this.projectRepository = projectRepository;
         this.projectNodeRepository = projectNodeRepository;
         this.projectApprovalConfigRepository = projectApprovalConfigRepository;
+        this.commonProjectApprovalConfigRepository = commonProjectApprovalConfigRepository;
+        this.projectInstRepository = projectInstRepository;
     }
 
     @Override
@@ -67,23 +79,43 @@ public class VoteSyncServiceImpl implements VoteSyncService {
         for (DbSyncRequest dbSyncRequest : dbSyncRequests) {
             String syncDataType = dbSyncRequest.getSyncDataType();
             ProjectNodesInfo projectNodesInfo = dbSyncRequest.getProjectNodesInfo();
-            switch (VoteSyncTypeEnum.valueOf(syncDataType)) {
-                case VOTE_REQUEST -> voteRequestRepository.save((VoteRequestDO) projectNodesInfo);
-                case VOTE_INVITE -> voteInviteRepository.save((VoteInviteDO) projectNodesInfo);
-                case NODE_ROUTE -> nodeRouteRepository.save((NodeRouteDO) projectNodesInfo);
-                case TEE_NODE_DATATABLE_MANAGEMENT -> {
-                    TeeNodeDatatableManagementSyncRequest teeNodeDatatableManagementSyncRequest =
-                            (TeeNodeDatatableManagementSyncRequest) projectNodesInfo;
-                    TeeNodeDatatableManagementDO mngDO = TeeNodeDatatableManagementSyncRequest.parse2DO(teeNodeDatatableManagementSyncRequest);
-                    teeNodeDatatableManagementRepository.save(mngDO);
+            
+            try {
+                switch (VoteSyncTypeEnum.valueOf(syncDataType)) {
+                    // 投票核心数据
+                    case VOTE_REQUEST -> voteRequestRepository.save((VoteRequestDO) projectNodesInfo);
+                    case VOTE_INVITE -> voteInviteRepository.save((VoteInviteDO) projectNodesInfo);
+                    
+                    // 特殊审批流程
+                    case NODE_ROUTE -> nodeRouteRepository.save((NodeRouteDO) projectNodesInfo);
+                    case TEE_NODE_DATATABLE_MANAGEMENT -> {
+                        TeeNodeDatatableManagementSyncRequest teeNodeDatatableManagementSyncRequest =
+                                (TeeNodeDatatableManagementSyncRequest) projectNodesInfo;
+                        TeeNodeDatatableManagementDO mngDO = TeeNodeDatatableManagementSyncRequest.parse2DO(teeNodeDatatableManagementSyncRequest);
+                        teeNodeDatatableManagementRepository.save(mngDO);
+                    }
+                    
+                    // 项目相关投票
+                    case PROJECT_APPROVAL_CONFIG -> projectApprovalConfigRepository.save((ProjectApprovalConfigDO) projectNodesInfo);
+                    case PROJECT -> projectRepository.save((ProjectDO) projectNodesInfo);
+                    case PROJECT_NODE -> projectNodeRepository.save((ProjectNodeDO) projectNodesInfo);
+                    case PROJECT_INST -> projectInstRepository.save((ProjectInstDO) projectNodesInfo);
+                    
+                    // 通用任务审批配置
+                    case COMMON_PROJECT_APPROVAL_CONFIG -> commonProjectApprovalConfigRepository.save((CommonProjectApprovalConfigDO) projectNodesInfo);
+                    
+                    default -> {
+                        LOGGER.error("不支持的投票同步数据类型: {}，请检查VoteSyncTypeEnum定义", syncDataType);
+                        throw new IllegalArgumentException("不支持的投票同步数据类型: " + syncDataType);
+                    }
                 }
-                case PROJECT -> projectRepository.save((ProjectDO) projectNodesInfo);
-                case PROJECT_NODE -> projectNodeRepository.save((ProjectNodeDO) projectNodesInfo);
-                case PROJECT_APPROVAL_CONFIG ->
-                        projectApprovalConfigRepository.save((ProjectApprovalConfigDO) projectNodesInfo);
+                
+                LOGGER.debug("投票数据同步成功: type={}", syncDataType);
+                
+            } catch (Exception e) {
+                LOGGER.error("投票数据同步失败: type={}, error={}", syncDataType, e.getMessage(), e);
+                throw e;
             }
-
         }
-
     }
 }

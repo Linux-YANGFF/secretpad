@@ -7,10 +7,18 @@ import org.springframework.data.jpa.repository.Query;
 
 import java.util.Optional;
 
+/**
+ * CommonDatatableConfig repository
+ */
 @Repository
 public interface CommonDatatableConfigRepository extends BaseRepository<CommonDatatableConfigDO, CommonDatatableConfigDO.UPK> {
     
-    @Query("from CommonDatatableConfigDO p where p.upk.datatableId = :datatableId and p.isDeleted = false")
-    Optional<CommonDatatableConfigDO> findByDatatableId(
-        @Param("datatableId") String datatableId);
+    @Query("from CommonDatatableConfigDO c where c.upk.datatableId = :datatableId and c.isDeleted = false")
+    Optional<CommonDatatableConfigDO> findByDatatableId(@Param("datatableId") String datatableId);
+
+    /**
+     * Find by node id and datatable id
+     */
+    @Query("from CommonDatatableConfigDO c where c.upk.nodeId = :nodeId and c.upk.datatableId = :datatableId")
+    Optional<CommonDatatableConfigDO> findByNodeIdAndDatatableId(@Param("nodeId") String nodeId, @Param("datatableId") String datatableId);
 }

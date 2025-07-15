@@ -18,6 +18,7 @@ import org.secretflow.v1alpha1.kusciaapi.Certificate;
 import org.secretflow.secretpad.service.job.JobChain;
 import org.secretflow.secretpad.service.job.chain.AbstractJobHandler;
 import org.secretflow.secretpad.service.constant.DatatableConstants;
+import org.secretflow.secretpad.service.fi.FiJobExecutor;
 
 import com.google.common.collect.Lists;
 import lombok.AllArgsConstructor;
@@ -68,9 +69,13 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
     private final ProjectJobLogService projectJobLogService;
     private final PsiJobConfigRepository psiJobConfigRepository;
     private final FiProjectJobRepository fiProjectJobRepository;
+    private final FiJobExecutor fiJobExecutor;
 
     @Autowired
     private List<AbstractJobHandler> jobHandlers;
+    
+    @Autowired
+    private JobChain psiJobChain;
 
     @Autowired
     public CommonProjectJobVoteTypeHandler(VoteInviteRepository voteInviteRepository,
@@ -85,7 +90,8 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                                           NodeManager nodeManager,
                                           ProjectJobLogService projectJobLogService,
                                           PsiJobConfigRepository psiJobConfigRepository,
-                                          FiProjectJobRepository fiProjectJobRepository) {
+                                          FiProjectJobRepository fiProjectJobRepository,
+                                          FiJobExecutor fiJobExecutor) {
         super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, certificateService, projectRepository);
         this.commonProjectApprovalConfigRepository = commonProjectApprovalConfigRepository;
         this.psiProjectJobRepository = psiProjectJobRepository;
@@ -93,6 +99,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         this.projectJobLogService = projectJobLogService;
         this.psiJobConfigRepository = psiJobConfigRepository;
         this.fiProjectJobRepository = fiProjectJobRepository;
+        this.fiJobExecutor = fiJobExecutor;
     }
 
     @Override
@@ -271,8 +278,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                 // 审批通过后立即启动任务
                 try {
                     // 使用任务责任链启动任务
-                    JobChain jobChain = new JobChain(jobHandlers);
-                    jobChain.proceed(jobId);
+                    psiJobChain.proceed(jobId);
                     
                     LOGGER.info("PSI任务已自动启动: jobId={}", jobId);
                 } catch (SecretpadException e) {
@@ -815,14 +821,11 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                 "联合预测任务审批通过"
             );
             
-            // 审批通过后立即启动任务
+            // 审批通过后立即启动PSI任务
             try {
-                // 使用任务责任链启动任务，传入FI项目ID
-                JobChain jobChain = new JobChain(jobHandlers);
-                jobChain.proceed(jobId, DatatableConstants.FI_PROJECT_ID);
-                
+                fiJobExecutor.execute(jobId, FiJobExecutor.ExecuteStage.PSI);
                 LOGGER.info("联合预测任务已自动启动: jobId={}", jobId);
-            } catch (SecretpadException e) {
+            } catch (Exception e) {
                 LOGGER.error("联合预测任务自动启动失败: jobId={}, error={}", jobId, e.getMessage(), e);
             }
         }

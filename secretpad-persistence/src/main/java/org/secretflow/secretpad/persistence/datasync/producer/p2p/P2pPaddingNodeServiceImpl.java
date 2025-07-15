@@ -249,10 +249,16 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
         List<String> collect = nodeIds.stream().distinct().collect(Collectors.toList());
         event.setNodeIds(collect);
         
-        // 更新节点映射
-        List<NodeInstDTO> nodeDOList = nodeRepository.findInstMasterNodeId();
-        for (NodeInstDTO nodeInstDto : nodeDOList) {
-            inst_Node.put(nodeInstDto.getInstId(), nodeInstDto.getMasterNodeId());
+        // 更新节点映射 - 添加异常处理，避免在事务中查询时出现问题
+        try {
+            List<NodeInstDTO> nodeDOList = nodeRepository.findInstMasterNodeId();
+            for (NodeInstDTO nodeInstDto : nodeDOList) {
+                inst_Node.put(nodeInstDto.getInstId(), nodeInstDto.getMasterNodeId());
+            }
+            log.debug("Updated node mapping successfully, total mappings: {}", inst_Node.size());
+        } catch (Exception e) {
+            log.warn("Failed to update node mapping, using existing mappings. Error: {}", e.getMessage());
+            // 如果查询失败，继续使用现有的映射，不影响主流程
         }
         
         log.debug("After paddingNodes, final nodeIds: {}", collect);

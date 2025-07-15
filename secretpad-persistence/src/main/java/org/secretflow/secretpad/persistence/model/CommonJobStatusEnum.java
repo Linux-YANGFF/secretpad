@@ -82,7 +82,13 @@ public enum CommonJobStatusEnum {
      * 联合预测隐私求交阶段已完成
      * 表示联合预测任务的PSI阶段已成功完成，可以进入下一阶段的训练
      */
-    FI_PSI_COMPLETED("FiPsiCompleted", "隐私求交已完成");
+    FI_PSI_COMPLETED("FiPsiCompleted", "隐私求交已完成"),
+    
+    /**
+     * 联合预测推理阶段运行中
+     * 表示联合预测任务的推理阶段正在运行
+     */
+    FI_PREDICTION_RUNNING("FiPredictionRunning", "推理运行中");
     
     private final String code;
     private final String displayName;
