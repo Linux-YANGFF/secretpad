@@ -54,6 +54,7 @@ public class DbChangeEventListener {
     private final ProjectNodeRepository projectNodeRepository;
     private final FeatureTableRepository featureTableRepository;
     private final DataSyncDataBufferTemplate dataSyncDataBufferTemplate;
+
     private void sync(EntityChangeListener.DbChangeEvent event) {
         // 添加空值检查
         if (event == null) {
@@ -91,7 +92,6 @@ public class DbChangeEventListener {
             // 设置特征表信息
             ((PsiFeatureDatatableDO) psiFeatureTable).setFeatureTable(featureTableDOOptional.get());
         }
-        
         if (event.getSource() instanceof NodeDO) {
             log.debug("*** get data sync , filter {} will be send", SseSession.sessionMap.keySet());
             SseSession.sendAll(SyncDataDTO.builder()
@@ -112,6 +112,7 @@ public class DbChangeEventListener {
                 }
             }
         }
+        // 发送同步数据
         log.debug("*** get data sync , filter {} will be send", nodeIds);
         nodeIds.forEach(n -> {
             List<SyncDataDTO> syncDataDTOList = SseSession.sessionTableMap.get(n);

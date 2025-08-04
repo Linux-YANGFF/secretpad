@@ -86,6 +86,11 @@ public class EnvServiceImpl implements EnvService {
     }
 
     @Override
+    public Boolean isEdge() {
+        return PlatformTypeEnum.EDGE.name().equals(platformType);
+    }
+
+    @Override
     public Boolean isAutonomy() {
         return PlatformTypeEnum.AUTONOMY.name().equals(platformType);
     }

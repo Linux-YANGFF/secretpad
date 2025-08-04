@@ -30,6 +30,11 @@ public enum ResourceTypeEnum {
     API,
 
     /**
+     * Menu
+     */
+    MENU,
+
+    /**
      * Node Id
      */
     NODE_ID

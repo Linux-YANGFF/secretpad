@@ -115,10 +115,9 @@ edge:
     # other
     - /api/v1alpha1/user/remote/resetPassword
     - /api/v1alpha1/user/updatePwd
+    - /api/v1alpha1/user/create
     - /api/v1alpha1/approval/create
     - /api/v1alpha1/user/get
     - /api/v1alpha1/component/list
     - /api/v1alpha1/component/batch
     - /api/v1alpha1/version/list
-
-

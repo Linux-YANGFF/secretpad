@@ -317,8 +317,11 @@ create table if not exists `user_accounts`
     `is_deleted`                   tinyint(1) default '0' not null, -- delete flag
     `gmt_create`                   datetime default current_timestamp not null, -- create time
     `gmt_modified`                 datetime default current_timestamp not null, -- modified time
+    `role_code`                    varchar(64) default 'USER' not null, -- user role
     `failed_attempts`              int default null,
     `locked_invalid_time`          datetime default null,
+    `sync_to_center`               tinyint(1) default '0', -- whether sync to center node
+    `source_node_id`               varchar(64) default null, -- source node id for sync
     INDEX `idx_name` (`name`)
 );
 

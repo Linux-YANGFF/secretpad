@@ -91,4 +91,21 @@ public class SysResourcesBizServiceImpl implements SysResourcesBizService {
                 .map(SysResourceDO::getResourceCode)
                 .collect(Collectors.toSet());
     }
+
+    /**
+     * query resource code by role code directly
+     *
+     * @param roleCode     role code
+     * @param resourceType resource type
+     * @return resource code
+     */
+    @Override
+    public Set<String> queryResourceCodeByRoleCode(String roleCode, ResourceTypeEnum resourceType) {
+        List<String> roleCodes = List.of(roleCode);
+        List<SysResourceDO> sysResourceDOS = queryResourceByRoles(roleCodes);
+        return sysResourceDOS.stream()
+                .filter(t -> t.getResourceType().equals(resourceType))
+                .map(SysResourceDO::getResourceCode)
+                .collect(Collectors.toSet());
+    }
 }

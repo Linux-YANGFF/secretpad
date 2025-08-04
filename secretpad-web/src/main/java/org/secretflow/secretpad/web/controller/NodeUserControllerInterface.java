@@ -18,6 +18,7 @@ package org.secretflow.secretpad.web.controller;
 
 import org.secretflow.secretpad.service.model.auth.ResetNodeUserPwdRequest;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
+import org.secretflow.secretpad.service.model.auth.NodeUserCreateRequest;
 
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -29,5 +30,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 public interface NodeUserControllerInterface {
 
     SecretPadResponse<String> resetPwd(@Valid @RequestBody ResetNodeUserPwdRequest userRequest);
+
+    /**
+     * Create node user
+     *
+     * @param userRequest create user request
+     * @return response
+     */
+    SecretPadResponse<String> createUser(@Valid @RequestBody NodeUserCreateRequest userRequest);
 
 }

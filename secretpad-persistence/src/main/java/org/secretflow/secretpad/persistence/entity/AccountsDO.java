@@ -104,4 +104,21 @@ public class AccountsDO extends BaseAggregationRoot<AccountsDO> {
     @Column(name = "instId")
     private String instId;
 
+    @Column(name = "role_code", nullable = false)
+    private String roleCode;
+
+    // loginScope field removed - login validation now based on role and deployment mode
+
+    /**
+     * whether sync to center node
+     */
+    @Column(name = "sync_to_center")
+    private Boolean syncToCenter;
+
+    /**
+     * source node id for sync
+     */
+    @Column(name = "source_node_id")
+    private String sourceNodeId;
+
 }

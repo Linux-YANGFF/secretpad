@@ -27,4 +27,10 @@ public class RoleCodeConstants {
     public static final String EDGE_NODE = "EDGE_NODE";
     public static final String EDGE_USER = "EDGE_USER";
     public static final String P2P_NODE = "P2P_NODE";
+
+    public static final String ADMIN = "ADMIN";  // 超级管理员
+    public static final String INSTITUTION_ADMIN = "INSTITUTION_ADMIN";  // 机构管理员
+    public static final String DATA_ADMIN = "DATA_ADMIN";
+    public static final String MODELING_ENGINEER = "MODELING_ENGINEER";
+    public static final String READ_ONLY_ADMIN = "READ_ONLY_ADMIN";
 }

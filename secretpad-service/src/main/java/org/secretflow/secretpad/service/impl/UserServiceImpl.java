@@ -20,14 +20,27 @@ import org.secretflow.secretpad.common.errorcode.AuthErrorCode;
 import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
 import org.secretflow.secretpad.common.errorcode.UserErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
+import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
+import org.secretflow.secretpad.common.enums.PermissionTargetTypeEnum;
+import org.secretflow.secretpad.common.enums.PermissionUserTypeEnum;
+import org.secretflow.secretpad.common.util.RestTemplateUtil;
 import org.secretflow.secretpad.persistence.entity.AccountsDO;
+import org.secretflow.secretpad.persistence.entity.SysUserPermissionRelDO;
 import org.secretflow.secretpad.persistence.repository.UserAccountsRepository;
 import org.secretflow.secretpad.persistence.repository.UserTokensRepository;
+import org.secretflow.secretpad.persistence.repository.SysUserPermissionRelRepository;
 import org.secretflow.secretpad.service.UserService;
 import org.secretflow.secretpad.service.model.auth.UserCreateRequest;
 import org.secretflow.secretpad.service.model.auth.UserUpdatePwdRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserCreateRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserDeleteRequest;
+import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.log.ExternalLogService;
 import org.secretflow.secretpad.service.log.AdminLogParams;
+import org.secretflow.secretpad.service.EnvService;
+import org.secretflow.secretpad.common.constant.role.RoleCodeConstants;
+
+import com.google.common.collect.ImmutableMap;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -58,11 +71,25 @@ public class UserServiceImpl implements UserService {
     @Autowired
     private ExternalLogService externalLogService;
 
+    @Autowired
+    private EnvService envService;
+
+    @Autowired
+    private SysUserPermissionRelRepository sysUserPermissionRelRepository;
+
     @Value("${secretpad.reset-password-error-max-attempts:5}")
     private Integer resetPasswordMaxAttempts;
 
     @Value("${secretpad.reset-password-error-lock-time-minutes:60}")
     private Integer resetPasswordLockMinutes;
+    
+    @Value("${secretpad.gateway}")
+    private String gateway;
+    
+    @Value("${secretpad.center-platform-service}")
+    private String centerPlatformService;
+    
+    private static final String HTTP_PREFIX = "http://";
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -73,12 +100,149 @@ public class UserServiceImpl implements UserService {
             log.warn(warnStr);
             throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, warnStr);
         }
+        
         AccountsDO accountRequest = new AccountsDO();
         accountRequest.setOwnerType(request.getOwnerType());
         accountRequest.setOwnerId(request.getOwnerId());
         accountRequest.setName(request.getName());
         accountRequest.setPasswordHash(request.getPasswordHash());
+        accountRequest.setRoleCode(request.getRoleCode());
+        accountRequest.setInstId(request.getOwnerId() != null ? request.getOwnerId() : "");
+        // Login scope validation is now handled by role-based logic in AuthServiceImpl
+        
+        // 在边缘节点创建建模工程师时，需要同步到中心节点
+        log.info("Creating user: {}, roleCode: {}, isEdge: {}", request.getName(), request.getRoleCode(), envService.isEdge());
+        if (envService.isEdge() && RoleCodeConstants.MODELING_ENGINEER.equals(request.getRoleCode())) {
+            log.info("Edge node creating modeling engineer, will sync to center: {}", request.getName());
+            syncModelingEngineerToCenter(request);
+            
+            accountRequest.setSyncToCenter(true);
+            accountRequest.setSourceNodeId(envService.getPlatformNodeId());
+            accountRequest.setOwnerType(UserOwnerTypeEnum.EDGE);
+            accountRequest.setOwnerId(envService.getPlatformNodeId());
+            log.info("Set local storage attributes for modeling engineer: {}", request.getName());
+        }
+    
         userAccountsRepository.saveAndFlush(accountRequest);
+        log.info("User created successfully: {}", request.getName());
+        
+        // 保存用户权限关系
+        SysUserPermissionRelDO permissionRel = new SysUserPermissionRelDO();
+        SysUserPermissionRelDO.UPK upk = new SysUserPermissionRelDO.UPK();
+        upk.setUserKey(request.getName());
+        upk.setTargetCode(request.getRoleCode());
+        permissionRel.setUpk(upk);
+        permissionRel.setUserType(PermissionUserTypeEnum.EDGE_USER);
+        permissionRel.setTargetType(PermissionTargetTypeEnum.ROLE);
+        sysUserPermissionRelRepository.saveAndFlush(permissionRel);
+        log.info("User permission relation saved: user={}, role={}", request.getName(), request.getRoleCode());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(String userName) {
+        Optional<AccountsDO> accountsDOOptional = userAccountsRepository.findByName(userName);
+        if (!accountsDOOptional.isPresent()) {
+            String warnStr = String.format("Cancel delete account. The name(%s) does not exist in db.", userName);
+            log.warn(warnStr);
+            throw SecretpadException.of(AuthErrorCode.USER_NOT_FOUND, warnStr);
+        }
+        
+        AccountsDO accountsDO = accountsDOOptional.get();
+        
+        // 在边缘节点删除建模工程师时，需要同步删除中心节点
+        log.info("Deleting user: {}, roleCode: {}, isEdge: {}", userName, accountsDO.getRoleCode(), envService.isEdge());
+        if (envService.isEdge() && RoleCodeConstants.MODELING_ENGINEER.equals(accountsDO.getRoleCode())) {
+            log.info("Edge node deleting modeling engineer, will sync delete to center: {}", userName);
+            syncDeleteModelingEngineerToCenter(userName);
+        }
+        
+        // 删除用户权限关系
+        sysUserPermissionRelRepository.deleteByUpkUserKey(userName);
+        log.info("User permission relations deleted: {}", userName);
+        
+        // 删除用户token
+        userTokensRepository.deleteByName(userName);
+        log.info("User tokens deleted: {}", userName);
+        
+        // 删除用户账户
+        userAccountsRepository.deleteByName(userName);
+        log.info("User deleted successfully: {}", userName);
+        
+        // 记录删除日志
+        externalLogService.adminLog(
+                "删除用户",
+                "user.delete", 
+                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.USER)
+                    .addRequestParam("name", userName)
+            );
+    }
+
+    /**
+     * sync delete modeling engineer to center node
+     */
+    private void syncDeleteModelingEngineerToCenter(String userName) {
+        try {
+            NodeUserDeleteRequest nodeUserDeleteRequest = new NodeUserDeleteRequest();
+            nodeUserDeleteRequest.setNodeId(envService.getPlatformNodeId());
+            nodeUserDeleteRequest.setName(userName);
+            
+            String centerUserDeleteUrl = HTTP_PREFIX + gateway + "/api/v1alpha1/user/node/deleteUser";
+            ImmutableMap<String, String> headers = ImmutableMap.of("Host", centerPlatformService);
+            
+            log.info("Syncing delete modeling engineer to center: {}, URL: {}, Headers: {}", userName, centerUserDeleteUrl, headers);
+            SecretPadResponse response = RestTemplateUtil.sendPostJson(centerUserDeleteUrl, nodeUserDeleteRequest, headers, SecretPadResponse.class);
+            
+            if (response == null) {
+                log.error("Received null response when syncing delete user to center");
+                throw SecretpadException.of(SystemErrorCode.REMOTE_CALL_ERROR, "同步删除用户到中心节点失败: 响应为空");
+            }
+            
+            if (response.getStatus() == null || response.getStatus().getCode() != 0) {
+                String errorMsg = response.getStatus() != null ? response.getStatus().getMsg() : "未知错误";
+                log.error("Failed to sync delete user to center: {}", errorMsg);
+                throw SecretpadException.of(SystemErrorCode.REMOTE_CALL_ERROR, "同步删除用户到中心节点失败: " + errorMsg);
+            }
+            
+            log.info("Successfully synced delete modeling engineer to center: {}", userName);
+        } catch (Exception e) {
+            log.error("Error syncing delete modeling engineer to center", e);
+            throw SecretpadException.of(SystemErrorCode.REMOTE_CALL_ERROR, "同步删除用户到中心节点失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * sync modeling engineer to center node
+     */
+    private void syncModelingEngineerToCenter(UserCreateRequest request) {
+        try {
+            NodeUserCreateRequest nodeUserRequest = new NodeUserCreateRequest();
+            nodeUserRequest.setNodeId(envService.getPlatformNodeId());
+            nodeUserRequest.setName(request.getName());
+            nodeUserRequest.setPasswordHash(request.getPasswordHash());
+            
+            String centerUserNodeUrl = HTTP_PREFIX + gateway + "/api/v1alpha1/user/node/createUser";
+            ImmutableMap<String, String> headers = ImmutableMap.of("Host", centerPlatformService);
+            
+            log.info("Syncing modeling engineer to center: {}, URL: {}, Headers: {}", request.getName(), centerUserNodeUrl, headers);
+            SecretPadResponse response = RestTemplateUtil.sendPostJson(centerUserNodeUrl, nodeUserRequest, headers, SecretPadResponse.class);
+            
+            if (response == null) {
+                log.error("Received null response when syncing user to center");
+                throw SecretpadException.of(SystemErrorCode.REMOTE_CALL_ERROR, "同步用户到中心节点失败: 响应为空");
+            }
+            
+            if (response.getStatus() == null || response.getStatus().getCode() != 0) {
+                String errorMsg = response.getStatus() != null ? response.getStatus().getMsg() : "未知错误";
+                log.error("Failed to sync user to center: {}", errorMsg);
+                throw SecretpadException.of(SystemErrorCode.REMOTE_CALL_ERROR, "同步用户到中心节点失败: " + errorMsg);
+            }
+            
+            log.info("Successfully synced modeling engineer to center: {}", request.getName());
+        } catch (Exception e) {
+            log.error("Error syncing modeling engineer to center", e);
+            throw SecretpadException.of(SystemErrorCode.REMOTE_CALL_ERROR, "同步用户到中心节点失败: " + e.getMessage());
+        }
     }
 
     @Transactional(noRollbackFor = SecretpadException.class)
@@ -184,4 +348,6 @@ public class UserServiceImpl implements UserService {
         Optional<AccountsDO> userOptional = userAccountsRepository.findLockedUser();
         return userOptional.orElse(null);
     }
+    
+
 }

@@ -31,6 +31,7 @@ import org.secretflow.secretpad.persistence.datasync.retry.impl.TryDataSyncRetry
 import org.secretflow.secretpad.persistence.model.DataSyncConfig;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.listener.DbChangeEventListener;
+import org.secretflow.secretpad.service.EnvService;
 
 import io.netty.channel.ChannelOption;
 import io.netty.handler.timeout.ReadTimeoutHandler;
@@ -66,6 +67,8 @@ public class EdgeDataSyncConfigurable {
     private String kusciaLiteGateway;
     @Value("${secretpad.datasync.retry:fastFailedPolicy}")
     private String retry;
+    
+    private EnvService envService;
 
     @Bean("p2pPaddingNodeService")
     public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository, FiDatatableRepository fiDatatableRepository, FiFeatureDatatableRepository fiFeatureDatatableRepository, PsiJobConfigRepository psiJobConfigRepository, CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository, CacheManager cacheManager, NodeRepository nodeRepository, FiJobConfigRepository fiJobConfigRepository) {

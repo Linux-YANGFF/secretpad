@@ -56,6 +56,14 @@ public interface EnvService {
      */
     Boolean isCenter();
 
+
+    /**
+     * check edge platform
+     *
+     * @return boolean
+     */
+    Boolean isEdge();
+
     /**
      * check autonomy platform
      *

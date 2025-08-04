@@ -18,8 +18,10 @@ package org.secretflow.secretpad.persistence.repository;
 
 import org.secretflow.secretpad.persistence.entity.AccountsDO;
 
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -60,4 +62,14 @@ public interface UserAccountsRepository extends BaseRepository<AccountsDO, Strin
 
     @Query("from AccountsDO where lockedInvalidTime  is not null order by lockedInvalidTime desc limit 1")
     Optional<AccountsDO> findLockedUser();
+
+    /**
+     * Delete user by name
+     *
+     * @param name userName
+     */
+    @Modifying
+    @Transactional
+    @Query("delete from AccountsDO where name = :name")
+    void deleteByName(@Param("name") String name);
 }

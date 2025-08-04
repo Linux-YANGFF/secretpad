@@ -20,6 +20,7 @@ import org.secretflow.secretpad.common.constant.role.RoleCodeConstants;
 import org.secretflow.secretpad.common.enums.PermissionTargetTypeEnum;
 import org.secretflow.secretpad.common.enums.PermissionUserTypeEnum;
 import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
+import org.secretflow.secretpad.common.errorcode.AuthErrorCode;
 import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.persistence.entity.AccountsDO;
@@ -28,8 +29,10 @@ import org.secretflow.secretpad.persistence.entity.SysUserPermissionRelDO;
 import org.secretflow.secretpad.persistence.repository.NodeRepository;
 import org.secretflow.secretpad.persistence.repository.SysUserPermissionRelRepository;
 import org.secretflow.secretpad.persistence.repository.UserAccountsRepository;
+import org.secretflow.secretpad.persistence.repository.UserTokensRepository;
 import org.secretflow.secretpad.service.NodeUserService;
 import org.secretflow.secretpad.service.model.auth.NodeUserCreateRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserDeleteRequest;
 import org.secretflow.secretpad.service.model.auth.NodeUserListByNodeIdRequest;
 import org.secretflow.secretpad.service.model.auth.ResetNodeUserPwdRequest;
 import org.secretflow.secretpad.service.model.auth.UserVO;
@@ -58,6 +61,9 @@ public class NodeUserServiceImpl implements NodeUserService {
     private SysUserPermissionRelRepository permissionRelRepository;
 
     @Autowired
+    private UserTokensRepository userTokensRepository;
+
+    @Autowired
     private NodeRepository nodeRepository;
 
     @Override
@@ -83,6 +89,11 @@ public class NodeUserServiceImpl implements NodeUserService {
         accountRequest.setName(request.getName());
         accountRequest.setPasswordHash(request.getPasswordHash());
         accountRequest.setInstId("");
+        // 为建模工程师设置正确的角色
+        accountRequest.setRoleCode(RoleCodeConstants.MODELING_ENGINEER);
+        // Login scope validation is now handled by role-based logic in AuthServiceImpl
+        accountRequest.setSyncToCenter(true); // 标记为需要同步到中心节点
+        accountRequest.setSourceNodeId(request.getNodeId());
         userAccountsRepository.saveAndFlush(accountRequest);
 
         SysUserPermissionRelDO sysUserPermission = new SysUserPermissionRelDO();
@@ -90,11 +101,54 @@ public class NodeUserServiceImpl implements NodeUserService {
         sysUserPermission.setTargetType(PermissionTargetTypeEnum.ROLE);
         SysUserPermissionRelDO.UPK upk = new SysUserPermissionRelDO.UPK();
         upk.setUserKey(request.getName());
-        upk.setTargetCode(RoleCodeConstants.EDGE_USER);
+        upk.setTargetCode(RoleCodeConstants.MODELING_ENGINEER);
         sysUserPermission.setUpk(upk);
         permissionRelRepository.save(sysUserPermission);
+        
+        log.info("Successfully created modeling engineer user in center: {}", request.getName());
     }
 
+    @Override
+    @Transactional
+    public void delete(NodeUserDeleteRequest request) {
+        NodeDO byNodeId = nodeRepository.findByNodeId(request.getNodeId());
+        if (byNodeId == null) {
+            String warnStr = String.format("Cancel delete user. Invalid nodeId(%s).", request.getNodeId());
+            log.warn(warnStr);
+            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, warnStr);
+        }
+
+        Optional<AccountsDO> accountsDOOptional = userAccountsRepository.findByName(request.getName());
+        if (!accountsDOOptional.isPresent()) {
+            String warnStr = String.format("Cancel delete node(%s) account. The user(%s) does not exist in db.",
+                    request.getNodeId(), request.getName());
+            log.warn(warnStr);
+            throw SecretpadException.of(AuthErrorCode.USER_NOT_FOUND, warnStr);
+        }
+
+        AccountsDO account = accountsDOOptional.get();
+        // 验证用户是否属于指定节点
+        if (!request.getNodeId().equals(account.getOwnerId())) {
+            String warnStr = String.format("Cancel delete user. User(%s) does not belong to node(%s).",
+                    request.getName(), request.getNodeId());
+            log.warn(warnStr);
+            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, warnStr);
+        }
+
+        // 删除用户权限关系
+        List<SysUserPermissionRelDO> permissions = permissionRelRepository.findByName(request.getName());
+        for (SysUserPermissionRelDO permission : permissions) {
+            permissionRelRepository.delete(permission);
+        }
+
+        // 删除用户令牌
+        userTokensRepository.deleteByName(request.getName());
+
+        // 删除用户账户
+        userAccountsRepository.deleteByName(request.getName());
+
+        log.info("Successfully deleted modeling engineer user in center: {}", request.getName());
+    }
 
     @Override
     @Transactional

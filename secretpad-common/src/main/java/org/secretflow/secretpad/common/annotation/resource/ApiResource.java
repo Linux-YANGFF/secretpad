@@ -16,6 +16,8 @@
 
 package org.secretflow.secretpad.common.annotation.resource;
 
+import org.secretflow.secretpad.common.enums.ApiOperationTypeEnum;
+
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -35,4 +37,20 @@ public @interface ApiResource {
      * @return api resource code {@link org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants}
      */
     String code();
+    
+    /**
+     * 操作类型，用于区分读写权限
+     * 如果不指定，将根据HTTP方法和操作名称自动推断
+     *
+     * @return 操作类型
+     */
+    ApiOperationTypeEnum operationType() default ApiOperationTypeEnum.read;
+    
+    /**
+     * 是否自动推断操作类型
+     * 当为true时，将忽略operationType属性，根据HTTP方法和操作名称自动推断
+     *
+     * @return 是否自动推断
+     */
+    boolean autoInferOperationType() default true;
 }

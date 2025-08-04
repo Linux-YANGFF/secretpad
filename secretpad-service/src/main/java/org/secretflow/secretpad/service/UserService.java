@@ -35,6 +35,13 @@ public interface UserService {
 
     void create(UserCreateRequest userCreateRequest);
 
+    /**
+     * Delete user by userName
+     *
+     * @param userName
+     */
+    void delete(String userName);
+
 
     /**
      * Update user pwd by userName

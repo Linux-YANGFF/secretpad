@@ -53,7 +53,6 @@ public class CenterDataSyncProducerTemplate extends AbstractDataSyncProducerTemp
         }
         
         ProjectNodesInfo source = event.getSource();
-        // 只对传统项目任务和任务详情进行特殊处理（只同步UPDATE操作）
         if (source instanceof ProjectTaskDO || source instanceof ProjectJobDO) {
             return !DbChangeAction.UPDATE.getVal().equals(event.getAction());
         }
@@ -65,7 +64,6 @@ public class CenterDataSyncProducerTemplate extends AbstractDataSyncProducerTemp
     public void push(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
         if (PlatformTypeEnum.valueOf(platformType).equals(PlatformTypeEnum.CENTER) && !filter(event)) {
             log.debug("CenterDataSyncProducerTemplate push {}", event);
-            // 中心化模式直接推送，不需要P2P填充节点逻辑
             dataSyncDataBufferTemplate.push(event);
         }
     }
@@ -74,7 +72,6 @@ public class CenterDataSyncProducerTemplate extends AbstractDataSyncProducerTemp
     public void pushIgnoreFilter(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
         if (PlatformTypeEnum.valueOf(platformType).equals(PlatformTypeEnum.CENTER)) {
             log.debug("CenterDataSyncProducerTemplate pushIgnoreFilter {}", event);
-            // 中心化模式直接推送，不需要P2P填充节点逻辑
             dataSyncDataBufferTemplate.push(event);
         }
     }

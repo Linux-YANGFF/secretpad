@@ -58,4 +58,10 @@ public class SysResourceDO extends BaseAggregationRoot<SysResourceDO> {
     @Enumerated(EnumType.STRING)
     private ResourceTypeEnum resourceType;
 
+    /**
+     * Parent resource code for hierarchy
+     */
+    @Column(name = "parent_id", length = 64)
+    private String parentId;
+
 }
