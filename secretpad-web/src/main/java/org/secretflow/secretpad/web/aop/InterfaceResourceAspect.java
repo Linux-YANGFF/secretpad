@@ -17,9 +17,6 @@
 package org.secretflow.secretpad.web.aop;
 
 import org.secretflow.secretpad.common.annotation.resource.ApiResource;
-import org.secretflow.secretpad.common.config.ApiPermissionConfig;
-import org.secretflow.secretpad.common.enums.ApiOperationTypeEnum;
-import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
 import org.secretflow.secretpad.common.errorcode.AuthErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.common.util.UserContext;
@@ -51,13 +48,14 @@ public class InterfaceResourceAspect {
     public Object check(ProceedingJoinPoint joinPoint, Object data, ApiResource apiResource) throws Throwable {
         String resourceCode = apiResource.code();
         String ownerId = UserContext.getUser().getOwnerId();
-        if (UserOwnerTypeEnum.CENTER.equals(UserContext.getUser().getOwnerType()) || 
-            Boolean.TRUE.equals(UserContext.getUser().getVirtualUserForNode())) {
-            // ignore check for center user or virtual node user
+        
+        // Only skip permission check for virtual node users
+        if (Boolean.TRUE.equals(UserContext.getUser().getVirtualUserForNode())) {
+            // ignore check for virtual node user only
             return joinPoint.proceed();
         }
         
-        // infer api operation type from config
+        // All users (including CENTER users) must pass permission check
         if (!apiResourceAuth.check(resourceCode)) {
             String err = String.format("No permission to access the interface(%s). owner_type(%s), owner_id(%s)",
                     apiResource.code(),
@@ -65,41 +63,7 @@ public class InterfaceResourceAspect {
             throw SecretpadException.of(AuthErrorCode.AUTH_FAILED, err);
         }
         
-        // infer api operation type from config
-        ApiOperationTypeEnum operationType = getApiOperationType(joinPoint, apiResource);
-        if (operationType != null && !apiResourceAuth.checkOperationType(resourceCode, operationType)) {
-            String err = String.format("No permission to access the interface(%s). owner_type(%s), owner_id(%s)",
-                    apiResource.code(),
-                    UserContext.getUser().getOwnerType(), ownerId);
-            throw SecretpadException.of(AuthErrorCode.AUTH_FAILED, err);
-        }
-        
         return joinPoint.proceed();
-    }
-    
-    /**
-     * infer api operation type from config
-     * 
-     * @param joinPoint aspect join point
-     * @param apiResource API resource annotation
-     * @return operation type
-     */
-    private ApiOperationTypeEnum getApiOperationType(ProceedingJoinPoint joinPoint, ApiResource apiResource) {
-        if (!apiResource.autoInferOperationType()) {
-            return apiResource.operationType();
-        }
-        
-        // infer operation type from config
-        String apiCode = apiResource.code();
-        ApiOperationTypeEnum configuredType = ApiPermissionConfig.getOperationType(apiCode);
-        if (configuredType != null) {
-            return configuredType;
-        }
-        
-        // if not configured, throw exception
-        throw new IllegalStateException(
-            String.format("API resource code %s not configured in ApiPermissionConfig, please add configuration in READ_API_CODES or WRITE_API_CODES", apiCode)
-        );
     }
 
 }

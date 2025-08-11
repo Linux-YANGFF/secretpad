@@ -22,6 +22,7 @@ import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstant
 import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.common.util.RestTemplateUtil;
 import org.secretflow.secretpad.service.model.auth.NodeUserCreateRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserUpdateStatusRequest;
 import org.secretflow.secretpad.service.model.auth.ResetNodeUserPwdRequest;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 
@@ -83,6 +84,22 @@ public class RemoteUserController implements NodeUserControllerInterface {
     public SecretPadResponse<String> createUser(@Valid @RequestBody NodeUserCreateRequest userRequest) {
         // proxy to remote NodeUserController
         return RestTemplateUtil.sendPostJson(centerUserNodeUrl() + "/createUser", userRequest, buildHeader(), SecretPadResponse.class);
+    }
+
+    /**
+     * update user status
+     *
+     * @param userRequest request
+     * @return response
+     */
+    @ResponseBody
+    @PostMapping(value = "/updateStatus", consumes = "application/json")
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.USER_UPDATE)
+    @Override
+    public SecretPadResponse<String> updateStatus(@Valid @RequestBody NodeUserUpdateStatusRequest userRequest) {
+        // proxy to remote NodeUserController
+        return RestTemplateUtil.sendPostJson(centerUserNodeUrl() + "/updateStatus", userRequest, buildHeader(), SecretPadResponse.class);
     }
 
     /**

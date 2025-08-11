@@ -46,6 +46,11 @@ public enum AuthErrorCode implements ErrorCode {
     RESET_PASSWORD_IS_LOCKED(202011604),
 
     ROLE_LOGIN_RESTRICTED(202011606),
+
+    /**
+     * User is disabled
+     */
+    USER_IS_DISABLED(202011607),
     ;
 
     private final int code;

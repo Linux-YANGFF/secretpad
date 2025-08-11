@@ -25,7 +25,7 @@ package org.secretflow.secretpad.common.constant.resource;
 public class ApiResourceCodeConstants {
     // ========== Global Permissions ==========
     public static final String ALL_INTERFACE_RESOURCE = "ALL_INTERFACE_RESOURCE";
-    public static final String ALL_INTERFACE_RESOURCE_READ = "ALL_INTERFACE_RESOURCE_READ";
+
     public static final String ALL_INTERFACE_RESOURCE_INSTITUTION = "ALL_INTERFACE_RESOURCE_INSTITUTION";
 
     // ========== First Level Menu Permissions ==========
@@ -139,6 +139,8 @@ public class ApiResourceCodeConstants {
     public static final String USER_CREATE = "USER_CREATE";
     public static final String USER_GET = "USER_GET";
     public static final String USER_DELETE = "USER_DELETE";
+    public static final String USER_LIST = "USER_LIST";
+    public static final String USER_UPDATE = "USER_UPDATE";
     public static final String USER_UPDATE_PWD = "USER_UPDATE_PWD";
 
     public static final String MODEL_PAGE = "MODEL_PAGE";
@@ -335,4 +337,12 @@ public class ApiResourceCodeConstants {
     public static final String MODEL_SERVING_DELETE = "MODEL_SERVING_DELETE";
 
     public static final String MODEL_SERVING_DETAIL = "MODEL_SERVING_DETAIL";
+
+    /**
+     * 日志相关
+     */
+    public static final String LOG_ADMIN = "LOG_ADMIN";
+
+    public static final String LOG_SYSTEM = "LOG_SYSTEM";
+
 }

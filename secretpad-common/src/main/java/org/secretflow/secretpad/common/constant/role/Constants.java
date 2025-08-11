@@ -33,5 +33,5 @@ public class Constants {
     public static final String INSTITUTION_ADMIN = "INSTITUTION_ADMIN";  // 机构管理员
     public static final String DATA_ADMIN = "DATA_ADMIN";
     public static final String MODELING_ENGINEER = "MODELING_ENGINEER";
-    public static final String READ_ONLY_ADMIN = "READ_ONLY_ADMIN";
+
 }

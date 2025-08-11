@@ -30,6 +30,7 @@ import java.util.HashSet;
 import java.util.Set;
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.repository.*;
+import org.secretflow.secretpad.persistence.repository.SysRoleRepository;
 import org.secretflow.secretpad.service.AuthService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.MenuPermissionService;
@@ -48,6 +49,7 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.apache.commons.lang3.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -86,6 +88,9 @@ public class AuthServiceImpl implements AuthService {
 
     @Autowired
     private MenuPermissionService menuPermissionService;
+
+    @Autowired
+    private SysRoleRepository sysRoleRepository;
 
     @Autowired
     private ExternalLogService externalLogService;
@@ -176,29 +181,57 @@ public class AuthServiceImpl implements AuthService {
      * @return API resources object
      */
     private Object getApiResourcesByRole(String roleCode, String username) {
+        // 首先验证角色代码是否存在于数据库中
+        if (!validateRoleCodeExists(roleCode)) {
+            log.warn("Invalid role code detected during permission assignment: {}, user: {}", roleCode, username);
+            // 对于不存在的角色代码，返回空权限集合，避免权限泄露
+            return new HashSet<String>();
+        }
+        
         // For super admin, directly set ALL_INTERFACE_RESOURCE permission
         if (RoleCodeConstants.ADMIN.equals(roleCode)) {
             Set<String> adminResources = new HashSet<>();
             adminResources.add(ApiResourceCodeConstants.ALL_INTERFACE_RESOURCE);
+            log.info("Assigning ALL_INTERFACE_RESOURCE permission to super admin: {}", username);
             return adminResources;
         }
         
         // For institution admin, set ALL_INTERFACE_RESOURCE_INSTITUTION permission
+        // This applies to all node types (center/edge/P2P) - called system admin on center/P2P, institution admin on edge
         if (RoleCodeConstants.INSTITUTION_ADMIN.equals(roleCode)) {
             Set<String> institutionAdminResources = new HashSet<>();
             institutionAdminResources.add(ApiResourceCodeConstants.ALL_INTERFACE_RESOURCE_INSTITUTION);
+            
+            String nodeType = envService.isCenter() ? "center" : 
+                             envService.isAutonomy() ? "P2P" : "edge";
+            String adminType = envService.isCenter() || envService.isAutonomy() ? "系统管理员" : "机构管理员";
+            
+            log.info("Assigning ALL_INTERFACE_RESOURCE_INSTITUTION permission to {} on {} node: {}", 
+                adminType, nodeType, username);
+            
             return institutionAdminResources;
-        }
-        
-        // For read-only admin, set ALL_INTERFACE_RESOURCE_READ permission
-        if (RoleCodeConstants.READ_ONLY_ADMIN.equals(roleCode)) {
-            Set<String> readOnlyAdminResources = new HashSet<>();
-            readOnlyAdminResources.add(ApiResourceCodeConstants.ALL_INTERFACE_RESOURCE_READ);
-            return readOnlyAdminResources;
         }
         
         // For other users, use the original hierarchical permission query
         return menuPermissionService.getHierarchicalPermissions(username);
+    }
+
+    /**
+     * 验证角色代码是否存在于数据库中
+     * @param roleCode 角色代码
+     * @return true if role exists, false otherwise
+     */
+    private boolean validateRoleCodeExists(String roleCode) {
+        if (StringUtils.isBlank(roleCode)) {
+            return false;
+        }
+        
+        try {
+            return sysRoleRepository.existsById(roleCode);
+        } catch (Exception e) {
+            log.error("Error validating role code: {}", roleCode, e);
+            return false;
+        }
     }
 
     @Override
@@ -240,6 +273,11 @@ public class AuthServiceImpl implements AuthService {
             cache.put(userName, lockInfo);
             throw SecretpadException.of(AuthErrorCode.USER_PASSWORD_ERROR, String.valueOf(maxAttempts - --failedAttempts));
         }
+        //check user status - if disabled (status=false), throw exception
+        if (Boolean.FALSE.equals(user.getStatus())) {
+            throw SecretpadException.of(AuthErrorCode.USER_IS_DISABLED);
+        }
+        
         //checkPassword success
         if (user.getPasswordHash().equals(passwordHash)) {
             //lock invalid
@@ -266,20 +304,10 @@ public class AuthServiceImpl implements AuthService {
         String roleCode = user.getRoleCode();
         boolean isCenter = envService.isCenter();
         
-        // Modeling engineer can only login on center nodes
+        // Modeling engineer can now login on all node types
         if (RoleCodeConstants.MODELING_ENGINEER.equals(roleCode)) {
-            if (!isCenter) {
-                throw SecretpadException.of(AuthErrorCode.ROLE_LOGIN_RESTRICTED, 
-                    "Modeling engineer can only login on center nodes");
-            }
-        }
-        
-        // Read-only admin can only login on center nodes
-        if (RoleCodeConstants.READ_ONLY_ADMIN.equals(roleCode)) {
-            if (!isCenter) {
-                throw SecretpadException.of(AuthErrorCode.ROLE_LOGIN_RESTRICTED, 
-                    "Read-only admin can only login on center nodes");
-            }
+            log.info("Modeling engineer {} login allowed on platform: {}", 
+                user.getName(), envService.getPlatformType());
         }
         
         // Admin can login anywhere but has additional restrictions

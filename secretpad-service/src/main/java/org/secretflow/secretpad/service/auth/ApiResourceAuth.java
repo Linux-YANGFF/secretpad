@@ -16,8 +16,6 @@
 
 package org.secretflow.secretpad.service.auth;
 
-import org.secretflow.secretpad.common.enums.ApiOperationTypeEnum;
-
 /**
  * Interface of api resource auth check
  *
@@ -33,13 +31,4 @@ public interface ApiResourceAuth {
      * @return boolean
      */
     boolean check(String resourceCode);
-    
-    /**
-     * 检查API资源的操作类型权限
-     *
-     * @param resourceCode 资源代码
-     * @param operationType 操作类型
-     * @return 是否有权限
-     */
-    boolean checkOperationType(String resourceCode, ApiOperationTypeEnum operationType);
 }

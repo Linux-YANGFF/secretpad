@@ -20,7 +20,6 @@ import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -56,4 +55,13 @@ public class UserCreateRequest {
     @NotBlank
     @Schema(description = "user role code")
     private String roleCode;
+
+    @Schema(description = "user description")
+    private String description;
+
+    @Schema(description = "user full name")
+    private String fullName;
+
+    @Schema(description = "user status")
+    private Boolean status;
 }

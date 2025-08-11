@@ -19,24 +19,18 @@ package org.secretflow.secretpad.web.controller;
 import lombok.extern.slf4j.Slf4j;
 import org.secretflow.secretpad.common.annotation.resource.ApiResource;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
-import org.secretflow.secretpad.common.dto.UserContextDTO;
-import org.secretflow.secretpad.common.util.UserContext;
 import org.secretflow.secretpad.service.UserService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.model.auth.UserCreateRequest;
 import org.secretflow.secretpad.service.model.auth.UserUpdatePwdRequest;
+import org.secretflow.secretpad.service.model.auth.UserUpdateRequest;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
-import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
+import org.secretflow.secretpad.service.model.user.UserListVO;
 import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
-import org.secretflow.secretpad.common.errorcode.AuthErrorCode;
-import org.secretflow.secretpad.common.exception.SecretpadException;
-import org.secretflow.secretpad.common.constant.role.RoleCodeConstants;
-import org.secretflow.secretpad.persistence.repository.SysUserPermissionRelRepository;
-import org.secretflow.secretpad.persistence.entity.SysUserPermissionRelDO;
+import org.secretflow.secretpad.common.dto.UserContextDTO;
+import org.secretflow.secretpad.common.util.UserContext;
 
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -62,9 +56,6 @@ public class UserController {
     
     @Autowired
     private EnvService envService;
-    
-    @Autowired
-    private SysUserPermissionRelRepository userPermissionRelRepository;
 
     /**
      * query user info
@@ -84,7 +75,6 @@ public class UserController {
      * @param userUpdatePwdRequest
      * @return {@link SecretPadResponse }<{@link Boolean }>
      */
-
     @PostMapping(value = "/updatePwd")
     @Operation(summary = "修改用户密码", description = "用户修改自己的登录密码")
     @ApiResource(code = ApiResourceCodeConstants.USER_UPDATE_PWD)
@@ -105,7 +95,6 @@ public class UserController {
     @ApiResource(code = ApiResourceCodeConstants.USER_DELETE)
     public SecretPadResponse<Boolean> delete(@RequestBody String userName) {
         userService.delete(userName);
-        userPermissionRelRepository.deleteByUpkUserKey(userName);
         return SecretPadResponse.success(Boolean.TRUE);
     }
 
@@ -121,7 +110,7 @@ public class UserController {
     public SecretPadResponse<Boolean> createUser(@Valid @RequestBody UserCreateRequest userCreateRequest) {
         log.info("Received user create request: {}", userCreateRequest.getName());
         // 验证角色权限
-        validateRolePermission(userCreateRequest.getRoleCode());
+        userService.validateRolePermission(userCreateRequest.getRoleCode());
         log.info("Role permission validated for user: {}, role: {}", userCreateRequest.getName(), userCreateRequest.getRoleCode());
         
         // 自动设置ownerType和ownerId（如果未设置）
@@ -143,55 +132,46 @@ public class UserController {
         log.info("User created successfully: {}", userCreateRequest.getName());
         return SecretPadResponse.success(Boolean.TRUE);
     }
-    
-    /**
-     * 验证角色创建权限
-     * 权限层级：ADMIN（超级管理员）> INSTITUTION_ADMIN（机构管理员）> 其他角色
-     * 1. ADMIN可以创建所有角色用户
-     * 2. INSTITUTION_ADMIN可以创建除ADMIN和INSTITUTION_ADMIN外的其他角色用户
-     * 3. 其他角色只能创建MODELING_ENGINEER用户
-     */
-    private void validateRolePermission(String roleCode) {
-        UserContextDTO currentUser = UserContext.getUser();
-        String userName = currentUser.getName();
-        Set<String> currentUserRoles = getUserRoles(userName);
-        
-        log.info("Current user roles: {}, attempting to create user with role: {}", currentUserRoles, roleCode);
-        
-        // 超级管理员可以创建所有角色用户
-        if (currentUserRoles.contains(RoleCodeConstants.ADMIN)) {
-            log.info("Super admin creating user with role: {}", roleCode);
-            return;
-        }
-        
-        // 机构管理员可以创建除ADMIN和INSTITUTION_ADMIN外的其他角色用户
-        if (currentUserRoles.contains(RoleCodeConstants.INSTITUTION_ADMIN)) {
-            if (RoleCodeConstants.ADMIN.equals(roleCode) || RoleCodeConstants.INSTITUTION_ADMIN.equals(roleCode)) {
-                throw SecretpadException.of(AuthErrorCode.AUTH_FAILED, 
-                    "机构管理员不能创建超级管理员或机构管理员用户");
-            }
-            log.info("Institution admin creating user with role: {}", roleCode);
-            return;
-        }
-        
-        // 其他角色只能创建建模工程师用户
-        if (!RoleCodeConstants.MODELING_ENGINEER.equals(roleCode)) {
-            throw SecretpadException.of(AuthErrorCode.AUTH_FAILED, 
-                "当前用户只能创建建模工程师用户");
-        }
-        log.info("Regular user creating modeling engineer with role: {}", roleCode);
+
+
+    @PostMapping(value = "/centerAccountList")
+    @Operation(summary = "获取中心账户列表", description = "获取中心模式下的账户列表")
+    @ApiResource(code = ApiResourceCodeConstants.USER_LIST)
+    public SecretPadResponse<List<UserListVO>> getCenterAccountList() {
+        List<UserListVO> centerAccounts = userService.getCenterAccountList();
+        return SecretPadResponse.success(centerAccounts);
     }
-    
+
+    @PostMapping(value = "/institutionDeveloperList")
+    @Operation(summary = "获取机构开发者列表", description = "获取机构开发者用户列表")
+    @ApiResource(code = ApiResourceCodeConstants.USER_LIST)
+    public SecretPadResponse<List<UserListVO>> getInstitutionDeveloperList() {
+        List<UserListVO> institutionDevelopers = userService.getInstitutionDeveloperList();
+        return SecretPadResponse.success(institutionDevelopers);
+    }
+
+    @PostMapping(value = "/nodeUserList")
+    @Operation(summary = "获取节点用户列表", description = "获取节点用户列表")
+    @ApiResource(code = ApiResourceCodeConstants.USER_LIST)
+    public SecretPadResponse<List<UserListVO>> getNodeUserList() {
+        List<UserListVO> nodeUsers = userService.getNodeUserList();
+        return SecretPadResponse.success(nodeUsers);
+    }
+
     /**
-     * 获取用户的角色集合
-     * @param userName 用户名
-     * @return 用户角色集合
+     * Update user
+     *
+     * @param userUpdateRequest user update request
+     * @return successful SecretPadResponse
      */
-    private Set<String> getUserRoles(String userName) {
-        List<SysUserPermissionRelDO> userPermissions = userPermissionRelRepository.findByName(userName);
-        return userPermissions.stream()
-                .map(permission -> permission.getUpk().getTargetCode())
-                .collect(Collectors.toSet());
+    @PostMapping(value = "/update")
+    @Operation(summary = "更新用户信息", description = "更新用户的角色、描述、状态和密码")
+    @ApiResource(code = ApiResourceCodeConstants.USER_UPDATE)
+    public SecretPadResponse<Boolean> updateUser(@Valid @RequestBody UserUpdateRequest userUpdateRequest) {
+        log.info("Received user update request: {}", userUpdateRequest.getName());
+        userService.update(userUpdateRequest);
+        log.info("User updated successfully: {}", userUpdateRequest.getName());
+        return SecretPadResponse.success(Boolean.TRUE);
     }
 
 }

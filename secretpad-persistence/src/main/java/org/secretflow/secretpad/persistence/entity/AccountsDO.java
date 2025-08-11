@@ -22,8 +22,6 @@ import org.secretflow.secretpad.persistence.converter.SqliteLocalDateTimeConvert
 import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.Where;
 
 import java.time.LocalDateTime;
 
@@ -41,8 +39,6 @@ import java.time.LocalDateTime;
 @ToString
 @Getter
 @Setter
-@SQLDelete(sql = "update user_accounts set is_deleted = 1 where inst_id = ?")
-@Where(clause = "is_deleted = 0")
 public class AccountsDO extends BaseAggregationRoot<AccountsDO> {
     /**
      * User name
@@ -120,5 +116,140 @@ public class AccountsDO extends BaseAggregationRoot<AccountsDO> {
      */
     @Column(name = "source_node_id")
     private String sourceNodeId;
+
+    /**
+     * user description
+     */
+    @Column(name = "description")
+    private String description;
+
+    /**
+     * user status: true for enabled, false for disabled
+     */
+    @Column(name = "status")
+    private Boolean status;
+
+    /**
+     * user full name
+     */
+    @Column(name = "full_name")
+    private String fullName;
+
+    /**
+     * Factory method to create a new AccountsDO for regular user creation
+     *
+     * @param name user name
+     * @param passwordHash password hash
+     * @param ownerType owner type (CENTER/EDGE)
+     * @param ownerId owner id
+     * @param roleCode role code
+     * @param instId institution id
+     * @param description user description
+     * @param fullName user full name
+     * @param status user status
+     * @return new AccountsDO instance
+     */
+    public static AccountsDO createNewUser(String name, String passwordHash, UserOwnerTypeEnum ownerType,
+                                          String ownerId, String roleCode, String instId,
+                                          String description, String fullName, Boolean status) {
+        AccountsDO account = new AccountsDO();
+        account.setName(name);
+        account.setPasswordHash(passwordHash);
+        account.setOwnerType(ownerType);
+        account.setOwnerId(ownerId);
+        account.setRoleCode(roleCode);
+        account.setInstId(instId != null ? instId : "");
+        account.setDescription(description);
+        account.setFullName(fullName);
+        account.setStatus(status);
+        account.setIsDeleted(false);
+        return account;
+    }
+
+    /**
+     * Factory method to create a new AccountsDO for edge node modeling engineer
+     *
+     * @param name user name
+     * @param passwordHash password hash
+     * @param nodeId node id
+     * @param roleCode role code
+     * @param description user description
+     * @param fullName user full name
+     * @param status user status
+     * @return new AccountsDO instance with edge node specific settings
+     */
+    public static AccountsDO createEdgeNodeUser(String name, String passwordHash, String nodeId,
+                                               String roleCode, String description, String fullName, Boolean status) {
+        AccountsDO account = new AccountsDO();
+        account.setName(name);
+        account.setPasswordHash(passwordHash);
+        account.setOwnerType(UserOwnerTypeEnum.EDGE);
+        account.setOwnerId(nodeId);
+        account.setRoleCode(roleCode);
+        account.setInstId("");
+        account.setSyncToCenter(true);
+        account.setSourceNodeId(nodeId);
+        account.setDescription(description);
+        account.setFullName(fullName);
+        account.setStatus(status);
+        account.setIsDeleted(false);
+        return account;
+    }
+
+    /**
+     * Update existing AccountsDO with new user information (for soft delete restoration)
+     *
+     * @param passwordHash new password hash
+     * @param ownerType new owner type
+     * @param ownerId new owner id
+     * @param roleCode new role code
+     * @param instId new institution id
+     * @param description new description
+     * @param fullName new full name
+     * @param status new status
+     * @return this instance for method chaining
+     */
+    public AccountsDO updateUserInfo(String passwordHash, UserOwnerTypeEnum ownerType, String ownerId,
+                                    String roleCode, String instId, String description, String fullName, Boolean status) {
+        this.setPasswordHash(passwordHash);
+        this.setOwnerType(ownerType);
+        this.setOwnerId(ownerId);
+        this.setRoleCode(roleCode);
+        this.setInstId(instId != null ? instId : "");
+        this.setDescription(description);
+        this.setFullName(fullName);
+        this.setStatus(status);
+        this.setIsDeleted(false);
+        this.setGmtModified(LocalDateTime.now());
+        return this;
+    }
+
+    /**
+     * Update existing AccountsDO with edge node specific settings
+     *
+     * @param passwordHash new password hash
+     * @param nodeId node id
+     * @param roleCode new role code
+     * @param description new description
+     * @param fullName new full name
+     * @param status new status
+     * @return this instance for method chaining
+     */
+    public AccountsDO updateEdgeNodeUserInfo(String passwordHash, String nodeId, String roleCode,
+                                             String description, String fullName, Boolean status) {
+        this.setPasswordHash(passwordHash);
+        this.setOwnerType(UserOwnerTypeEnum.EDGE);
+        this.setOwnerId(nodeId);
+        this.setRoleCode(roleCode);
+        this.setInstId("");
+        this.setSyncToCenter(true);
+        this.setSourceNodeId(nodeId);
+        this.setDescription(description);
+        this.setFullName(fullName);
+        this.setStatus(status);
+        this.setIsDeleted(false);
+        this.setGmtModified(LocalDateTime.now());
+        return this;
+    }
 
 }

@@ -19,6 +19,11 @@ package org.secretflow.secretpad.service;
 import org.secretflow.secretpad.persistence.entity.AccountsDO;
 import org.secretflow.secretpad.service.model.auth.UserCreateRequest;
 import org.secretflow.secretpad.service.model.auth.UserUpdatePwdRequest;
+import org.secretflow.secretpad.service.model.auth.UserUpdateRequest;
+import org.secretflow.secretpad.service.model.user.UserListVO;
+
+import java.util.List;
+import java.util.Set;
 
 /**
  * @author beiwei
@@ -92,4 +97,47 @@ public interface UserService {
      */
 
     AccountsDO findLockedUser();
+
+    /**
+     * Get center account list (owner_type = CENTER)
+     *
+     * @return List of center accounts
+     */
+    List<UserListVO> getCenterAccountList();
+
+    /**
+     * Get institution developer list (owner_type = EDGE and role_code = MODELING_ENGINEER)
+     *
+     * @return List of institution developers
+     */
+    List<UserListVO> getInstitutionDeveloperList();
+
+    /**
+     * Get node user list (all users created on current node)
+     *
+     * @return List of node users
+     */
+    List<UserListVO> getNodeUserList();
+
+    /**
+     * Get user roles by username
+     *
+     * @param userName username
+     * @return Set of role codes
+     */
+    Set<String> getUserRoles(String userName);
+
+    /**
+     * Validate role permission for user creation
+     *
+     * @param roleCode role code to be created
+     */
+    void validateRolePermission(String roleCode);
+
+    /**
+     * Update user information
+     *
+     * @param userUpdateRequest user update request
+     */
+    void update(UserUpdateRequest userUpdateRequest);
 }

@@ -734,7 +734,6 @@ values ('API', 'ENV_GET', 'ENV_GET');
 insert or ignore into sys_resource(resource_type, resource_code, resource_name)
 values ('API', 'USER_UPDATE_PWD', 'USER_UPDATE_PWD');
 
-
 -----------
 --  role --
 insert or ignore into sys_role(role_code, role_name)

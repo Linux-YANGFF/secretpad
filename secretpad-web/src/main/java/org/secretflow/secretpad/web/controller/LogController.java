@@ -2,9 +2,11 @@ package org.secretflow.secretpad.web.controller;
 
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.QuerySysLogsRequest;
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.QuerySysLogsResponse;
+import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.QueryAdminLogsRequest;
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.QueryAdminLogsResponse;
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.service.LogService;
+import org.secretflow.secretpad.common.annotation.resource.ApiResource;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +40,7 @@ public class LogController {
      * @return 日志响应数据
      */
     @PostMapping("/logs")
+    @ApiResource(code = ApiResourceCodeConstants.LOG_SYSTEM)
     public ResponseEntity<?> getLogs(@RequestBody final QuerySysLogsRequest request) {
         try {
             // 设置查询条件，将当前节点ID作为查询条件
@@ -61,6 +64,7 @@ public class LogController {
      * @return 管理员日志响应数据
      */
     @PostMapping("/admin/logs")
+    @ApiResource(code = ApiResourceCodeConstants.LOG_ADMIN)
     public ResponseEntity<?> getAdminLogs(@RequestBody final QueryAdminLogsRequest request) {
         try {
             // 设置查询条件，将当前节点ID作为查询条件

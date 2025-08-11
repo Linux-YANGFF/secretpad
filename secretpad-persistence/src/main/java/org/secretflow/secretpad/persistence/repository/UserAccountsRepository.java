@@ -17,11 +17,13 @@
 package org.secretflow.secretpad.persistence.repository;
 
 import org.secretflow.secretpad.persistence.entity.AccountsDO;
+import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
 
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
+import org.hibernate.annotations.Where;
 
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +34,7 @@ import java.util.Optional;
  * @author : xiaonan.fhn
  * @date 2023/5/25
  */
+@Where(clause = "is_deleted = 0")
 public interface UserAccountsRepository extends BaseRepository<AccountsDO, String> {
 
     /**
@@ -40,9 +43,8 @@ public interface UserAccountsRepository extends BaseRepository<AccountsDO, Strin
      * @param name userName
      * @return user information
      */
-    @Query("from AccountsDO nd where nd.name=:name")
+    @Query("from AccountsDO nd where nd.name=:name and nd.isDeleted = false")
     Optional<AccountsDO> findByName(@Param("name") String name);
-
 
     /**
      * Query user information by ownerId
@@ -50,7 +52,7 @@ public interface UserAccountsRepository extends BaseRepository<AccountsDO, Strin
      * @param ownerId ownerId
      * @return user information
      */
-    @Query("from AccountsDO nd where nd.ownerId=:ownerId")
+    @Query("from AccountsDO nd where nd.ownerId=:ownerId and nd.isDeleted = false")
     List<AccountsDO> findByOwnerId(@Param("ownerId") String ownerId);
 
 
@@ -60,16 +62,42 @@ public interface UserAccountsRepository extends BaseRepository<AccountsDO, Strin
      * @return {@link Optional }<{@link AccountsDO }>
      */
 
-    @Query("from AccountsDO where lockedInvalidTime  is not null order by lockedInvalidTime desc limit 1")
+    @Query("from AccountsDO where lockedInvalidTime  is not null and isDeleted = false order by lockedInvalidTime desc limit 1")
     Optional<AccountsDO> findLockedUser();
 
     /**
-     * Delete user by name
+     * Soft delete user by name (set is_delete = 1)
      *
      * @param name userName
      */
     @Modifying
     @Transactional
-    @Query("delete from AccountsDO where name = :name")
+    @Query("update AccountsDO set isDeleted = true where name = :name")
     void deleteByName(@Param("name") String name);
+
+    /**
+     * Find all users that have been locked and limit 1
+     *
+     * @return {@link Optional }<{@link AccountsDO }>
+     */
+    @Query("from AccountsDO where ownerType = :ownerType and roleCode = :roleCode and isDeleted = false")
+    List<AccountsDO> findByOwnerTypeAndRoleCode(@Param("ownerType") UserOwnerTypeEnum ownerType, @Param("roleCode") String roleCode);
+
+    /**
+     * Find users by owner type
+     *
+     * @param ownerType owner type
+     * @return list of users
+     */
+    @Query("from AccountsDO where ownerType = :ownerType and isDeleted = false")
+    List<AccountsDO> findByOwnerType(@Param("ownerType") UserOwnerTypeEnum ownerType);
+
+    /**
+     * Find all users that have been locked and limit 1
+     *
+     * @return {@link Optional }<{@link AccountsDO }>
+     */
+    @Query("from AccountsDO where ownerType = :ownerType and roleCode = :roleCode and name = :name and isDeleted = false")
+    Optional<AccountsDO> findByOwnerTypeOrderByGmtCreateDesc(@Param("ownerType") UserOwnerTypeEnum ownerType, @Param("roleCode") String roleCode, @Param("name") String name);
+
 }
