@@ -91,7 +91,7 @@ import java.util.stream.Collectors;
  *   <li>Supporting both center/edge and P2P deployment modes</li>
  * </ul>
  *
- * @author SecretFlow Team
+ * @author yangfangfan
  * @since 1.0.0
  */
 @Component
@@ -117,6 +117,10 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
     private static final String P2P_MODE_LOG = "P2P mode: using initiator as voteCounter, initiatorId: {}";
     private static final String VOTE_MESSAGE_GENERATED_LOG = "生成投票消息，voteRequestMessage: {}";
     private static final String MAJOR_NODE_ID_LOG = "majorNodeId: {}";
+    // center node id
+    private final String kusciaSystemNodeId = "kuscia-system";
+    // center node name
+    private final String centerNodeName = "Center Node";
 
     /**
      * Common job callback action data transfer object.
@@ -370,7 +374,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         if (participantNodeInstVOS != null) {
             for (ParticipantNodeInstVO participantNodeInstVO : participantNodeInstVOS) {
                 String initiatorNodeId = participantNodeInstVO.getInitiatorNodeId();
-                if (centerNodeService.isCenterNode(initiatorNodeId) || StringUtils.equals(initiatorNodeId, "kuscia-system")) {
+                if (centerNodeService.isCenterNode(initiatorNodeId) || StringUtils.equals(initiatorNodeId, kusciaSystemNodeId)) {
                     participantNodeInstVO.setInitiatorNodeName(centerNodeService.getCenterNodeName());
                 } else {
                     NodeDO initiatorNode = nodeRepository.findByNodeId(initiatorNodeId);
@@ -386,7 +390,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                     if (inviteeNode == null) {
                         throw SecretpadException.of(NodeErrorCode.NODE_NOT_EXIST_ERROR, inviteeId);
                     }
-                    if (envService.isEdge() || centerNodeService.isCenterNode(inviteeId) || StringUtils.equals(inviteeId, "kuscia-system")) {
+                    if (envService.isEdge() || centerNodeService.isCenterNode(inviteeId) || StringUtils.equals(inviteeId, kusciaSystemNodeId)) {
                         invitee.setInstId(inviteeId);
                         invitee.setInstName(inviteeNode.getName());
                         invitee.setInviteeName(inviteeNode.getName());
@@ -409,7 +413,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         
         String initiatorId = voteRequestBody.getInitiator();
         String initiatorName;
-        if (centerNodeService.isCenterNode(initiatorId) || StringUtils.equals(initiatorId, "kuscia-system")) {
+        if (centerNodeService.isCenterNode(initiatorId) || StringUtils.equals(initiatorId, kusciaSystemNodeId)) {
             initiatorName = centerNodeService.getCenterNodeName();
         } else if (envService.isEdge() || envService.isCenter()){
             NodeDO initiatorNode = nodeRepository.findByNodeId(initiatorId);
@@ -459,9 +463,11 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
             throw SecretpadException.of(VoteErrorCode.VOTE_NOT_EXISTS);
         }
         CommonProjectApprovalConfigDO config = configOptional.get();
+        JobTypeResolver.JobType jobType = jobTypeResolver.determineJobType(config.getProjectId());
         return CommonJobListMessage.builder()
                 .projectId(config.getProjectId())
                 .jobId(config.getJobId())
+                .jobType(jobType.name())
                 .build();
     }
 
@@ -1237,8 +1243,8 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
             for (VoteRequestDO.PartyVoteInfo partyVoteInfo : partyVoteInfos) {
                 NodeDO voteNodeInfo = nodeRepository.findByNodeId(partyVoteInfo.getPartyId());
                 String voteNodeName = voteNodeInfo != null ? voteNodeInfo.getName() : null;
-                if (partyVoteInfo.getPartyId().equals("kuscia-system")) {
-                    voteNodeName = "Center Node";
+                if (partyVoteInfo.getPartyId().equals(kusciaSystemNodeId)) {
+                    voteNodeName = centerNodeName;
                 }
                 PartyVoteStatus partyVoteStatus = PartyVoteStatus.builder()
                         .reason(partyVoteInfo.getReason())

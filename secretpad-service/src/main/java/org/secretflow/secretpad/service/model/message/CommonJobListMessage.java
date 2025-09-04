@@ -23,4 +23,9 @@ public class CommonJobListMessage extends AbstractVoteTypeMessage {
      * 任务ID
      */
     private String jobId;
+
+    /**
+     * 任务类型
+     */
+    private String jobType;
 } 
