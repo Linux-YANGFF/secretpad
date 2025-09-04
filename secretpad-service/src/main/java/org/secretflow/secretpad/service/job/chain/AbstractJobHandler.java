@@ -16,19 +16,8 @@ public abstract class AbstractJobHandler implements Ordered {
      * 执行处理逻辑
      *
      * @param jobId 任务ID
-     * @param projectId 项目ID, 用于区分不同类型的任务
      */
-    public abstract void doHandler(String jobId, String projectId);
-    
-    /**
-     * 兼容旧版本，默认调用新方法
-     * 
-     * @param jobId 任务ID
-     */
-    public void doHandler(String jobId) {
-        // 默认使用PSI项目ID
-        doHandler(jobId, DatatableConstants.PSI_PROJECT_ID);
-    }
+    public abstract void doHandler(String jobId);
 
     /**
      * 设置下一个处理器

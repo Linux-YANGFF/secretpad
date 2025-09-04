@@ -53,5 +53,4 @@ public class SysRoleDO extends BaseAggregationRoot<SysRoleDO> {
      */
     @Column(name = "role_name", length = 64)
     private String roleName;
-
 }

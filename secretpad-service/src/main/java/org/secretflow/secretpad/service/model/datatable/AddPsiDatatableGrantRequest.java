@@ -13,6 +13,10 @@ import java.util.List;
 @Data
 public class AddPsiDatatableGrantRequest {
 
+    @Schema(description = "project id")
+    @NotBlank
+    private String projectId;
+    
     @Schema(description = "project type")
     @NotBlank
     private String projectType; // PSI, MPC等
@@ -46,4 +50,4 @@ public class AddPsiDatatableGrantRequest {
     @Schema(description = "table type")
     @OneOfType(types = {DomainDataConstants.DEFAULT_DATATABLE_TYPE, DomainDataConstants.HTTP_DATATABLE_TYPE})
     private String type = DomainDataConstants.DEFAULT_DATATABLE_TYPE;
-} 
+}

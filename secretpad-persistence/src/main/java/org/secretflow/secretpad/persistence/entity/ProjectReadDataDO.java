@@ -17,6 +17,7 @@
 package org.secretflow.secretpad.persistence.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -79,6 +80,7 @@ public class ProjectReadDataDO extends BaseAggregationRoot {
     @NoArgsConstructor
     @EqualsAndHashCode
     @ToString
+    @Embeddable
     public static class UPK implements Serializable {
         @Serial
         private static final long serialVersionUID = 291568296509217011L;

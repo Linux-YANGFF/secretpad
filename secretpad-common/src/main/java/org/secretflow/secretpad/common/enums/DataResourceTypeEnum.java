@@ -32,29 +32,5 @@ public enum DataResourceTypeEnum {
     /**
      * Project Id
      */
-    PROJECT_ID,
-
-    /**
-     * PSI项目ID
-     */
-    PSI_PROJECT_ID,
-
-    /**
-     * PSI任务ID
-     */
-    PSI_JOB_ID
-    ;
-
-    private final String code;
-    private final String desc;
-
-    DataResourceTypeEnum(String code, String desc) {
-        this.code = code;
-        this.desc = desc;
-    }
-
-    DataResourceTypeEnum() {
-        this.code = null;
-        this.desc = null;
-    }
+    PROJECT_ID
 }

@@ -70,4 +70,15 @@ public interface ProjectDatatableRepository extends BaseRepository<ProjectDatata
      */
     @Query("from ProjectDatatableDO pd where pd.upk.nodeId=:nodeId and pd.upk.datatableId in :datatableIds")
     List<ProjectDatatableDO> authProjectDatatablesByDatatableIds(@Param("nodeId") String nodeId, @Param("datatableIds") List<String> datatableIds);
+
+    /**
+     * Query project datatable unique primary key results by projectId, nodeId and source
+     *
+     * @param projectId target projectId
+     * @param nodeId    target nodeId
+     * @param source    target project datatable source
+     * @return project datatable unique primary key results
+     */
+    @Query("select pd.upk from ProjectDatatableDO pd where pd.upk.projectId=:projectId and pd.upk.nodeId=:nodeId and pd.source=:source")
+    List<ProjectDatatableDO.UPK> findUpkByProjectIdAndNodeId(@Param("projectId") String projectId, @Param("nodeId") String nodeId, @Param("source") ProjectDatatableDO.ProjectDatatableSource source);
 }

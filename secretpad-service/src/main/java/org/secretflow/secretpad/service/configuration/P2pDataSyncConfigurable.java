@@ -28,6 +28,7 @@ import org.secretflow.secretpad.persistence.datasync.rest.p2p.P2pDataSyncRestSer
 import org.secretflow.secretpad.persistence.datasync.rest.p2p.P2pDataSyncRestTemplate;
 import org.secretflow.secretpad.persistence.datasync.rest.p2p.log.P2pRestLog;
 import org.secretflow.secretpad.persistence.datasync.retry.DataSyncRetryTemplate;
+import org.secretflow.secretpad.persistence.util.JobTypeResolver;
 import org.secretflow.secretpad.persistence.datasync.retry.impl.ThrowDataSyncRetry;
 import org.secretflow.secretpad.persistence.datasync.retry.impl.TryDataSyncRetry;
 import org.secretflow.secretpad.persistence.model.DataSyncConfig;
@@ -71,8 +72,8 @@ public class P2pDataSyncConfigurable {
     private String retry;
 
     @Bean("p2pPaddingNodeService")
-    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository, FiDatatableRepository fiDatatableRepository, FiFeatureDatatableRepository fiFeatureDatatableRepository, PsiJobConfigRepository psiJobConfigRepository, CacheManager cacheManager, NodeRepository nodeRepository, FiJobConfigRepository fiJobConfigRepository) {
-        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, fiDatatableRepository, fiFeatureDatatableRepository, psiJobConfigRepository, cacheManager, nodeRepository, fiJobConfigRepository);
+    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, CacheManager cacheManager, NodeRepository nodeRepository, JobTypeResolver jobTypeResolver) {
+        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, cacheManager, nodeRepository, jobTypeResolver);
     }
 
     @Bean
@@ -98,9 +99,8 @@ public class P2pDataSyncConfigurable {
     public AbstractDataSyncProducerTemplate producerTemplate(DataSyncConfig dataSyncConfig,
                                                              DataSyncDataBufferTemplate dataSyncDataBufferTemplate,
                                                              PaddingNodeService p2pPaddingNodeServiceImpl,
-                                                             PsiJobConfigRepository psiJobConfigRepository,
-                                                             FiJobConfigRepository fiJobConfigRepository) {
-        return new P2pDataSyncProducerTemplate(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeServiceImpl, psiJobConfigRepository, fiJobConfigRepository);
+                                                             JobTypeResolver jobTypeResolver) {
+        return new P2pDataSyncProducerTemplate(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeServiceImpl, jobTypeResolver);
     }
 
 
@@ -123,10 +123,7 @@ public class P2pDataSyncConfigurable {
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .filter(P2pRestLog.logRequest())
                 .filter(P2pRestLog.logResponse())
-                //error callback
                 .defaultStatusHandler(HttpStatusCode::isError, clientResponse -> {
-                    // log.info("p2pDataSyncRestService error,{}", clientResponse.statusCode().value());
-                    // return Mono.error(new RuntimeException("p2pDataSyncRestService error " + clientResponse.statusCode().value()));
                     log.error("p2pDataSyncRestService error: {}, path: {}", 
                     clientResponse.statusCode().value(),
                     clientResponse.request().getURI());

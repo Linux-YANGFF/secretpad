@@ -345,4 +345,13 @@ public class ApiResourceCodeConstants {
 
     public static final String LOG_SYSTEM = "LOG_SYSTEM";
 
+    /**
+     * 隐私计算任务列表
+     */
+    public static final String PRIVACY_COMPUTING_TASK_LIST = "PRIVACY_COMPUTING_TASK_LIST";
+    /**
+     * 隐私计算任务详情
+     */
+    public static final String PRIVACY_COMPUTING_TASK_DETAIL = "PRIVACY_COMPUTING_TASK_DETAIL";
+
 }

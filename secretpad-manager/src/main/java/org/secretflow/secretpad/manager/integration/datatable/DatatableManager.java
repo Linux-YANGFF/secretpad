@@ -26,9 +26,12 @@ import org.secretflow.secretpad.common.util.JsonUtils;
 import org.secretflow.secretpad.kuscia.v1alpha1.service.impl.KusciaGrpcClientAdapter;
 import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
 import org.secretflow.secretpad.manager.integration.model.DatatableListDTO;
+import org.secretflow.secretpad.manager.integration.node.AbstractNodeManager;
 import org.secretflow.secretpad.manager.integration.node.SearchTargetNodeManager;
 import org.secretflow.secretpad.persistence.entity.FeatureTableDO;
+import org.secretflow.secretpad.persistence.entity.ProjectDatatableDO;
 import org.secretflow.secretpad.persistence.repository.FeatureTableRepository;
+import org.secretflow.secretpad.persistence.repository.ProjectDatatableRepository;
 
 import org.secretflow.v1alpha1.kusciaapi.Domaindata;
 import org.slf4j.Logger;
@@ -62,15 +65,17 @@ public class DatatableManager extends AbstractDatatableManager {
      */
     private final KusciaGrpcClientAdapter kusciaGrpcClientAdapter;
     private final FeatureTableRepository featureTableRepository;
+    private final ProjectDatatableRepository projectDatatableRepository;
     @Value("${secretpad.platform-type}")
     private String plaformType;
 
     @Value("${secretpad.node-id}")
     private String localNodeId;
 
-    public DatatableManager(KusciaGrpcClientAdapter kusciaGrpcClientAdapter, FeatureTableRepository featureTableRepository) {
+    public DatatableManager(KusciaGrpcClientAdapter kusciaGrpcClientAdapter, FeatureTableRepository featureTableRepository, ProjectDatatableRepository projectDatatableRepository) {
         this.featureTableRepository = featureTableRepository;
         this.kusciaGrpcClientAdapter = kusciaGrpcClientAdapter;
+        this.projectDatatableRepository = projectDatatableRepository;
     }
 
     /**
@@ -206,9 +211,6 @@ public class DatatableManager extends AbstractDatatableManager {
         }
         return domainDataList;
     }
-
-
-
 
     /***
      *  nodes a1 a2 b1 b2 in same project,show all data tables
@@ -445,6 +447,35 @@ public class DatatableManager extends AbstractDatatableManager {
         }
         
         return name;
+    }
+
+    @Override
+    public Map<DatatableDTO.NodeDatatableId, DatatableDTO> findByProjectIds(List<String> projectIds, AbstractNodeManager nodeManager) {
+        List<DatatableDTO.NodeDatatableId> nodeDatatableIds = new ArrayList<>();
+        
+        // 遍历项目ID，只获取IMPORTED类型的数据表
+        for (String projectId : projectIds) {
+            List<ProjectDatatableDO.UPK> importedDatatableUpks = projectDatatableRepository.findUpkByProjectId(
+                projectId, ProjectDatatableDO.ProjectDatatableSource.IMPORTED);
+            for (ProjectDatatableDO.UPK upk : importedDatatableUpks) {
+                String nodeId = nodeManager.getTargetNodeId(upk.getNodeId(), projectId);
+                nodeDatatableIds.add(DatatableDTO.NodeDatatableId.from(
+                    nodeId, 
+                    upk.getDatatableId()
+                ));
+            }
+        }
+        
+        if (nodeDatatableIds.isEmpty()) {
+            return new HashMap<>();
+        }
+        
+        // 直接调用findByIdGroup方法获取数据表详情
+        final List<Domaindata.DomainData> domainDataList = findByIdGroup(nodeDatatableIds, (SearchTargetNodeManager) nodeManager);
+        Map<DatatableDTO.NodeDatatableId, DatatableDTO> result = domainDataList.stream().map(DatatableDTO::fromDomainData)
+                .collect(Collectors.toMap(it -> DatatableDTO.NodeDatatableId.from(it.getNodeId(), it.getDatatableId()), Function.identity()));
+        
+        return result;
     }
 }
 

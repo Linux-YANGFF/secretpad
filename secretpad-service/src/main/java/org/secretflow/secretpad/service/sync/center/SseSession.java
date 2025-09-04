@@ -77,11 +77,14 @@ public class SseSession {
         if (ObjectUtils.isNotEmpty(sseEmitter)) {
             log.info("*** get data sync , sse send to {} , data is  {} ", sessionKey, content);
             try {
+                log.info("here nodeId is {}, action is {}", sessionKey, content.getAction());
                 sseEmitter.send(build);
             } catch (Exception e) {
                 sseEmitter.completeWithError(e);
                 log.warn("sse send data error {}", sessionKey, e);
             }
+        } else {
+            log.warn("Node {} is not connected, cannot send sync data for table: {}", sessionKey, content.getTableName());
         }
     }
 

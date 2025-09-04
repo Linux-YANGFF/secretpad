@@ -13,6 +13,8 @@ import org.secretflow.secretpad.persistence.repository.NodeRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectModelPackRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectModelServiceRepository;
 import org.secretflow.secretpad.service.EnvService;
+import org.secretflow.secretpad.common.util.DeploymentModeUtils;
+import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
 import org.secretflow.secretpad.service.FiServingService;
 import org.secretflow.secretpad.service.constant.JobConstants;
 import org.secretflow.secretpad.service.model.model.PredictModelServingRequest;
@@ -134,6 +136,9 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
     private NodeRepository nodeRepository;
     @Resource
     private EnvService envService;
+    
+    @Value("${secretpad.platform-type:EDGE}")
+    private String platformType;
     
     @Value("${secretpad.gateway}")
     private String kusciaLiteGateway;
@@ -664,14 +669,19 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
 
     /**
      * 确定发起方
+     * 根据部署模式确定任务发起方：
+     * - P2P模式：当前节点实例中的第一个参与方
+     * - 中心化模式：中心节点作为发起方
+     * - 边缘模式：中心节点作为发起方
      */
     private String determineInitiator(List<Serving.ServingParty> servingParties, 
             List<PredictModelServingRequest.PartyConfig> partyConfigs) {
-        return servingParties.stream()
-                .filter(party -> envService.isNodeInCurrentInst(party.getDomainId()))
-                .findFirst()
-                .map(Serving.ServingParty::getDomainId)
-                .orElse(partyConfigs.get(0).getNodeId());
+        return DeploymentModeUtils.determineServingInitiator(
+                PlatformTypeEnum.valueOf(platformType),
+                servingParties,
+                partyConfigs,
+                envService
+        );
     }
 
     /**
@@ -847,4 +857,4 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
         }
         return HTTP_PREFIX + gateway;
     }
-} 
+}

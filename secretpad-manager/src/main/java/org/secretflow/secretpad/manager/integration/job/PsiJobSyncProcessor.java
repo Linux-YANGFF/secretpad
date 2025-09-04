@@ -1,16 +1,14 @@
 package org.secretflow.secretpad.manager.integration.job;
 
 import org.secretflow.secretpad.common.util.ProtoUtils;
-import org.secretflow.secretpad.persistence.entity.FiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
-import org.secretflow.secretpad.persistence.entity.PsiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.PsiProjectJobDO;
-import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
 import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
-import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
 import org.secretflow.secretpad.persistence.repository.PsiProjectJobRepository;
 import org.secretflow.v1alpha1.kusciaapi.Job;
 import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
+import org.secretflow.secretpad.common.util.DeploymentModeUtils;
+import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
 
 import com.google.common.base.Strings;
 import jakarta.annotation.Resource;
@@ -36,17 +34,18 @@ public class PsiJobSyncProcessor {
     @Resource
     private PsiProjectJobRepository psiProjectJobRepository;
     
-    @Resource
-    private PsiJobConfigRepository psiJobConfigRepository;
+
     
     @Resource
     private FiProjectJobRepository fiProjectJobRepository;
     
-    @Resource
-    private FiJobConfigRepository fiJobConfigRepository;
+
     
     @Resource
     private ApplicationEventPublisher eventPublisher;
+    
+    @Value("${secretpad.platform-type:AUTONOMY}")
+    private String platformType;
     
     @Value("${secretpad.node-id:}")
     private String nodeId;
@@ -122,17 +121,10 @@ public class PsiJobSyncProcessor {
             return true;
         }
         
-        // 检查当前节点是否为发起方，只有发起方才处理状态更新
-        Optional<PsiJobConfigDO> configOpt = psiJobConfigRepository.findByJobId(jobId);
-        if (configOpt.isEmpty()) {
-            log.warn("找不到PSI任务配置: jobId={}", jobId);
-            return false;
-        }
-        
-        PsiJobConfigDO config = configOpt.get();
-        if (!nodeId.equals(config.getInitiatorNodeId())) {
-            log.debug("当前节点不是发起方，跳过状态更新: jobId={}, initiator={}, currentNode={}", 
-                jobId, config.getInitiatorNodeId(), nodeId);
+        // 根据部署模式检查是否应该处理状态更新
+        if (!shouldProcessJobStatusUpdate(nodeId, psiJob.getInitiatorNodeId())) {
+            log.debug("当前节点无需处理状态更新: jobId={}, initiator={}, currentNode={}", 
+                jobId, psiJob.getInitiatorNodeId(), nodeId);
             return true;
         }
         
@@ -178,16 +170,10 @@ public class PsiJobSyncProcessor {
         // }
         
         // 检查当前节点是否为发起方，只有发起方才处理状态更新
-        Optional<FiJobConfigDO> configOpt = fiJobConfigRepository.findByJobId(jobId);
-        if (configOpt.isEmpty()) {
-            log.warn("找不到联合预测任务配置: jobId={}", jobId);
-            return false;
-        }
-        
-        FiJobConfigDO config = configOpt.get();
-        if (!nodeId.equals(config.getInitiatorNodeId())) {
+        String initiatorNodeId = fiJob.getInitiatorNodeIdFromParties();
+        if (!nodeId.equals(initiatorNodeId)) {
             log.debug("当前节点不是发起方，跳过状态更新: jobId={}, initiator={}, currentNode={}", 
-                jobId, config.getInitiatorNodeId(), nodeId);
+                jobId, initiatorNodeId, nodeId);
             return true;
         }
         
@@ -445,5 +431,16 @@ public class PsiJobSyncProcessor {
                 log.warn("未知的Kuscia任务状态: {}", kusciaStatus);
                 return CommonJobStatusEnum.PENDING.name();
         }
+    }
+    
+    /**
+     * 根据部署模式判断是否应该处理任务状态更新
+     * @param currentNodeId 当前节点ID
+     * @param initiatorNodeId 发起方节点ID
+     * @return 是否应该处理
+     */
+    private boolean shouldProcessJobStatusUpdate(final String currentNodeId, final String initiatorNodeId) {
+        PlatformTypeEnum platformTypeEnum = PlatformTypeEnum.valueOf(platformType);
+        return DeploymentModeUtils.shouldProcessJobStatusUpdate(platformTypeEnum, currentNodeId, initiatorNodeId);
     }
 }

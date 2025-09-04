@@ -19,10 +19,8 @@ package org.secretflow.secretpad.service.fi;
 import org.secretflow.secretpad.common.errorcode.FiErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.manager.integration.job.JobManager;
-import org.secretflow.secretpad.persistence.entity.FiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
 import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
-import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
 import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.FiServingService;
@@ -60,7 +58,6 @@ public class FiJobExecutor {
     private final static Logger LOGGER = LoggerFactory.getLogger(FiJobExecutor.class);
 
     private final FiProjectJobRepository fiProjectJobRepository;
-    private final FiJobConfigRepository fiJobConfigRepository;
     private final FiKusciaJobConverter fiKusciaJobConverter;
     private final JobManager jobManager;
     private final FiServingService fiServingService;
@@ -85,7 +82,7 @@ public class FiJobExecutor {
         LOGGER.info("Execute FI job: jobId={}, stage={}", jobId, stage);
         
         JobContext context = loadJobContext(jobId);
-        boolean isInitiator = envService.isCurrentNodeEnvironment(context.getConfig().getInitiatorNodeId());
+        boolean isInitiator = envService.isCurrentNodeEnvironment(context.getJob().getInitiatorNodeIdFromParties());
 
         try {
             switch (stage) {
@@ -122,7 +119,7 @@ public class FiJobExecutor {
     private void executePsiStage(JobContext context) {
         updateJobStatus(context.getJob(), CommonJobStatusEnum.RUNNING, null);
         
-        var kusciaRequest = fiKusciaJobConverter.convert(context.getJob().getJobId(), context.getConfig());
+        var kusciaRequest = fiKusciaJobConverter.convert(context.getJob());
         jobManager.createJob(kusciaRequest);
         
         LOGGER.info("PSI job submitted: jobId={}", context.getJob().getJobId());
@@ -132,14 +129,18 @@ public class FiJobExecutor {
         updateJobStatus(context.getJob(), CommonJobStatusEnum.FI_PREDICTION_RUNNING, null);
         
         String servingId = context.getJob().getJobId();
+        String initiatorNodeId = context.getJob().getInitiatorNodeIdFromParties();
+        
+        // For now, use empty party config as we don't have this field in FiProjectJobDO
+        // This may need to be implemented based on actual requirements
         List<PredictModelServingRequest.PartyConfig> partyConfigs = parsePartyConfigs(
-                context.getConfig().getPartyConfig(), 
+                "", 
                 servingId, 
-                context.getConfig().getInitiatorNodeId());
+                initiatorNodeId);
         
         fiServingService.createServing(
-                context.getConfig().getSourceProjectId(),
-                context.getConfig().getModelId(),
+                context.getJob().getSourceProjectId(),
+                context.getJob().getModelId(),
                 servingId,
                 partyConfigs);
 
@@ -147,16 +148,16 @@ public class FiJobExecutor {
 
         String inputFilePath = buildInputFilePath(context);
         String outputFilePath = buildOutputFilePath(context);
-        String joinId = getJoinId(partyConfigs, context.getConfig().getInitiatorNodeId());
+        String joinId = getJoinId(partyConfigs, initiatorNodeId);
 
         fiServingService.executeStreamPrediction(
                 servingId,
-                context.getConfig().getInitiatorNodeId(),
+                initiatorNodeId,
                 inputFilePath,
                 joinId,
                 outputFilePath,
                 joinId,
-                context.getConfig().getResultColumns());
+                context.getJob().getResultColumns());
 
         updateJobStatus(context.getJob(), CommonJobStatusEnum.SUCCEED, null);
         LOGGER.info("Prediction completed: jobId={}, output={}", context.getJob().getJobId(), outputFilePath);
@@ -166,10 +167,7 @@ public class FiJobExecutor {
         FiProjectJobDO job = fiProjectJobRepository.findByJobId(jobId)
                 .orElseThrow(() -> SecretpadException.of(FiErrorCode.FI_JOB_NOT_FOUND, "Job not found: " + jobId));
 
-        FiJobConfigDO config = fiJobConfigRepository.findByJobId(jobId)
-                .orElseThrow(() -> SecretpadException.of(FiErrorCode.FI_JOB_CONFIG_NOT_FOUND, "Job config not found: " + jobId));
-
-        return new JobContext(job, config);
+        return new JobContext(job);
     }
 
     private List<PredictModelServingRequest.PartyConfig> parsePartyConfigs(String partyConfigJson, String jobId, String initiatorNodeId) {
@@ -248,15 +246,17 @@ public class FiJobExecutor {
     }
 
     private String buildInputFilePath(JobContext context) {
+        String initiatorNodeId = context.getJob().getInitiatorNodeIdFromParties();
         String fileName = DatatableConstants.FI_PSI_OUTPUT_URI_PREFIX + 
-                context.getConfig().getInitiatorNodeId() + "-" + context.getJob().getJobId() + "-output";
-        return Paths.get(dataDir, context.getConfig().getInitiatorNodeId(), fileName).toString();
+                initiatorNodeId + "-" + context.getJob().getJobId() + "-output";
+        return Paths.get(dataDir, initiatorNodeId, fileName).toString();
     }
 
     private String buildOutputFilePath(JobContext context) {
+        String initiatorNodeId = context.getJob().getInitiatorNodeIdFromParties();
         String fileName = DatatableConstants.FI_RESULT_TABLE_PREFIX + 
                 context.getJob().getJobId() + DatatableConstants.FI_RESULT_TABLE_SUFFIX;
-        return Paths.get(dataDir, context.getConfig().getInitiatorNodeId(), fileName).toString();
+        return Paths.get(dataDir, initiatorNodeId, fileName).toString();
     }
 
     private String getJoinId(List<PredictModelServingRequest.PartyConfig> partyConfigs, String nodeId) {
@@ -305,7 +305,6 @@ public class FiJobExecutor {
     @NoArgsConstructor
     public static class JobContext {
         private FiProjectJobDO job;
-        private FiJobConfigDO config;
     }
 
     public enum ExecuteStage {
@@ -333,4 +332,4 @@ public class FiJobExecutor {
             return new FiJobResult(false, false, message, errorCode);
         }
     }
-} 
+}

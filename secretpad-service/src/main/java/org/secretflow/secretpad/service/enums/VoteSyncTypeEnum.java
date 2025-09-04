@@ -42,4 +42,8 @@ public enum VoteSyncTypeEnum {
     
     // 通用任务审批配置（PSI/FI任务投票）
     COMMON_PROJECT_APPROVAL_CONFIG,
+    
+    // 项目空间相关投票
+    PROJECT_SPACE,            // 项目空间实体
+    PROJECT_SPACE_NODE,       // 项目空间节点关系
 }

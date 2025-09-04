@@ -112,6 +112,7 @@ public class TeeNodeDatatableManagementDO extends BaseAggregationRoot<TeeNodeDat
     @NoArgsConstructor
     @EqualsAndHashCode
     @ToString
+    @Embeddable
     public static class UPK implements Serializable {
         @Serial
         private static final long serialVersionUID = 291568296509217011L;

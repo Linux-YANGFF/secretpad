@@ -48,6 +48,12 @@ public class AuthProjectVO {
     private String projectId;
 
     /**
+     * Project type
+     */
+    @Schema(description = "project type")
+    private String projectType;
+
+    /**
      * Project name
      */
     @Schema(description = "project name")
@@ -93,6 +99,7 @@ public class AuthProjectVO {
         return pairs.stream().map(
                 it -> new AuthProjectVO(
                         it.getValue1().getProjectId(),
+                        it.getValue1().getProjectType(),
                         it.getValue1().getName(),
                         it.getValue1().getComputeMode(),
                         it.getValue0().getAssociateKey(),

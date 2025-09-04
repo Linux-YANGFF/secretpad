@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,16 +54,10 @@ public class NodeRouteValidationUtils {
     /**
      * 验证节点和路由健康状态
      * 
-     * @param initiatorNodeId 发起方节点ID
-     * @param partnerNodeId 参与方节点ID
+     * @param parties 参与方节点ID集合
      * @throws SecretpadException 如果节点不存在或路由不可用
      */
-    public void verifyNodeAndRouteHealthy(final String initiatorNodeId, final String partnerNodeId) {
-        // 创建参与方集合
-        final Set<String> parties = new HashSet<>();
-        parties.add(initiatorNodeId);
-        parties.add(partnerNodeId);
-        
+    public void verifyNodeAndRouteHealthy(final Set<String> parties) {
         // 如果是自治模式
         if (PlatformTypeEnum.AUTONOMY.name().equals(platformType)) {
             verifyNodesInAutonomyMode(parties);
@@ -70,7 +65,7 @@ public class NodeRouteValidationUtils {
         }
         
         // 中心化模式下的检查
-        verifyNodesInCentralizedMode(initiatorNodeId, partnerNodeId, parties);
+        verifyNodesInCentralizedMode(parties);
     }
     
     /**
@@ -138,8 +133,7 @@ public class NodeRouteValidationUtils {
     /**
      * 验证中心化模式下的节点和路由
      */
-    private void verifyNodesInCentralizedMode(final String initiatorNodeId, final String partnerNodeId, 
-                                            final Set<String> parties) {
+    private void verifyNodesInCentralizedMode(final Set<String> parties) {
         // 检查每个节点是否可用
         parties.forEach(node -> {
             if (!nodeManager.checkNodeReady(node)) {
@@ -149,19 +143,26 @@ public class NodeRouteValidationUtils {
             }
         });
         
-        // 如果是同一个节点，无需检查路由
-        if (initiatorNodeId.equals(partnerNodeId)) {
+        // 如果只有一个节点，无需检查路由
+        if (parties.size() <= 1) {
             return;
         }
         
-        // 检查发起方到参与方的路由
-        if (!nodeRouteManager.checkNodeRouteReady(initiatorNodeId, partnerNodeId, localNodeId)) {
-            throwNodeRouteNotExistsException(initiatorNodeId, partnerNodeId);
-        }
-        
-        // 检查参与方到发起方的路由
-        if (!nodeRouteManager.checkNodeRouteReady(partnerNodeId, initiatorNodeId, localNodeId)) {
-            throwNodeRouteNotExistsException(partnerNodeId, initiatorNodeId);
+        // 检查所有节点对之间的路由
+        final List<String> nodeList = new ArrayList<>(parties);
+        for (int i = 0; i < nodeList.size(); i++) {
+            for (int j = i + 1; j < nodeList.size(); j++) {
+                final String nodeA = nodeList.get(i);
+                final String nodeB = nodeList.get(j);
+                
+                // 检查双向路由
+                if (!nodeRouteManager.checkNodeRouteReady(nodeA, nodeB, localNodeId)) {
+                    throwNodeRouteNotExistsException(nodeA, nodeB);
+                }
+                if (!nodeRouteManager.checkNodeRouteReady(nodeB, nodeA, localNodeId)) {
+                    throwNodeRouteNotExistsException(nodeB, nodeA);
+                }
+            }
         }
     }
     

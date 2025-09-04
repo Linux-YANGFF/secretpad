@@ -27,6 +27,7 @@ import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.ParticipantNodeInstVO;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.CertificateService;
+import org.secretflow.secretpad.service.CenterNodeService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.enums.VoteStatusEnum;
 import org.secretflow.secretpad.service.enums.VoteTypeEnum;
@@ -58,8 +59,8 @@ public class ProjectArchiveHandler extends AbstractAutonomyVoteTypeHandler {
     private final ProjectInstRepository projectInstRepository;
 
 
-    public ProjectArchiveHandler(VoteInviteRepository voteInviteRepository, VoteRequestRepository voteRequestRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, ProjectRepository projectRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, ProjectNodeRepository projectNodeRepository, CertificateService certificateService, NodeManager nodeManager, ProjectInstRepository projectInstRepository) {
-        super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, projectRepository, projectApprovalConfigRepository, nodeManager, certificateService);
+    public ProjectArchiveHandler(VoteInviteRepository voteInviteRepository, VoteRequestRepository voteRequestRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, ProjectRepository projectRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, ProjectNodeRepository projectNodeRepository, CertificateService certificateService, NodeManager nodeManager, ProjectInstRepository projectInstRepository, CenterNodeService centerNodeService) {
+        super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, projectRepository, projectApprovalConfigRepository, nodeManager, certificateService, centerNodeService);
         this.projectNodeRepository = projectNodeRepository;
         this.projectInstRepository = projectInstRepository;
     }

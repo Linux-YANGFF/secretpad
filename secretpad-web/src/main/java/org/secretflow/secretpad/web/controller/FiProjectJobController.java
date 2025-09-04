@@ -55,16 +55,6 @@ public class FiProjectJobController {
     }
     
     /**
-     * 获取联合预测授权数据表列表
-     */
-    @Operation(summary = "获取联合预测授权数据表列表", description = "查询当前节点可用于联合预测的已授权数据表列表，包括数据表的元信息和字段信息")
-    @PostMapping("/datatables")
-    @ApiResource(code = ApiResourceCodeConstants.FI_DATATABLE_LIST)
-    public SecretPadResponse<List<FiListDatatableVO>> listFiProjectDatatables(@Valid @RequestBody FiProjectJobDatatablesRequest request) {
-        return SecretPadResponse.success(fiProjectJobService.listFiProjectDatatables(request));
-    }
-    
-    /**
      * 获取联合预测任务列表
      */
     @Operation(summary = "获取联合预测任务列表", description = "分页查询联合预测任务列表，支持按状态、时间范围等条件筛选，返回任务概要信息")

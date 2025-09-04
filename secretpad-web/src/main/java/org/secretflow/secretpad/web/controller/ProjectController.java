@@ -313,6 +313,21 @@ public class ProjectController {
     }
 
     /**
+     * List project job datatables
+     *
+     * @param request project job datatables request
+     * @return project job datatable view object list
+     */
+    @ResponseBody
+    @PostMapping(value = "/job/datatable/list", consumes = "application/json")
+    @Operation(summary = "获取项目任务数据表列表", description = "查询项目中可用于计算任务的数据表列表，支持PSI和联合学习等场景")
+    @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
+    @ApiResource(code = ApiResourceCodeConstants.PRJ_DATATABLE_GET)
+    public SecretPadResponse<List<ProjectJobDatatableVO>> listProjectJobDatatables(@Valid @RequestBody ProjectJobDatatablesRequest request) {
+        return SecretPadResponse.success(projectService.listProjectJobDatatables(request));
+    }
+
+    /**
      * Update project schema api
      *
      * @param request update project request
@@ -343,79 +358,6 @@ public class ProjectController {
         return SecretPadResponse.success(projectService.getProjectGraphDomainDataSource(request));
     }
 
-    @PostMapping("/datatable/add_psi_auth")
-    @Operation(summary = "添加PSI数据表授权", description = "为PSI项目添加数据表授权，允许其他参与方在PSI计算中使用该数据表")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
-    @ApiResource(code = ApiResourceCodeConstants.PRJ_PSI_ADD_TABLE)
-    public SecretPadResponse<Void> addDatatablePsiToProject(@Valid @RequestBody AddPsiDatatableGrantRequest request) {
-        projectService.addDatatablePsiToProject(request);
-        return SecretPadResponse.success();
-    }
 
-    @PostMapping("/datatable/delete_psi_auth")
-    @Operation(summary = "删除PSI数据表授权", description = "从PSI项目中删除数据表授权，取消其他参与方对该数据表的访问权限")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
-    @ApiResource(code = ApiResourceCodeConstants.PRJ_PSI_DELETE_TABLE)
-    public SecretPadResponse<Void> deleteDatatableFromPsiProject(@Valid @RequestBody DeletePsiDatatableRequest request) {
-        projectService.deleteDatatableFromPsiProject(request);
-        return SecretPadResponse.success();
-    }
-
-    @PostMapping("/datatable/update_psi_auth")
-    @Operation(summary = "更新PSI数据表授权配置", description = "更新PSI项目中数据表的授权配置和字段权限")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
-    @ApiResource(code = ApiResourceCodeConstants.PRJ_PSI_UPDATE_TABLE)
-    public SecretPadResponse<Void> updatePsiDatatableConfig(@Valid @RequestBody AddPsiDatatableGrantRequest request) {
-        projectService.updatePsiDatatableConfig(request);
-        return SecretPadResponse.success();
-    }
-
-    /**
-     * 添加联合预测数据表授权
-     *
-     * @param request 添加请求
-     * @return 响应
-     */
-    @PostMapping("/datatable/add_fi_auth")
-    @Operation(summary = "添加联合预测数据表授权", description = "为联合预测项目添加数据表授权，允许在联合预测任务中使用该数据表")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
-    @ApiResource(code = ApiResourceCodeConstants.FI_DATATABLE_GRANT)
-    public SecretPadResponse<Void> grantDatatableToFiProject(
-            @RequestBody @Valid @Parameter(description = "授权请求") AddFiDatatableGrantRequest request) {
-        projectService.addDatatableFiToProject(request);
-        return SecretPadResponse.success();
-    }
-
-    /**
-     * 从联合预测项目中删除数据表授权
-     *
-     * @param request 删除请求
-     * @return 响应
-     */
-    @PostMapping("/datatable/delete_fi_auth")
-    @Operation(summary = "删除联合预测数据表授权", description = "从联合预测项目中移除数据表授权，取消对该数据表的访问权限")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
-    @ApiResource(code = ApiResourceCodeConstants.FI_DATATABLE_DELETE)
-    public SecretPadResponse<Void> deleteDatatableFromFiProject(
-            @RequestBody @Valid @Parameter(description = "删除请求") DeleteFiDatatableRequest request) {
-        projectService.deleteDatatableFromFiProject(request);
-        return SecretPadResponse.success();
-    }
-
-    /**
-     * 更新联合预测数据表配置
-     *
-     * @param request 更新请求
-     * @return 响应
-     */
-    @PostMapping("/datatable/update_fi_auth")
-    @Operation(summary = "更新联合预测数据表授权配置", description = "更新联合预测项目中数据表的授权配置和字段权限设置")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
-    @ApiResource(code = ApiResourceCodeConstants.FI_DATATABLE_CONFIG_UPDATE)
-    public SecretPadResponse<Void> updateFiDatatableConfig(
-            @RequestBody @Valid @Parameter(description = "更新请求") AddFiDatatableGrantRequest request) {
-        projectService.updateFiDatatableConfig(request);
-        return SecretPadResponse.success();
-    }
 
 }

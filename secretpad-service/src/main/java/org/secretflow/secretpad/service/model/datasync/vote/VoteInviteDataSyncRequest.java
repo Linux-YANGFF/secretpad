@@ -22,6 +22,7 @@ import org.secretflow.secretpad.persistence.entity.VoteInviteDO;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.*;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -90,6 +91,13 @@ public class VoteInviteDataSyncRequest implements ProjectNodesInfo {
     @JsonIgnore
     @Override
     public List<String> getNodeIds() {
-        return null;
+        List<String> nodeIds = new ArrayList<>();
+        if (initiator != null) {
+            nodeIds.add(initiator);
+        }
+        if (votePartitionID != null) {
+            nodeIds.add(votePartitionID);
+        }
+        return nodeIds;
     }
 }

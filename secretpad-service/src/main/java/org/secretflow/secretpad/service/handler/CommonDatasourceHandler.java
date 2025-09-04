@@ -7,9 +7,7 @@ import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.manager.integration.datatable.AbstractDatatableManager;
 import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
 import org.secretflow.secretpad.persistence.entity.ProjectDatatableDO;
-import org.secretflow.secretpad.persistence.entity.CommonDatatableConfigDO;
 import org.secretflow.secretpad.persistence.repository.ProjectDatatableRepository;
-import org.secretflow.secretpad.persistence.repository.CommonDatatableConfigRepository;
 import org.secretflow.secretpad.service.graph.DistDataVO;
 import org.secretflow.secretpad.service.handler.datasource.DatasourceHandler;
 import org.secretflow.secretpad.service.model.datasource.DatasourceListInfoUnAggregate;
@@ -31,7 +29,6 @@ public class CommonDatasourceHandler {
     
     private final AbstractDatatableManager datatableManager;
     private final ProjectDatatableRepository projectDatatableRepository;
-    private final CommonDatatableConfigRepository commonDatatableConfigRepository;
     private final Map<DataSourceTypeEnum, DatasourceHandler> datasourceHandlerMap;
     
     public List<DatasourceListInfoUnAggregate> listDatasources(String nodeId) {
@@ -68,12 +65,7 @@ public class CommonDatasourceHandler {
     public DistData buildDistData(String projectId, String nodeId, String datatableId) {
         DatatableDTO datatableDTO = findDatatable(nodeId, datatableId);
         
-        // For PSI and FI projects, use CommonDatatableConfigDO instead of ProjectDatatableDO
-        if ("PSI".equals(projectId) || "FI".equals(projectId)) {
-            return buildDistDataForPsiFi(nodeId, datatableId, datatableDTO);
-        }
-        
-        // For normal projects, use original logic
+        // Use ProjectDatatableDO for all projects
         List<ProjectDatatableDO> projectDatatables = projectDatatableRepository.findByDatableId(projectId, datatableId);
         if (projectDatatables.isEmpty()) {
             throw SecretpadException.of(DatatableErrorCode.DATATABLE_NOT_EXISTS, 
@@ -89,55 +81,7 @@ public class CommonDatasourceHandler {
         return DistDataVO.fromDatatable(projectDatatable, datatableDTO);
     }
     
-    private DistData buildDistDataForPsiFi(String nodeId, String datatableId, DatatableDTO datatableDTO) {
-        // Try to get configuration from CommonDatatableConfigDO
-        return commonDatatableConfigRepository.findByNodeIdAndDatatableId(nodeId, datatableId)
-                .map(config -> {
-                    // Create a virtual ProjectDatatableDO from CommonDatatableConfigDO
-                    ProjectDatatableDO virtualProjectDatatable = createVirtualProjectDatatable(nodeId, datatableId, config);
-                    return DistDataVO.fromDatatable(virtualProjectDatatable, datatableDTO);
-                })
-                .orElseGet(() -> {
-                    log.warn("No CommonDatatableConfig found for node: {}, datatable: {}, using default", nodeId, datatableId);
-                    // If no config found, create DistData without ProjectDatatableDO
-                    return DistDataVO.fromDatatable(null, datatableDTO);
-                });
-    }
-    
-    private ProjectDatatableDO createVirtualProjectDatatable(String nodeId, String datatableId, CommonDatatableConfigDO config) {
-        // Create a virtual ProjectDatatableDO with minimal required fields
-        ProjectDatatableDO virtual = new ProjectDatatableDO();
-        
-        // Set the primary key
-        ProjectDatatableDO.UPK upk = new ProjectDatatableDO.UPK();
-        upk.setProjectId("PSI"); // Virtual project ID
-        upk.setNodeId(nodeId);
-        upk.setDatatableId(datatableId);
-        virtual.setUpk(upk);
-        
-        // Convert CommonDatatableConfigDO.TableColumnConfig to ProjectDatatableDO.TableColumnConfig
-        if (config.getTableConfigs() != null) {
-            List<ProjectDatatableDO.TableColumnConfig> tableConfigs = config.getTableConfigs().stream()
-                    .map(commonConfig -> {
-                        ProjectDatatableDO.TableColumnConfig tableConfig = new ProjectDatatableDO.TableColumnConfig();
-                        tableConfig.setColName(commonConfig.getColName());
-                        tableConfig.setColType(commonConfig.getColType());
-                        tableConfig.setColComment(commonConfig.getColComment());
-                        tableConfig.setAssociateKey(commonConfig.isAssociateKey());
-                        tableConfig.setGroupKey(commonConfig.isGroupKey());
-                        tableConfig.setLabelKey(commonConfig.isLabelKey());
-                        tableConfig.setProtection(commonConfig.isProtection());
-                        return tableConfig;
-                    })
-                    .collect(Collectors.toList());
-            virtual.setTableConfig(tableConfigs);
-        }
-        
-        // Set other required fields with default values
-        virtual.setSource(ProjectDatatableDO.ProjectDatatableSource.IMPORTED);
-        
-        return virtual;
-    }
+
     
     public DataSourceTypeEnum getDatasourceType(String nodeId, String datatableId) {
         DatatableDTO datatableDTO = findDatatable(nodeId, datatableId);
@@ -172,4 +116,4 @@ public class CommonDatasourceHandler {
                 "Datasource type not supported: " + type);
         }
     }
-} 
+}

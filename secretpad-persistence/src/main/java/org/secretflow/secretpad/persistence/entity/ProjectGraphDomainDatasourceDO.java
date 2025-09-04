@@ -19,6 +19,7 @@ package org.secretflow.secretpad.persistence.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -95,6 +96,7 @@ public class ProjectGraphDomainDatasourceDO extends BaseAggregationRoot<ProjectG
     @ToString
     @EqualsAndHashCode
     @Builder
+    @Embeddable
     public static class UPK implements Serializable {
 
         @Serial

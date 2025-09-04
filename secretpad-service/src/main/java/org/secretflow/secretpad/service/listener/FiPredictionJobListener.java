@@ -1,11 +1,10 @@
 package org.secretflow.secretpad.service.listener;
 
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
-import org.secretflow.secretpad.persistence.entity.FiJobConfigDO;
 import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.fi.FiJobExecutor;
-import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
+import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
@@ -30,7 +29,7 @@ public class FiPredictionJobListener {
     private EnvService envService;
     
     @Autowired
-    private FiJobConfigRepository fiJobConfigRepository;
+    private FiProjectJobRepository fiProjectJobRepository;
     
     /**
      * Handle FI job status change event
@@ -42,12 +41,12 @@ public class FiPredictionJobListener {
         
         log.debug("FI job status changed: jobId={}, toStatus={}", jobId, toStatus);
         
-        FiJobConfigDO jobConfig = fiJobConfigRepository.findByJobId(jobId)
-                .orElseThrow(() -> new RuntimeException("FI job config not found: " + jobId));
+        FiProjectJobDO fiJob = fiProjectJobRepository.findByJobId(jobId)
+                .orElseThrow(() -> new RuntimeException("FI job not found: " + jobId));
         
         // Only process FI_PSI_COMPLETED status and current node is initiator
         if (CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(toStatus) 
-            && envService.isCurrentNodeEnvironment(jobConfig.getInitiatorNodeId())) {
+            && envService.isCurrentNodeEnvironment(fiJob.getInitiatorNodeIdFromParties())) {
             log.info("PSI completed, starting prediction stage: jobId={}", jobId);
             
             try {
@@ -57,4 +56,4 @@ public class FiPredictionJobListener {
             }
         }
     }
-} 
+}

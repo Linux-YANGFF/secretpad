@@ -17,6 +17,7 @@
 package org.secretflow.secretpad.service.handler.vote;
 
 import org.secretflow.secretpad.common.errorcode.InstErrorCode;
+import org.secretflow.secretpad.common.errorcode.NodeErrorCode;
 import org.secretflow.secretpad.common.errorcode.ProjectErrorCode;
 import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
 import org.secretflow.secretpad.common.errorcode.VoteErrorCode;
@@ -27,12 +28,14 @@ import org.secretflow.secretpad.common.util.EncryptUtils;
 import org.secretflow.secretpad.common.util.JsonUtils;
 import org.secretflow.secretpad.manager.integration.node.NodeManager;
 import org.secretflow.secretpad.persistence.entity.InstDO;
+import org.secretflow.secretpad.persistence.entity.NodeDO;
 import org.secretflow.secretpad.persistence.entity.ProjectApprovalConfigDO;
 import org.secretflow.secretpad.persistence.entity.ProjectDO;
 import org.secretflow.secretpad.persistence.entity.VoteRequestDO;
 import org.secretflow.secretpad.persistence.model.ParticipantNodeInstVO;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.CertificateService;
+import org.secretflow.secretpad.service.CenterNodeService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.enums.VoteStatusEnum;
 import org.secretflow.secretpad.service.model.approval.*;
@@ -58,8 +61,8 @@ public abstract class AbstractAutonomyVoteTypeHandler extends AbstractVoteTypeHa
     protected final NodeManager nodeManager;
 
 
-    protected AbstractAutonomyVoteTypeHandler(VoteInviteRepository voteInviteRepository, VoteRequestRepository voteRequestRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, ProjectRepository projectRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, NodeManager nodeManager, CertificateService certificateService) {
-        super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, certificateService, projectRepository);
+    protected AbstractAutonomyVoteTypeHandler(VoteInviteRepository voteInviteRepository, VoteRequestRepository voteRequestRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, ProjectRepository projectRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, NodeManager nodeManager, CertificateService certificateService, CenterNodeService centerNodeService) {
+        super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, certificateService, centerNodeService, projectRepository);
         this.projectApprovalConfigRepository = projectApprovalConfigRepository;
         this.nodeManager = nodeManager;
     }
@@ -88,16 +91,39 @@ public abstract class AbstractAutonomyVoteTypeHandler extends AbstractVoteTypeHa
         //Obtain the corresponding relationship between each node of the created project
         List<ParticipantNodeInstVO> participantNodeInstVOS = projectApprovalConfigDO.getParticipantNodeInfo();
         for (ParticipantNodeInstVO participantNodeInstVO : participantNodeInstVOS) {
-            participantNodeInstVO.setInitiatorNodeName(nodeRepository.findByNodeId(participantNodeInstVO.getInitiatorNodeId()).getName());
-            for (ParticipantNodeInstVO.NodeInstVO invitee : participantNodeInstVO.getInvitees()) {
-                Optional<InstDO> optionalInstDO = instRepository.findById(nodeRepository.findByNodeId(invitee.getInviteeId()).getInstId());
-                if (optionalInstDO.isEmpty()) {
-                    throw SecretpadException.of(InstErrorCode.INST_NOT_EXISTS);
+            // 设置发起方节点名称
+            String initiatorNodeId = participantNodeInstVO.getInitiatorNodeId();
+            if (centerNodeService.isCenterNode(initiatorNodeId)) {
+                participantNodeInstVO.setInitiatorNodeName(centerNodeService.getCenterNodeName());
+            } else {
+                NodeDO initiatorNode = nodeRepository.findByNodeId(initiatorNodeId);
+                if (initiatorNode == null) {
+                    throw SecretpadException.of(NodeErrorCode.NODE_NOT_EXIST_ERROR, initiatorNodeId);
                 }
-                InstDO instDO = optionalInstDO.get();
-                invitee.setInstId(instDO.getInstId());
-                invitee.setInstName(instDO.getName());
-                invitee.setInviteeName(nodeRepository.findByNodeId(invitee.getInviteeId()).getName());
+                participantNodeInstVO.setInitiatorNodeName(initiatorNode.getName());
+            }
+            
+            for (ParticipantNodeInstVO.NodeInstVO invitee : participantNodeInstVO.getInvitees()) {
+                String inviteeId = invitee.getInviteeId();
+                if (centerNodeService.isCenterNode(inviteeId)) {
+                    // 对于中心节点，使用默认的机构信息
+                    invitee.setInstId("center-inst");
+                    invitee.setInstName("Center Institution");
+                    invitee.setInviteeName(centerNodeService.getCenterNodeName());
+                } else {
+                    NodeDO inviteeNode = nodeRepository.findByNodeId(inviteeId);
+                    if (inviteeNode == null) {
+                        throw SecretpadException.of(NodeErrorCode.NODE_NOT_EXIST_ERROR, inviteeId);
+                    }
+                    Optional<InstDO> optionalInstDO = instRepository.findById(inviteeNode.getInstId());
+                    if (optionalInstDO.isEmpty()) {
+                        throw SecretpadException.of(InstErrorCode.INST_NOT_EXISTS);
+                    }
+                    InstDO instDO = optionalInstDO.get();
+                    invitee.setInstId(instDO.getInstId());
+                    invitee.setInstName(instDO.getName());
+                    invitee.setInviteeName(inviteeNode.getName());
+                }
             }
         }
         String projectId = projectApprovalConfigDO.getProjectId();
@@ -135,6 +161,12 @@ public abstract class AbstractAutonomyVoteTypeHandler extends AbstractVoteTypeHa
         List<String> voters = JsonUtils.deepCopyList(allParties, String.class);
         //invitor
         voters.remove(initiatorId);
+        
+        // 如果发起方是中心节点，将其加入投票者列表
+        if (centerNodeService.isCenterNode(initiatorId)) {
+            voters.add(initiatorId);
+        }
+        
         return voters;
     }
 

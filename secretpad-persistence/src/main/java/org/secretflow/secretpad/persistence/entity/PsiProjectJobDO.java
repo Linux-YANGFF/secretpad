@@ -14,6 +14,11 @@ import lombok.*;
 import java.time.LocalDateTime;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.core.type.TypeReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 /**
  * PSI项目任务实体类
@@ -38,6 +43,9 @@ public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
     
     @Column(name = "name", nullable = false)
     private String name;
+
+    @Column(name = "owner_id", nullable = false)
+    private String ownerId;
     
     @Column(name = "description")
     private String description;
@@ -55,11 +63,114 @@ public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
     @Column(name = "finished_time")
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime finishedTime;
+    
+    @Column(name = "parties", nullable = false, columnDefinition = "TEXT")
+    private String parties;
+    
+    @Column(name = "code_name", nullable = false)
+    private String codeName;
+    
+    @Column(name = "node_def")
+    private String nodeDef;
+    
+    @Column(name = "sf_datasource_config")
+    private String sfDatasourceConfig;
+    
+    @Column(name = "attr_paths")
+    private String attrPaths;
+    
+    @Column(name = "attrs")
+    private String attrs;
+    
+    @Column(name = "sf_input_ids")
+    private String sfInputIds;
+    
+    @Column(name = "sf_output_ids")
+    private String sfOutputIds;
+
+    @Column(name = "sf_output_uris")
+    private String sfOutputUris;
+    
+    @Column(name = "receiver_parties")
+    private String receiverParties;
+    
+    @Column(name = "domain", nullable = false)
+    private String domain;
+
+    @Column(name = "version", nullable = false)
+    private String version;
 
     public boolean isFinished() {
         return CommonJobStatusEnum.SUCCEED.name().equals(this.status) || 
                CommonJobStatusEnum.FAILED.name().equals(this.status) || 
                CommonJobStatusEnum.STOPPED.name().equals(this.status);
+    }
+    
+    /**
+     * Parse parties JSON to extract node IDs and table IDs
+     * 
+     * @return Map of nodeId to tableId
+     */
+    @JsonIgnore
+    private Map<String, String> parsePartiesJson() {
+        try {
+            return OBJECT_MAPPER.readValue(parties, new TypeReference<Map<String, String>>() {});
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+    
+    /**
+     * 获取发起方节点ID
+     */
+    @JsonIgnore
+    public String getInitiatorNodeId() {
+        Map<String, String> partiesMap = parsePartiesJson();
+        return partiesMap.keySet().stream().findFirst().orElse(null);
+    }
+    
+    /**
+     * 获取参与方节点ID
+     */
+    @JsonIgnore
+    public String getPartnerNodeId() {
+        Map<String, String> partiesMap = parsePartiesJson();
+        List<String> nodeIds = new ArrayList<>(partiesMap.keySet());
+        return nodeIds.size() > 1 ? nodeIds.get(1) : null;
+    }
+
+    @Override
+    public String getNodeId() {
+        return getInitiatorNodeId();
+    }
+    
+    /**
+     * 获取任务相关的所有节点ID列表
+     */
+    @JsonIgnore
+    public List<String> getNodeIds() {
+        Map<String, String> partiesMap = parsePartiesJson();
+        return new ArrayList<>(partiesMap.keySet());
+    }
+    
+    /**
+     * 获取发起方数据表ID
+     */
+    @JsonIgnore
+    public String getInitiatorDatatableId() {
+        Map<String, String> partiesMap = parsePartiesJson();
+        String initiatorNodeId = getInitiatorNodeId();
+        return initiatorNodeId != null ? partiesMap.get(initiatorNodeId) : null;
+    }
+    
+    /**
+     * 获取参与方数据表ID
+     */
+    @JsonIgnore
+    public String getPartnerDatatableId() {
+        Map<String, String> partiesMap = parsePartiesJson();
+        String partnerNodeId = getPartnerNodeId();
+        return partnerNodeId != null ? partiesMap.get(partnerNodeId) : null;
     }
 
     @Getter

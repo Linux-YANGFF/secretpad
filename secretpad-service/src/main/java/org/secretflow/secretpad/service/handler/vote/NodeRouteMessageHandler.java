@@ -29,6 +29,7 @@ import org.secretflow.secretpad.common.util.UserContext;
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.CertificateService;
+import org.secretflow.secretpad.service.CenterNodeService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.NodeRouterService;
 import org.secretflow.secretpad.service.enums.VoteStatusEnum;
@@ -71,8 +72,8 @@ public class NodeRouteMessageHandler extends AbstractVoteTypeHandler {
     private final NodeRouteRepository nodeRouteRepository;
 
 
-    public NodeRouteMessageHandler(VoteInviteRepository voteInviteRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, NodeRouteAuditConfigRepository nodeRouteAuditConfigRepository, VoteRequestRepository voteRequestRepository, NodeRouterService nodeRouterService, NodeRouteRepository nodeRouteRepository, CertificateService certificateService, ProjectRepository projectRepository) {
-        super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, certificateService, projectRepository);
+    public NodeRouteMessageHandler(VoteInviteRepository voteInviteRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, NodeRouteAuditConfigRepository nodeRouteAuditConfigRepository, VoteRequestRepository voteRequestRepository, NodeRouterService nodeRouterService, NodeRouteRepository nodeRouteRepository, CertificateService certificateService, CenterNodeService centerNodeService, ProjectRepository projectRepository) {
+        super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, certificateService, centerNodeService, projectRepository);
         this.nodeRouteAuditConfigRepository = nodeRouteAuditConfigRepository;
         this.nodeRouterService = nodeRouterService;
         this.nodeRouteRepository = nodeRouteRepository;
@@ -217,7 +218,14 @@ public class NodeRouteMessageHandler extends AbstractVoteTypeHandler {
     protected List<String> getVoters(String nodeID, AbstractVoteConfig voteConfig) {
         NodeRouteVoteConfig nodeRouteVoteConfig = (NodeRouteVoteConfig) voteConfig;
         String desNodeID = nodeRouteVoteConfig.getDesNodeId();
-        return Lists.newArrayList(desNodeID);
+        List<String> voters = Lists.newArrayList(desNodeID);
+        
+        // 如果发起方是中心节点，将其加入投票者列表
+        if (centerNodeService.isCenterNode(nodeID)) {
+            voters.add(nodeID);
+        }
+        
+        return voters;
     }
 
     @Override

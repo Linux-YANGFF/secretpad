@@ -53,6 +53,7 @@ public class CenterDataSyncController {
         @SuppressWarnings(value = {"rawtypes"})
         List<SyncDataDTO> syncDataDTOList = JsonUtils.toJavaList(p, SyncDataDTO.class);
         SseEmitter sseEmitter = sseServer.open(nodeId, syncDataDTOList);
+        log.info("here nodeId is {}, syncDataDTOList is {}", nodeId, syncDataDTOList);
         jpaSyncDataService.syncByLastUpdateTime(nodeId);
         log.debug("CenterDataSyncController sync sseEmitter {}", sseEmitter);
         return sseEmitter;

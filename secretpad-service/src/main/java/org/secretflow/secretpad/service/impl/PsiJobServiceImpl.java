@@ -34,13 +34,14 @@ import org.secretflow.secretpad.service.log.AdminLogParams;
 import org.secretflow.secretpad.service.model.common.JobDetailLogVO;
 import org.secretflow.secretpad.service.model.common.GetJobDetailLogRequest;
 import org.secretflow.secretpad.service.JobLogService;
+import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
+import org.secretflow.secretpad.common.util.DeploymentModeUtils;
 
 import java.io.*;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.function.Function;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -72,21 +73,18 @@ public class PsiJobServiceImpl implements PsiJobService {
     private static final String FILE_SEPARATOR = "/";
 
     /**
-     * PSI任务信息封装类，包含任务和配置信息
+     * PSI任务信息封装类，现在只包含任务信息（配置已合并到任务中）
      */
     private static class PsiJobInfo {
         private final PsiProjectJobDO job;
-        private final PsiJobConfigDO config;
         
         /**
          * 构造函数
          * 
          * @param job PSI任务实体
-         * @param config PSI任务配置
          */
-        public PsiJobInfo(final PsiProjectJobDO job, final PsiJobConfigDO config) {
+        public PsiJobInfo(final PsiProjectJobDO job) {
             this.job = job;
-            this.config = config;
         }
         
         /**
@@ -97,20 +95,10 @@ public class PsiJobServiceImpl implements PsiJobService {
         public PsiProjectJobDO getJob() {
             return job;
         }
-        
-        /**
-         * 获取PSI任务配置
-         * 
-         * @return PSI任务配置
-         */
-        public PsiJobConfigDO getConfig() {
-            return config;
-        }
     }
 
     private final PsiProjectJobRepository psiProjectJobRepository;
-    private final PsiJobConfigRepository psiJobConfigRepository;
-    private final PsiDatatableRepository psiDatatableRepository;
+    private final ProjectDatatableRepository projectDatatableRepository;
     private final NodeRepository nodeRepository;
     private final InstRepository instRepository;
     private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
@@ -139,8 +127,7 @@ public class PsiJobServiceImpl implements PsiJobService {
     // 构造函数注入，推荐方式
     @Autowired
     public PsiJobServiceImpl(final PsiProjectJobRepository psiProjectJobRepository,
-                             final PsiJobConfigRepository psiJobConfigRepository,
-                             final PsiDatatableRepository psiDatatableRepository,
+                             final ProjectDatatableRepository projectDatatableRepository,
                              final NodeRepository nodeRepository,
                              final InstRepository instRepository,
                              final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository,
@@ -154,8 +141,7 @@ public class PsiJobServiceImpl implements PsiJobService {
                              final JobLogService jobLogService,
                              final JobChain psiJobChain) {
         this.psiProjectJobRepository = psiProjectJobRepository;
-        this.psiJobConfigRepository = psiJobConfigRepository;
-        this.psiDatatableRepository = psiDatatableRepository;
+        this.projectDatatableRepository = projectDatatableRepository;
         this.nodeRepository = nodeRepository;
         this.instRepository = instRepository;
         this.commonProjectApprovalConfigRepository = commonProjectApprovalConfigRepository;
@@ -171,58 +157,52 @@ public class PsiJobServiceImpl implements PsiJobService {
    }
 
     /**
-     * 创建PSI隐私求交任务
+     * Create PSI privacy set intersection job
      * 
-     * @param request 创建任务请求参数
-     * @return 创建任务响应结果
-     * @throws SecretpadException 当任务创建失败时抛出
+     * @param request create job request parameters
+     * @return create job response result
+     * @throws SecretpadException when job creation fails
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CreatePsiJobVO createPsiJob(final CreatePsiJobRequest request) {
-        // 1、检查节点和路由健康状态
-        nodeRouteValidationUtils.verifyNodeAndRouteHealthy(request.getInitiatorNodeId(), request.getPartnerNodeId());
-
-        // 1.1、检查任务名称唯一性
-        final String jobName = request.getName();
-        final boolean exists = psiProjectJobRepository.existsByUpk_ProjectIdAndName(DatatableConstants.PSI_PROJECT_ID, jobName);
-        if (exists) {
-            LOGGER.warn("创建PSI任务失败：已存在同名任务 {}", jobName);
-            throw SecretpadException.of(PsiJobErrorCode.DUPLICATE_JOB_NAME, "已存在同名的PSI任务: " + jobName);
+        // Get parties map directly from request
+        Map<String, String> partiesMap = request.getParties();
+        if (partiesMap == null || partiesMap.isEmpty()) {
+            throw SecretpadException.of(PsiJobErrorCode.INVALID_DATA_TABLE_CONFIG, "Parties configuration cannot be empty");
         }
-        // 2、生成任务ID
+
+        if (partiesMap.size() != 2) {
+            throw SecretpadException.of(PsiJobErrorCode.INVALID_DATA_TABLE_CONFIG, "PSI job requires exactly 2 parties");
+        }
+        
+        // Verify node and route health status
+        Set<String> nodeIds = new HashSet<>(partiesMap.keySet());
+        nodeRouteValidationUtils.verifyNodeAndRouteHealthy(nodeIds);
+
+        final boolean exists = psiProjectJobRepository.existsByUpk_ProjectIdAndName(request.getProjectId(), request.getName());
+        if (exists) {
+            LOGGER.warn("Failed to create PSI job: job name already exists {}", request.getName());
+            throw SecretpadException.of(PsiJobErrorCode.DUPLICATE_JOB_NAME, "PSI job with same name already exists: " + request.getName());
+        }
+
         final String jobId = UUIDUtils.random(8);
         
-        // 3、检测数据表是否存在，检测任务参与方是否授权数据给任务发起方
-        checkDataTable(jobId, request.getInitiatorNodeId(), request.getInitiatorDatatableId(), 
-                request.getPartnerNodeId(), request.getPartnerDatatableId());
-
-        // 验证PSI节点定义
+        checkDataTable(request.getProjectId(), partiesMap);
         validatePsiNodeDef(request.getNodeInfo().getNodeDef());
         
-        
         try {
-            // 4、创建并保存PSI任务基本信息
-            final PsiProjectJobDO psiJob = PsiProjectJobDO.builder()
-                    .upk(new PsiProjectJobDO.UPK(jobId, DatatableConstants.PSI_PROJECT_ID))
-                    .name(request.getName())
-                    .description(request.getDescription())
-                    .status(CommonJobStatusEnum.PENDING_APPROVAL.name())
-                    .build();
+            // Build complete PSI job configuration in one step
+            final PsiProjectJobDO psiJob = buildCompletePsiJob(jobId, request, partiesMap);
             
-            // 5、保存PSI任务配置
-            savePsiJobConfig(jobId, request);
+            // Save the complete job configuration once
+            psiProjectJobRepository.save(psiJob);
             
-            // 6、根据部署模式处理数据持久化和同步
-            handlePsiJobPersistence(psiJob);
-            
-            // 7、返回创建结果
             final CreatePsiJobVO createPsiJobVO = CreatePsiJobVO.builder()
                     .jobId(jobId)
                     .name(request.getName())
                     .build();
             
-            // 记录管理日志
             externalLogService.adminLog(
                 "PSI任务创建",
                 "psi_job.create", 
@@ -280,21 +260,7 @@ public class PsiJobServiceImpl implements PsiJobService {
         // 1. 获取所有未删除的任务 Job DOs
         final List<PsiProjectJobDO> allJobDOs = psiProjectJobRepository.findAllByIsDeletedFalse();
 
-        // 2. 获取所有任务对应的 Config DOs
-        final List<String> allJobIds = allJobDOs.stream()
-                .map(job -> job.getUpk().getJobId())
-                .distinct() // 去重
-                .collect(Collectors.toList());
-        Map<String, PsiJobConfigDO> configMap = new HashMap<>();
-        if (!CollectionUtils.isEmpty(allJobIds)) {
-            final List<PsiJobConfigDO> allConfigs = psiJobConfigRepository.findByJobIdIn(allJobIds);
-            configMap = allConfigs.stream()
-                    .filter(config -> !config.getIsDeleted()) // 只保留未删除的配置
-                    .collect(Collectors.toMap(config -> config.getUpk().getJobId(), Function.identity(), (c1, c2) -> c1));
-        }
-
-        // 3. 根据用户类型、请求参数和 Config 信息过滤任务
-        final Map<String, PsiJobConfigDO> finalConfigMap = configMap; // final for lambda
+        // 2. 根据用户类型、请求参数过滤任务
         final List<PsiProjectJobDO> filteredJobs = allJobDOs.stream()
                 .filter(job -> {
                     // 1. 任务名称过滤
@@ -312,28 +278,27 @@ public class PsiJobServiceImpl implements PsiJobService {
                     }
                     
                     // 3. 获取任务配置信息，用于过滤发起方/参与方
-                    final Optional<PsiJobConfigDO> configOpt = psiJobConfigRepository.findByJobId(job.getUpk().getJobId());
-                    if (configOpt.isEmpty() || configOpt.get().getIsDeleted()) {
+                    final List<String> nodeIds = job.getNodeIds();
+                    if (nodeIds.isEmpty()) {
                         return false;
                     }
                     
-                    final PsiJobConfigDO config = configOpt.get();
-                    final String initiatorNodeId = config.getInitiatorNodeId();
-                    final String partnerNodeId = config.getPartnerNodeId();
+                    final String initiatorNodeId = nodeIds.get(0);
+                    final String partnerNodeId = nodeIds.size() > 1 ? nodeIds.get(1) : null;
                     
-                    // 4. 发起方/参与方过滤
+                    // 4. Filter by initiator/partner role
                     if (request.getInitiator() == 1 && request.getPartner() == 0) {
-                        // 只显示我发起的任务
+                        // Show only tasks I initiated
                         return localNodeId.equals(initiatorNodeId);
                     } else if (request.getInitiator() == 0 && request.getPartner() == 1) {
-                        // 只显示我受邀的任务
-                        return localNodeId.equals(partnerNodeId);
+                        // Show only tasks I was invited to
+                        return partnerNodeId != null && localNodeId.equals(partnerNodeId);
                     } else {
-                        // 如果是边缘节点用户，只显示与该节点相关的任务
+                        // For edge node users, show only tasks related to this node
                         if (UserOwnerTypeEnum.EDGE.equals(user.getOwnerType())) {
-                            return localNodeId.equals(initiatorNodeId) || localNodeId.equals(partnerNodeId);
+                            return nodeIds.contains(localNodeId);
                         }
-                        // 否则显示所有任务
+                        // Otherwise show all tasks
                         return true;
                     }
                 })
@@ -358,14 +323,17 @@ public class PsiJobServiceImpl implements PsiJobService {
             // 6. 收集分页后任务需要查询名称的 NodeDatatableId
             final Set<NodeDatatableId> nodeDatatableIdsToFetch = new HashSet<>();
             for (final PsiProjectJobDO job : pagedJobs) {
-                // 再次从 Map 获取 config
-                final PsiJobConfigDO config = finalConfigMap.get(job.getUpk().getJobId());
-                if (config != null) {
-                    if (!StringUtils.isEmpty(config.getInitiatorDatatableId())) {
-                        nodeDatatableIdsToFetch.add(NodeDatatableId.from(localNodeId, config.getInitiatorDatatableId()));
-                    }
-                    if (!StringUtils.isEmpty(config.getPartnerDatatableId())) {
-                        nodeDatatableIdsToFetch.add(NodeDatatableId.from(localNodeId, config.getPartnerDatatableId()));
+                // 直接从job对象获取parties信息
+                if (job.getParties() != null) {
+                    try {
+                        Map<String, String> partiesMap = parsePartiesJson(job.getParties());
+                        for (String tableId : partiesMap.values()) {
+                            if (!StringUtils.isEmpty(tableId)) {
+                                nodeDatatableIdsToFetch.add(NodeDatatableId.from(localNodeId, tableId));
+                            }
+                        }
+                    } catch (Exception e) {
+                        LOGGER.warn("Failed to parse parties JSON for PSI job {}: {}", job.getUpk().getJobId(), e.getMessage());
                     }
                 }
             }
@@ -390,90 +358,6 @@ public class PsiJobServiceImpl implements PsiJobService {
                 .total(filteredJobs.size())
                 .build();
     }
-
-    @Override
-    public List<PsiListDatatableVO> listPsiDatatables(final PsiJobDatatablesRequest request) {
-        final String queryNodeId = request.getNodeId();
-        final String localNodeId = envService.getPlatformNodeId();
-        
-        List<PsiDatatableDO> psiDatatables;
-        
-        // 根据查询的节点ID进行不同的查询逻辑
-        if (localNodeId.equals(queryNodeId)) {
-            // 场景1: 查询本地节点授权给其他节点的数据表
-            psiDatatables = psiDatatableRepository.findByNodeId(queryNodeId);
-        } else {
-            // 场景2: 查询其他节点授权给本地节点的数据表
-            psiDatatables = psiDatatableRepository.findByNodeIdAndGrantNodeId(queryNodeId, localNodeId);
-        }
-        
-        if (CollectionUtils.isEmpty(psiDatatables)) {
-            return Collections.emptyList();
-        }
-        
-        // 收集所有需要查询详情的数据表ID
-        final List<DatatableDTO.NodeDatatableId> modifiedNodeDatatableIds = new ArrayList<>();
-        final Map<String, String> originalNodeIdMap = new HashMap<>(); // 保存表ID到原始节点ID的映射
-        
-        for (final PsiDatatableDO psiDt : psiDatatables) {
-            final String datatableId = psiDt.getUpk().getDatatableId();
-            originalNodeIdMap.put(datatableId, psiDt.getNodeId()); // 保存原始节点ID
-            
-            // 创建新的NodeDatatableId，但使用本地节点ID替代原始节点ID
-            modifiedNodeDatatableIds.add(
-                DatatableDTO.NodeDatatableId.from(localNodeId, datatableId)
-            );
-        }
-        
-        // 直接调用底层方法获取原始的Domain数据，而不是使用Map转换
-        final List<Domaindata.DomainData> domainDataList = datatableManager.findByIdsBase(
-                modifiedNodeDatatableIds, 
-                (currentNodeId, extra) -> currentNodeId // 使用传入的节点ID
-        );
-        
-        if (CollectionUtils.isEmpty(domainDataList)) {
-            LOGGER.warn("没有找到任何数据表详情数据");
-            return Collections.emptyList();
-        }
-        
-        // 直接从domainDataList构建结果，不使用Map转换
-        final List<PsiListDatatableVO> result = new ArrayList<>();
-        final Map<String, Domaindata.DomainData> datatableIdToDomainData = new HashMap<>();
-        
-        // 构建表ID到DomainData的映射
-        for (final Domaindata.DomainData domainData : domainDataList) {
-            datatableIdToDomainData.put(domainData.getDomaindataId(), domainData);
-        }
-        
-        // 遍历原始PSI授权数据，构建结果
-        for (final PsiDatatableDO psiDt : psiDatatables) {
-            final String datatableId = psiDt.getUpk().getDatatableId();
-            final Domaindata.DomainData domainData = datatableIdToDomainData.get(datatableId);
-            
-            if (domainData == null) {
-                LOGGER.warn("无法获取数据表详情: nodeId={}, datatableId={}", psiDt.getNodeId(), datatableId);
-                continue;
-            }
-            
-            // 从DomainData直接构建结果
-            final PsiListDatatableVO vo = PsiListDatatableVO.builder()
-                    .datatableId(datatableId)
-                    .nodeId(psiDt.getNodeId())  // 使用原始节点ID
-                    .grantNodeId(psiDt.getGrantNodeId())
-                    .datatableName(domainData.getName())
-                    .status(domainData.getStatus())
-                    .type(domainData.getType())
-                    .datasourceId(domainData.getDatasourceId())
-                    .datasourceName(getDatasourceName(domainData))
-                    .datasourceType(getDatasourceType(domainData))
-                    .schema(buildSchemaColumns(domainData.getColumnsList()))
-                    .build();
-            
-            result.add(vo);
-        }
-        
-        return result;
-    }
     
     /**
      * 批量查询PSI任务状态
@@ -491,8 +375,7 @@ public class PsiJobServiceImpl implements PsiJobService {
                 new PsiProjectJobDO.UPK(jobId, DatatableConstants.PSI_PROJECT_ID)
             );
 
-            final Optional<PsiJobConfigDO> configOptional = psiJobConfigRepository.findByJobId(jobId);
-            final String domainDataID = "psi-" + configOptional.get().getInitiatorNodeId() + "-" + jobId;
+            final String domainDataID = "psi-" + jobOptional.get().getInitiatorNodeId() + "-" + jobId;
 
             if (jobOptional.isPresent()) {
                 final PsiProjectJobDO jobDO = jobOptional.get();
@@ -680,8 +563,7 @@ public class PsiJobServiceImpl implements PsiJobService {
         final PsiProjectJobDO jobDO = jobOptional.get();
 
         // 检查是否是发起方
-        final Optional<PsiJobConfigDO> configOptional = psiJobConfigRepository.findByJobId(jobId);
-        if (configOptional.isPresent() && !configOptional.get().getInitiatorNodeId().equals(nodeId)) {
+        if (!jobDO.getInitiatorNodeId().equals(nodeId)) {
             throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "只有任务发起方才能删除任务");
         }
 
@@ -693,14 +575,6 @@ public class PsiJobServiceImpl implements PsiJobService {
             jobDO.setIsDeleted(true);
             jobDO.setGmtModified(LocalDateTime.now());
             psiProjectJobRepository.save(jobDO);
-    
-            // 3. 更新任务配置删除状态
-            if (configOptional.isPresent()) {
-                final PsiJobConfigDO configDO = configOptional.get();
-                configDO.setIsDeleted(true);
-                configDO.setGmtModified(LocalDateTime.now());
-                psiJobConfigRepository.save(configDO);
-            }
             
             // 4. 删除相关任务日志
             projectJobLogService.deleteJobLogs(jobId);
@@ -862,19 +736,24 @@ public class PsiJobServiceImpl implements PsiJobService {
     /**
      * 检查数据表权限和有效性
      */
-    private void checkDataTable(final String jobId, final String initiatorNodeId, final String initiatorTableId, 
-                               final String partnerNodeId, final String partnerTableId) {
-        // 检查参与方是否授权数据给发起方
-        Optional<PsiDatatableDO> initiatorTableOpt = psiDatatableRepository.findByDtIdAndNodeIdAndGrandId(partnerTableId, partnerNodeId, initiatorNodeId);
-        if (initiatorTableOpt.isEmpty()) {
-            throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_AUTHORIZED, 
-                "参与方未授权数据表给发起方: 参与方=" + partnerNodeId + ", 发起方=" + initiatorNodeId);
+    private void checkDataTable(final String projectId, final Map<String, String> parties) {
+        // 检查每个参与方的数据表是否在项目中授权
+        for (Map.Entry<String, String> party : parties.entrySet()) {
+            final String nodeId = party.getKey();
+            final String tableId = party.getValue();
+            
+            List<ProjectDatatableDO> tables = projectDatatableRepository.findByDatableId(projectId, tableId);
+            if (tables.isEmpty()) {
+                throw SecretpadException.of(PsiJobErrorCode.DATA_TABLE_NOT_AUTHORIZED, 
+                    "数据表未在项目中授权: 项目=" + projectId + ", 节点=" + nodeId + ", 数据表=" + tableId);
+            }
         }
         
-        // 检查同一数据表是否被用于两个节点
-        if (initiatorTableId.equals(partnerTableId) && initiatorNodeId.equals(partnerNodeId)) {
+        // 检查是否有重复的数据表ID
+        final Set<String> tableIds = new HashSet<>(parties.values());
+        if (tableIds.size() < parties.size()) {
             throw SecretpadException.of(PsiJobErrorCode.INVALID_DATA_TABLE_CONFIG, 
-                "发起方和参与方不能使用同一个数据表");
+                "不能使用重复的数据表");
         }
     }
 
@@ -945,10 +824,45 @@ public class PsiJobServiceImpl implements PsiJobService {
     }
 
     /**
-     * 保存PSI任务配置
+     * Parse parties JSON string to extract node-table mapping
+     * 
+     * @param partiesJson JSON string containing node and table ID mappings
+     * @return Map of node ID to table ID
+     * @throws Exception if JSON parsing fails
      */
-    @SuppressWarnings("unchecked")
-    private void savePsiJobConfig(final String jobId, final CreatePsiJobRequest request) throws Exception {
+    private Map<String, String> parsePartiesJson(final String partiesJson) throws Exception {
+        if (StringUtils.isBlank(partiesJson)) {
+            throw new IllegalArgumentException("Parties JSON cannot be empty");
+        }
+        
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> partiesData = objectMapper.readValue(partiesJson, Map.class);
+            Map<String, String> result = new HashMap<>();
+            
+            for (Map.Entry<String, Object> entry : partiesData.entrySet()) {
+                String nodeId = entry.getKey();
+                if (entry.getValue() instanceof Map) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> nodeData = (Map<String, Object>) entry.getValue();
+                    String tableId = (String) nodeData.get("tableId");
+                    if (tableId != null) {
+                        result.put(nodeId, tableId);
+                    }
+                }
+            }
+            
+            return result;
+        } catch (Exception e) {
+            LOGGER.error("Failed to parse parties JSON: {}", partiesJson, e);
+            throw new Exception("Invalid parties JSON format", e);
+        }
+    }
+
+    /**
+     * Build complete PSI job configuration with all required fields
+     */
+    private PsiProjectJobDO buildCompletePsiJob(final String jobId, final CreatePsiJobRequest request, final Map<String, String> partiesMap) throws Exception {
         final PsiNodeInfo nodeInfo = request.getNodeInfo();
         final PsiNodeInfo.NodeDef nodeDef = nodeInfo.getNodeDef();
         
@@ -956,10 +870,14 @@ public class PsiJobServiceImpl implements PsiJobService {
         final String domain = nodeDef.getDomain();
         final String version = nodeDef.getVersion();
         
+        List<String> nodeIds = new ArrayList<>(partiesMap.keySet());
+        String initiatorNodeId = nodeIds.get(0);
+        String partnerNodeId = nodeIds.get(1);
+        
         // 默认接收方为所有参与节点，如果未指定
         List<String> receiverParties = request.getReceiverParties();
         if (receiverParties == null || receiverParties.isEmpty()) {
-            receiverParties = List.of(request.getInitiatorNodeId(), request.getPartnerNodeId());
+            receiverParties = List.of(initiatorNodeId, partnerNodeId);
         }
         
         // 将收件人列表转为JSON
@@ -977,18 +895,17 @@ public class PsiJobServiceImpl implements PsiJobService {
         final String attrPathsJson = objectMapper.writeValueAsString(nodeDef.getAttrPaths());
         
         // 构建数据源配置
-        final String sfDatasourceConfigJson = buildSfDatasourceConfig(jobId, request);
+        final String sfDatasourceConfigJson = buildSfDatasourceConfig(jobId, request, initiatorNodeId, partnerNodeId);
         
         // 构建输入ID列表 - 这是参与方和发起方的数据表ID
-        final List<String> sfInputIds = List.of(
-            request.getInitiatorDatatableId(),
-            request.getPartnerDatatableId()
-        );
+        String initiatorTableId = partiesMap.get(initiatorNodeId);
+        String partnerTableId = partiesMap.get(partnerNodeId);
+        final List<String> sfInputIds = List.of(initiatorTableId, partnerTableId);
         final String sfInputIdsJson = objectMapper.writeValueAsString(sfInputIds);
         
         // 构建输出ID列表 - 包含结果和报告两种输出
-        final String resultOutputId = "psi-" + request.getInitiatorNodeId() + "-" + jobId + "-result-output";
-        final String reportOutputId = "psi-" + request.getInitiatorNodeId() + "-" + jobId + "-report-output";
+        final String resultOutputId = "psi-" + initiatorNodeId + "-" + jobId + "-result-output";
+        final String reportOutputId = "psi-" + initiatorNodeId + "-" + jobId + "-report-output";
         
         // 构建输出URI列表 - 与输出ID相同，不需要添加.csv后缀
         final List<String> outputIds = Arrays.asList(resultOutputId, reportOutputId);
@@ -997,29 +914,29 @@ public class PsiJobServiceImpl implements PsiJobService {
         final String sfOutputIds = objectMapper.writeValueAsString(outputIds);
         final String sfOutputUris = objectMapper.writeValueAsString(outputUris);
         
-        // 创建并保存配置 - 使用Factory和UPK
-        final PsiJobConfigDO config = PsiJobConfigDO.Factory.newConfig(
-                jobId,
-                request.getInitiatorNodeId(),
-                request.getPartnerNodeId(),
-                request.getInitiatorDatatableId(),
-                request.getPartnerDatatableId(),
-                nodeInfo.getCodeName(),
-                domain,
-                version
-        );
+        // Convert parties Map to JSON string for database storage
+        final String partiesJson = objectMapper.writeValueAsString(partiesMap);
         
-        // 设置其他属性
-        config.setNodeDef(nodeDefJson);
-        config.setSfDatasourceConfig(sfDatasourceConfigJson);
-        config.setAttrPaths(attrPathsJson);
-        config.setAttrs(objectMapper.writeValueAsString(cleanedAttrs));
-        config.setReceiverParties(receiverPartiesJson);
-        config.setSfInputIds(sfInputIdsJson);
-        config.setSfOutputIds(sfOutputIds);
-        config.setSfOutputUris(sfOutputUris);
-                
-        psiJobConfigRepository.save(config);
+        // Build complete PsiProjectJobDO with all required fields
+        return PsiProjectJobDO.builder()
+                .upk(new PsiProjectJobDO.UPK(jobId, request.getProjectId()))
+                .name(request.getName())
+                .description(request.getDescription())
+                .parties(partiesJson)
+                .codeName(nodeInfo.getCodeName())
+                .domain(domain)
+                .version(version)
+                .nodeDef(nodeDefJson)
+                .sfDatasourceConfig(sfDatasourceConfigJson)
+                .attrPaths(attrPathsJson)
+                .attrs(objectMapper.writeValueAsString(cleanedAttrs))
+                .receiverParties(receiverPartiesJson)
+                .sfInputIds(sfInputIdsJson)
+                .sfOutputIds(sfOutputIds)
+                .sfOutputUris(sfOutputUris)
+                .status(CommonJobStatusEnum.PENDING_APPROVAL.name())
+                .ownerId(request.getOwnerId())
+                .build();
     }
 
     /**
@@ -1057,19 +974,19 @@ public class PsiJobServiceImpl implements PsiJobService {
      * 构建数据源配置
      * 格式: {"bob":{"id":"default-data-source"},"alice":{"id":"default-data-source"}}
      */
-    private String buildSfDatasourceConfig(final String jobId, final CreatePsiJobRequest request) throws Exception {
+    private String buildSfDatasourceConfig(final String jobId, final CreatePsiJobRequest request, final String initiatorNodeId, final String partnerNodeId) throws Exception {
         // 构建数据源配置Map
         final Map<String, Map<String, String>> sfDatasourceConfig = new HashMap<>();
         
         // 添加发起方数据源
         final Map<String, String> initiatorSource = new HashMap<>();
         initiatorSource.put("id", KusciaDataSourceConstants.DEFAULT_DATA_SOURCE);
-        sfDatasourceConfig.put(request.getInitiatorNodeId(), initiatorSource);
+        sfDatasourceConfig.put(initiatorNodeId, initiatorSource);
         
         // 添加参与方数据源
         final Map<String, String> partnerSource = new HashMap<>();
         partnerSource.put("id", KusciaDataSourceConstants.DEFAULT_DATA_SOURCE);
-        sfDatasourceConfig.put(request.getPartnerNodeId(), partnerSource);
+        sfDatasourceConfig.put(partnerNodeId, partnerSource);
         
         // 转换为JSON字符串
         return objectMapper.writeValueAsString(sfDatasourceConfig);
@@ -1151,20 +1068,24 @@ public class PsiJobServiceImpl implements PsiJobService {
     private PsiJobListVO.PsiJobItemVO convertToJobItemVO(final PsiProjectJobDO psiJob, final Map<String, String> datatableNameMap) {
         final String jobId = psiJob.getUpk().getJobId();
         
-        // 获取任务配置
-        final Optional<PsiJobConfigDO> configOpt = psiJobConfigRepository.findByJobId(jobId);
-        if (configOpt.isEmpty()) {
-            LOGGER.warn("PSI任务配置不存在: jobId={}", jobId);
-            return null;
+        // 获取参与节点信息
+        final String initiatorNodeId = psiJob.getInitiatorNodeId();
+        final String partnerNodeId = psiJob.getPartnerNodeId();
+        
+        // Parse parties JSON to get table IDs
+        String initiatorDatatableId = null;
+        String partnerDatatableId = null;
+        try {
+            final Map<String, String> partiesMap = parsePartiesJson(psiJob.getParties());
+            initiatorDatatableId = partiesMap.get(initiatorNodeId);
+            partnerDatatableId = partiesMap.get(partnerNodeId);
+        } catch (Exception e) {
+            LOGGER.error("Failed to parse parties JSON for job {}: {}", jobId, e.getMessage());
+            // Fallback to empty values if parsing fails
+            initiatorDatatableId = "";
+            partnerDatatableId = "";
         }
         
-        final PsiJobConfigDO config = configOpt.get();
-        
-        // 获取参与节点信息
-        final String initiatorNodeId = config.getInitiatorNodeId();
-        final String partnerNodeId = config.getPartnerNodeId();
-        final String initiatorDatatableId = config.getInitiatorDatatableId();
-        final String partnerDatatableId = config.getPartnerDatatableId();
         final List<String> nodeIds = Arrays.asList(initiatorNodeId, partnerNodeId);
 
         // --- 获取数据表名称 ---
@@ -1195,17 +1116,33 @@ public class PsiJobServiceImpl implements PsiJobService {
                                         .filter(Objects::nonNull)
                                         .collect(Collectors.toList());
         
-        final List<InstDO> insts = instRepository.findByInstIdIn(instIds);
-        final Map<String, InstDO> instMap = insts.stream()
-                .collect(Collectors.toMap(InstDO::getInstId, inst -> inst));
+        final List<PsiJobListVO.InstVO> instVOs = new ArrayList<>();
+        final Map<String, InstDO> instMap = new HashMap<>();
         
-        // 构建机构VO列表
-        final List<PsiJobListVO.InstVO> instVOs = insts.stream()
-                        .map(inst -> PsiJobListVO.InstVO.builder()
-                                .instId(inst.getInstId())
-                                .instName(inst.getName())
-                                .build())
-                        .collect(Collectors.toList());
+        // Check deployment mode and handle institution information accordingly
+        if (PlatformTypeEnum.CENTER.name().equals(platformType) || PlatformTypeEnum.EDGE.name().equals(platformType)) {
+            // For center/edge deployment, institution info is empty
+            for (String instId : instIds) {
+                instVOs.add(PsiJobListVO.InstVO.builder()
+                        .instId(instId)
+                        .instName("")
+                        .build());
+                LOGGER.debug("Center/Edge deployment mode: using empty inst name for instId={}", instId);
+            }
+        } else {
+            // For P2P deployment, query institution info normally
+            final List<InstDO> insts = instRepository.findByInstIdIn(instIds);
+            instMap.putAll(insts.stream()
+                    .collect(Collectors.toMap(InstDO::getInstId, inst -> inst)));
+            
+            // 构建机构VO列表
+            instVOs.addAll(insts.stream()
+                            .map(inst -> PsiJobListVO.InstVO.builder()
+                                    .instId(inst.getInstId())
+                                    .instName(inst.getName())
+                                    .build())
+                            .collect(Collectors.toList()));
+        }
         
         // 获取投票ID和投票信息
         String voteId = null;
@@ -1225,8 +1162,15 @@ public class PsiJobServiceImpl implements PsiJobService {
                 // 转换投票信息
                 if (partyVoteInfoSet != null) {
                     for (final VoteRequestDO.PartyVoteInfo info : partyVoteInfoSet) {
-                        final InstDO inst = instMap.get(info.getPartyId());
-                        final String partyName = inst != null ? inst.getName() : info.getPartyId();
+                        String partyName;
+                        if (PlatformTypeEnum.CENTER.name().equals(platformType) || PlatformTypeEnum.EDGE.name().equals(platformType)) {
+                            // For center/edge deployment, use empty party name
+                            partyName = "";
+                        } else {
+                            // For P2P deployment, get party name from institution
+                            final InstDO inst = instMap.get(info.getPartyId());
+                            partyName = inst != null ? inst.getName() : info.getPartyId();
+                        }
                         
                         partyVoteInfos.add(PsiJobListVO.PartyVoteInfoVO.builder()
                                 .partyId(info.getPartyId())
@@ -1247,17 +1191,23 @@ public class PsiJobServiceImpl implements PsiJobService {
         for (final NodeDO node : nodes) {
             if (node.getNodeId().equals(initiatorNodeId)) {
                 initiator = node.getInstId();
-                final InstDO initiatorInst = instMap.get(initiator);
-                if (initiatorInst != null) {
-                    initiatorName = initiatorInst.getName();
+                if (PlatformTypeEnum.CENTER.name().equals(platformType) || PlatformTypeEnum.EDGE.name().equals(platformType)) {
+                    // For center/edge deployment, use empty initiator name
+                    initiatorName = "";
+                } else {
+                    // For P2P deployment, get initiator name from institution
+                    final InstDO initiatorInst = instMap.get(initiator);
+                    if (initiatorInst != null) {
+                        initiatorName = initiatorInst.getName();
+                    }
                 }
                 break;
             }
         }
         
         // 获取接收方授权列表
-        final List<String> receiverParties = Arrays.asList(config.getReceiverParties().split(","));
-        final String domainDataID = "psi-" + config.getInitiatorNodeId() + "-" + jobId + "-" + "result-output";
+        final List<String> receiverParties = Arrays.asList(psiJob.getReceiverParties().split(","));
+        final String domainDataID = "psi-" + psiJob.getInitiatorNodeId() + "-" + jobId + "-" + "result-output";
         
         // 构建并返回任务VO
         return PsiJobListVO.PsiJobItemVO.builder()
@@ -1273,7 +1223,7 @@ public class PsiJobServiceImpl implements PsiJobService {
                 .insts(instVOs)
                 .receiverParties(receiverParties)
                 .partyVoteInfos(partyVoteInfos)
-                .nodeDef(config.getNodeDef())
+                .nodeDef(psiJob.getNodeDef())
                 .initiator(initiator)
                 .initiatorName(initiatorName)
                 .error(psiJob.getErrMsg())
@@ -1330,7 +1280,7 @@ public class PsiJobServiceImpl implements PsiJobService {
      * @return 包含任务和配置的信息对象
      */
     private PsiJobInfo getPsiJobInfo(final String jobId) {
-        // 获取任务信息
+        // 获取任务信息（配置已合并到任务中）
         final Optional<PsiProjectJobDO> jobOptional = psiProjectJobRepository.findById(
             new PsiProjectJobDO.UPK(jobId, DatatableConstants.PSI_PROJECT_ID)
         );
@@ -1339,13 +1289,7 @@ public class PsiJobServiceImpl implements PsiJobService {
             throw SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId);
         }
         
-        // 获取任务配置信息
-        final Optional<PsiJobConfigDO> configOptional = psiJobConfigRepository.findByJobId(jobId);
-        if (configOptional.isEmpty()) {
-            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务配置不存在: " + jobId);
-        }
-        
-        return new PsiJobInfo(jobOptional.get(), configOptional.get());
+        return new PsiJobInfo(jobOptional.get());
     }
 
     /**
@@ -1354,7 +1298,7 @@ public class PsiJobServiceImpl implements PsiJobService {
      * @param jobInfo 任务信息
      */
     private void checkCancelPermission(final String requestNodeId, final PsiJobInfo jobInfo) {
-        final String initiatorNodeId = jobInfo.getConfig().getInitiatorNodeId();
+        final String initiatorNodeId = jobInfo.getJob().getInitiatorNodeId();
         
         if (!requestNodeId.equals(initiatorNodeId)) {
             LOGGER.warn("节点[{}]无权取消任务[{}]，只有发起方[{}]才能取消", 
@@ -1451,13 +1395,25 @@ public class PsiJobServiceImpl implements PsiJobService {
      * @param jobInfo 任务信息
      */
     private void checkInitiatorPermission(final String requestNodeId, final PsiJobInfo jobInfo) {
-        final String initiatorNodeId = jobInfo.getConfig().getInitiatorNodeId();
+        final String initiatorNodeId = jobInfo.getJob().getInitiatorNodeId();
         
-        if (!requestNodeId.equals(initiatorNodeId)) {
-            LOGGER.warn("节点[{}]无权操作任务[{}]，只有发起方[{}]才能操作", 
-                    requestNodeId, jobInfo.getJob().getUpk().getJobId(), initiatorNodeId);
-            throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "只有任务发起方才能操作该任务");
+        // 根据部署模式判断权限
+        if (!hasJobOperationPermission(requestNodeId, initiatorNodeId)) {
+            LOGGER.warn("节点[{}]无权操作任务[{}]，发起方[{}]，平台类型[{}]", 
+                    requestNodeId, jobInfo.getJob().getUpk().getJobId(), initiatorNodeId, envService.getPlatformType());
+            throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "无权操作该任务");
         }
+    }
+    
+    /**
+     * Check if current node has job operation permission based on deployment mode
+     * @param requestNodeId requesting node ID
+     * @param initiatorNodeId job initiator node ID
+     * @return true if has permission, false otherwise
+     */
+    private boolean hasJobOperationPermission(final String requestNodeId, final String initiatorNodeId) {
+        PlatformTypeEnum platformTypeEnum = PlatformTypeEnum.valueOf(platformType);
+        return DeploymentModeUtils.hasJobOperationPermission(platformTypeEnum, requestNodeId, initiatorNodeId);
     }
 
     /**
@@ -1568,10 +1524,43 @@ public class PsiJobServiceImpl implements PsiJobService {
     }
 
     /**
-     * 处理任务操作过程中的异常
-     * @param jobId 任务ID
-     * @param e 捕获的异常
-     * @param operation 操作名称
+     * Job operation error code mapping strategy
+     */
+    private enum JobOperationErrorMapping {
+        STOP("停止", JobErrorCode.JOB_STOP_ERROR),
+        RESTART("重启", JobErrorCode.JOB_RESTART_ERROR);
+        
+        private final String operation;
+        private final JobErrorCode errorCode;
+        
+        JobOperationErrorMapping(String operation, JobErrorCode errorCode) {
+            this.operation = operation;
+            this.errorCode = errorCode;
+        }
+        
+        /**
+         * Get error code by operation type
+         * 
+         * @param operation operation type
+         * @return corresponding error code
+         */
+        public static JobErrorCode getErrorCode(String operation) {
+            for (JobOperationErrorMapping mapping : values()) {
+                if (mapping.operation.equals(operation)) {
+                    return mapping.errorCode;
+                }
+            }
+            return JobErrorCode.JOB_OPERATION_ERROR;
+        }
+    }
+    
+    /**
+     * Handle job operation exception with appropriate error code mapping
+     * 
+     * @param jobId job identifier
+     * @param e exception that occurred
+     * @param operation operation type that failed
+     * @throws SecretpadException wrapped exception with appropriate error code
      */
     private void handleJobOperationException(final String jobId, final Exception e, final String operation) {
         LOGGER.error("{}任务[{}]失败", operation, jobId, e);
@@ -1581,15 +1570,8 @@ public class PsiJobServiceImpl implements PsiJobService {
             throw (SecretpadException) e;
         }
         
-        // 根据操作类型选择错误码
-        JobErrorCode errorCode;
-        if ("停止".equals(operation)) {
-            errorCode = JobErrorCode.JOB_STOP_ERROR;
-        } else if ("重启".equals(operation)) {
-            errorCode = JobErrorCode.JOB_RESTART_ERROR;
-        } else {
-            errorCode = JobErrorCode.JOB_OPERATION_ERROR;
-        }
+        // 使用枚举映射获取错误码
+        JobErrorCode errorCode = JobOperationErrorMapping.getErrorCode(operation);
         
         throw SecretpadException.of(errorCode, operation + "任务失败: " + e.getMessage());
     }
@@ -1623,18 +1605,6 @@ public class PsiJobServiceImpl implements PsiJobService {
     }
     
     /**
-     * 根据部署模式处理PSI任务的数据持久化和同步
-     */
-    private void handlePsiJobPersistence(final PsiProjectJobDO psiJob) {
-        // 所有模式都直接保存到数据库，数据同步由JPA框架的EntityChangeListener自动处理
-        // PsiProjectJobDO已在data.sync配置中，会自动通过CenterDataSyncProducerTemplate进行同步
-        // 不需要手动调用投票同步机制
-        psiProjectJobRepository.save(psiJob);
-        LOGGER.debug("PSI任务已保存: jobId={}, platformType={}", 
-                psiJob.getUpk().getJobId(), envService.getPlatformType());
-    }
-    
-    /**
      * 根据部署模式处理PSI任务状态变更的同步
      */
     private void handlePsiJobStatusSync(final PsiProjectJobDO psiJob, final String operation) {
@@ -1644,4 +1614,4 @@ public class PsiJobServiceImpl implements PsiJobService {
         LOGGER.debug("PSI任务状态变更将自动同步: jobId={}, operation={}, platformType={}", 
                 psiJob.getUpk().getJobId(), operation, envService.getPlatformType());
     }
-} 
+}

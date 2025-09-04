@@ -129,27 +129,32 @@ public class MenuPermissionServiceImpl implements MenuPermissionService {
             return true;
         }
 
-        // Check if user has parent menu permissions
+        // Check if user has parent menu permissions recursively
         initializeCacheIfNeeded();
-        SysResourceDO apiResource = resourceCache.get(apiCode);
-        if (apiResource == null) {
+        return hasParentPermission(apiCode, effectivePermissions);
+    }
+
+    /**
+     * Recursively check if user has permission through parent hierarchy
+     * @param resourceCode the resource code to check
+     * @param effectivePermissions user's effective permissions
+     * @return true if user has permission through parent hierarchy
+     */
+    private boolean hasParentPermission(String resourceCode, Set<String> effectivePermissions) {
+        SysResourceDO resource = resourceCache.get(resourceCode);
+        if (resource == null || resource.getParentId() == null) {
             return false;
         }
 
-        // Check second-level menu permission
-        if (apiResource.getParentId() != null) {
-            if (effectivePermissions.contains(apiResource.getParentId())) {
-                return true;
-            }
-
-            // Check first-level menu permission
-            SysResourceDO secondLevelMenu = resourceCache.get(apiResource.getParentId());
-            if (secondLevelMenu != null && secondLevelMenu.getParentId() != null) {
-                return effectivePermissions.contains(secondLevelMenu.getParentId());
-            }
+        String parentId = resource.getParentId();
+        
+        // Check if user has direct permission to parent
+        if (effectivePermissions.contains(parentId)) {
+            return true;
         }
 
-        return false;
+        // Recursively check parent's parent
+        return hasParentPermission(parentId, effectivePermissions);
     }
 
     @Override

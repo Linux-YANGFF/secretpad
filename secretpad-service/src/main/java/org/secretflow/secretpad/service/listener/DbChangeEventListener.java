@@ -23,7 +23,6 @@ import org.secretflow.secretpad.persistence.entity.FeatureTableDO;
 import org.secretflow.secretpad.persistence.entity.NodeDO;
 import org.secretflow.secretpad.persistence.entity.ProjectFeatureTableDO;
 import org.secretflow.secretpad.persistence.entity.ProjectNodesInfo;
-import org.secretflow.secretpad.persistence.entity.PsiFeatureDatatableDO;
 import org.secretflow.secretpad.persistence.repository.FeatureTableRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectNodeRepository;
 import org.secretflow.secretpad.service.sync.center.SseSession;
@@ -58,8 +57,10 @@ public class DbChangeEventListener {
     private void sync(EntityChangeListener.DbChangeEvent event) {
         // 添加空值检查
         if (event == null) {
+            log.warn("Received null DbChangeEvent, skipping processing");
             return; // 直接返回，不处理空事件
         }
+        
         if (event.getSource() instanceof NodeDO) {
             log.debug("*** get data sync , filter {} will be send", SseSession.sessionMap.keySet());
             SseSession.sendAll(SyncDataDTO.builder()
@@ -76,22 +77,7 @@ public class DbChangeEventListener {
             }
             ((ProjectFeatureTableDO) r).setFeatureTable(featureTableDOOptional.get());
         }
-        if (event.getSource() instanceof PsiFeatureDatatableDO) {
-            PsiFeatureDatatableDO psiFeatureTable = (PsiFeatureDatatableDO) event.getSource();
-            Optional<FeatureTableDO> featureTableDOOptional = featureTableRepository.findById(
-                new FeatureTableDO.UPK(
-                    psiFeatureTable.getFeatureTableId(),
-                    psiFeatureTable.getNodeId(),
-                    psiFeatureTable.getDatasourceId()
-                )
-            );
-            if (featureTableDOOptional.isEmpty()) {
-                log.warn("psi featureTableDOOptional is empty");
-                return;
-            }
-            // 设置特征表信息
-            ((PsiFeatureDatatableDO) psiFeatureTable).setFeatureTable(featureTableDOOptional.get());
-        }
+        // Removed PsiFeatureDatatableDO handling as this entity has been deprecated
         if (event.getSource() instanceof NodeDO) {
             log.debug("*** get data sync , filter {} will be send", SseSession.sessionMap.keySet());
             SseSession.sendAll(SyncDataDTO.builder()
@@ -101,6 +87,7 @@ public class DbChangeEventListener {
             return;
         }
         List<String> nodeIds = event.getNodeIds();
+        log.info("here nodeIds is {}, action is {}", nodeIds, event.getAction());
         log.debug("*** before {} will be send to {}", event, nodeIds);
         if (CollectionUtils.isEmpty(nodeIds)) {
             nodeIds = new ArrayList<>();
@@ -120,6 +107,7 @@ public class DbChangeEventListener {
                 syncDataDTOList.forEach(s -> {
                     if (s.getTableName().equals(event.getDType())) {
                         try {
+                            log.info("here nodeId is {}, action is {}", n, event.getAction());
                             SseSession.send(n, SyncDataDTO.builder()
                                     .tableName(event.getDType())
                                     .action(event.getAction())

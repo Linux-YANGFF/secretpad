@@ -29,6 +29,7 @@ import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.ParticipantNodeInstVO;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.CertificateService;
+import org.secretflow.secretpad.service.CenterNodeService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.InstService;
 import org.secretflow.secretpad.service.enums.VoteTypeEnum;
@@ -64,8 +65,8 @@ public class ProjectCreateMessageHandler extends AbstractAutonomyVoteTypeHandler
     private final InstService instService;
 
 
-    public ProjectCreateMessageHandler(VoteInviteRepository voteInviteRepository, VoteRequestRepository voteRequestRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, ProjectApprovalConfigRepository projectApprovalConfigRepository, ProjectRepository projectRepository, CertificateService certificateService, NodeManager nodeManager, ProjectNodeRepository projectNodeRepository, ProjectInstRepository projectInstRepository, CacheManager cacheManager, InstService instService) {
-        super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, projectRepository, projectApprovalConfigRepository, nodeManager, certificateService);
+    public ProjectCreateMessageHandler(VoteInviteRepository voteInviteRepository, VoteRequestRepository voteRequestRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, ProjectApprovalConfigRepository projectApprovalConfigRepository, ProjectRepository projectRepository, CertificateService certificateService, NodeManager nodeManager, ProjectNodeRepository projectNodeRepository, ProjectInstRepository projectInstRepository, CacheManager cacheManager, InstService instService, CenterNodeService centerNodeService) {
+        super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, projectRepository, projectApprovalConfigRepository, nodeManager, certificateService, centerNodeService);
         this.projectNodeRepository = projectNodeRepository;
         this.projectInstRepository = projectInstRepository;
         this.cacheManager = cacheManager;

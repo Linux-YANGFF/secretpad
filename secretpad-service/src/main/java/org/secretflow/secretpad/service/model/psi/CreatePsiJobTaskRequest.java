@@ -5,8 +5,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.List;
-
 @Data
 @Builder
 @NoArgsConstructor
@@ -23,24 +21,9 @@ public class CreatePsiJobTaskRequest {
     private String description;
     
     /**
-     * 发起方节点ID
+     * 参与方信息（JSON格式：{"nodeId1":"tableId1","nodeId2":"tableId2"}）
      */
-    private String initiatorNodeId;
-    
-    /**
-     * 参与方节点ID
-     */
-    private String partnerNodeId;
-    
-    /**
-     * 发起方数据表ID
-     */
-    private String initiatorDatatableId;
-    
-    /**
-     * 参与方数据表ID
-     */
-    private String partnerDatatableId;
+    private String parties;
     
     /**
      * 接收方列表（JSON数组）

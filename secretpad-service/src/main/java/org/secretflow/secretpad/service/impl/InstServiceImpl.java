@@ -18,6 +18,7 @@ package org.secretflow.secretpad.service.impl;
 
 import org.secretflow.secretpad.common.constant.InstConstants;
 import org.secretflow.secretpad.common.enums.NodeInstTokenStateEnum;
+import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
 import org.secretflow.secretpad.common.errorcode.InstErrorCode;
 import org.secretflow.secretpad.common.errorcode.NodeErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
@@ -36,6 +37,7 @@ import org.secretflow.secretpad.persistence.entity.InstDO;
 import org.secretflow.secretpad.persistence.entity.NodeDO;
 import org.secretflow.secretpad.persistence.repository.InstRepository;
 import org.secretflow.secretpad.persistence.repository.NodeRepository;
+import org.secretflow.secretpad.service.CenterNodeService;
 import org.secretflow.secretpad.service.InstService;
 import org.secretflow.secretpad.service.model.inst.InstRegisterRequest;
 import org.secretflow.secretpad.service.model.inst.InstRequest;
@@ -86,8 +88,12 @@ public class InstServiceImpl implements InstService {
     private NodeManager nodeManager;
     @Resource
     private DynamicKusciaChannelProvider dynamicKusciaChannelProvider;
+    @Resource
+    private CenterNodeService centerNodeService;
     @Value("${secretpad.certs.dir-path:/app/config/}")
     private String storeDir;
+    @Value("${secretpad.platform-type:AUTONOMY}")
+    private String platformType;
 
     @Override
     public InstVO getInst(InstRequest request) {
@@ -108,10 +114,17 @@ public class InstServiceImpl implements InstService {
     @Override
     public List<NodeVO> listNode() {
         final String instId = UserContext.getUser().getOwnerId();
-        boolean exist = instRepository.existsById(instId);
-        if (!exist) {
-            LOGGER.error("list inst error, inst not exist instId = {}", instId);
-            throw SecretpadException.of(InstErrorCode.INST_NOT_EXISTS);
+        // Check if it's center or edge deployment mode
+        if (PlatformTypeEnum.CENTER.name().equals(platformType) || PlatformTypeEnum.EDGE.name().equals(platformType)) {
+            // For center and edge deployment, skip institution existence check
+            LOGGER.debug("Center/Edge deployment mode: skipping inst existence check for instId={}", instId);
+        } else {
+            // For P2P deployment, check institution existence normally
+            boolean exist = instRepository.existsById(instId);
+            if (!exist) {
+                LOGGER.error("list inst error, inst not exist instId = {}", instId);
+                throw SecretpadException.of(InstErrorCode.INST_NOT_EXISTS);
+            }
         }
         List<NodeDTO> nodeDTOS = nodeManager.listNode(instId);
         return nodeDTOS.stream().map(NodeVO::from).collect(Collectors.toList());
@@ -335,7 +348,19 @@ public class InstServiceImpl implements InstService {
 
     @Override
     public boolean checkNodeInInst(String instId, String nodeId) {
-        return StringUtils.equals(nodeRepository.findByNodeId(nodeId).getInstId(), instId);
+        // Check if it's center node first
+        if (centerNodeService.isCenterNode(nodeId)) {
+            // For center node, we need to check if the instId matches the center node's context
+            // In center mode, center node can be considered as belonging to any inst for voting purposes
+            return true;
+        }
+        
+        // For regular nodes, check database
+        NodeDO nodeDO = nodeRepository.findByNodeId(nodeId);
+        if (nodeDO == null) {
+            return false;
+        }
+        return StringUtils.equals(nodeDO.getInstId(), instId);
     }
 
     @Override

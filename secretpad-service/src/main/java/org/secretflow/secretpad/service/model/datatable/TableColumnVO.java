@@ -51,6 +51,33 @@ public class TableColumnVO {
     private String colComment;
 
     /**
+     * Set column name
+     *
+     * @param colName column name
+     */
+    public void setColName(String colName) {
+        this.colName = colName;
+    }
+
+    /**
+     * Set column type
+     *
+     * @param colType column type
+     */
+    public void setColType(String colType) {
+        this.colType = colType;
+    }
+
+    /**
+     * Set column comment
+     *
+     * @param colComment column comment
+     */
+    public void setColComment(String colComment) {
+        this.colComment = colComment;
+    }
+
+    /**
      * Convert table column view object from table column
      *
      * @param column table column

@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Create psi job request
@@ -22,6 +23,21 @@ import java.util.List;
 @NoArgsConstructor
 @Builder
 public class CreatePsiJobRequest {
+
+    /**
+     * 项目ID
+     */
+    @Schema(description = "project id")
+    @NotBlank(message = "项目ID不能为空")
+    private String projectId;
+
+    /**
+     * 任务创建者ID
+     */
+    @Schema(description = "owner id")
+    @NotBlank(message = "任务创建者ID不能为空")
+    private String ownerId;
+
     /**
      * 任务名称
      */
@@ -36,32 +52,12 @@ public class CreatePsiJobRequest {
     private String description;
     
     /**
-     * 发起方节点ID
+     * 参与方配置信息
+     * Map格式：key为节点ID，value为数据表ID
      */
-    @Schema(description = "initiator node id")
-    @NotBlank(message = "发起方节点ID不能为空")
-    private String initiatorNodeId;
-    
-    /**
-     * 参与方节点ID
-     */
-    @Schema(description = "partner node id")
-    @NotBlank(message = "参与方节点ID不能为空")
-    private String partnerNodeId;
-    
-    /**
-     * 发起方数据表ID
-     */
-    @Schema(description = "initiator datatable id")
-    @NotBlank(message = "发起方数据表ID不能为空")
-    private String initiatorDatatableId;
-    
-    /**
-     * 参与方数据表ID
-     */
-    @Schema(description = "partner datatable id")
-    @NotBlank(message = "参与方数据表ID不能为空")
-    private String partnerDatatableId;
+    @Schema(description = "parties configuration: nodeId -> tableId")
+    @NotNull(message = "参与方配置不能为空")
+    private Map<String, String> parties;
     
     /**
      * 节点信息

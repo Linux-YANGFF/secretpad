@@ -36,7 +36,6 @@ import org.secretflow.secretpad.persistence.repository.ProjectRepository;
 import org.secretflow.secretpad.service.model.datatable.*;
 import org.secretflow.secretpad.service.util.HttpUtils;
 import org.secretflow.secretpad.service.util.IpFilterUtil;
-import org.secretflow.secretpad.service.CommonFeatureDatatableConfigService;
 
 import com.google.common.collect.Lists;
 import jakarta.annotation.Resource;
@@ -62,8 +61,7 @@ import java.util.stream.Collectors;
 @Slf4j
 public class HttpDatatableHandler implements DatatableHandler {
 
-    @Autowired
-    private CommonFeatureDatatableConfigService commonFeatureDatatableConfigService;
+
 
     @Override
     public List<DataSourceTypeEnum> supports() {
@@ -128,12 +126,20 @@ public class HttpDatatableHandler implements DatatableHandler {
             DomainDatasourceConstants.DEFAULT_HTTP_DATASOURCE_ID
         ));
         
-        // 删除通用特征表配置
+        // 删除项目特征表配置
         try {
-            commonFeatureDatatableConfigService.deleteConfig(request.getDatatableId());
-            log.info("Deleted common feature datatable config for datatableId: {}", request.getDatatableId());
+            List<ProjectFeatureTableDO> projectFeatureTables = projectFeatureTableRepository
+                    .findByNodeIdAndProjectId(request.getNodeId(), "HTTP_PROJECT");
+            
+            projectFeatureTables.stream()
+                    .filter(pft -> request.getDatatableId().equals(pft.getUpk().getFeatureTableId()))
+                    .forEach(pft -> {
+                        projectFeatureTableRepository.deleteById(pft.getUpk());
+                        log.info("Deleted project feature table config for featureTableId: {}, nodeId: {}", 
+                                request.getDatatableId(), request.getNodeId());
+                    });
         } catch (Exception e) {
-            log.warn("Failed to delete common feature datatable config for datatableId: {}, error: {}", 
+            log.warn("Failed to delete project feature table config for featureTableId: {}, error: {}", 
                 request.getDatatableId(), e.getMessage());
             // 不影响主流程,继续执行
         }

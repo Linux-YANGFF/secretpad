@@ -133,10 +133,10 @@ public class DatatableController {
     @Operation(summary = "查询被授权的数据表列表", description = "查询当前节点被其他节点授权的PSI数据表列表，显示可用于隐私计算的外部数据资源")
     @ApiResponse(responseCode = "200", description = "成功",
         content = @Content(mediaType = "application/json", 
-        schema = @Schema(implementation = GrantedDatatableListVO.class)))
+        schema = @Schema(implementation = AllDatatableListVO.class)))
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.DATATABLE_GRANTED_LIST)
-    public SecretPadResponse<GrantedDatatableListVO> listGrantedDatatables(
+    public SecretPadResponse<AllDatatableListVO> listGrantedDatatables(
             @RequestBody @Valid @Parameter(description = "查询参数") ListGrantedDatatableRequest request) {
         return SecretPadResponse.success(datatableService.listGrantedDatatables(request));
     }

@@ -45,7 +45,8 @@ public class CenterDataSyncDataBufferTemplate extends DataSyncDataBufferTemplate
      */
     @Override
     public EntityChangeListener.DbChangeEvent<BaseAggregationRoot> peek(String nodeId) throws InterruptedException {
-        return QUEUE.take();
+        // Use non-destructive peek to avoid removing twice in consumer loop
+        return QUEUE.peek();
     }
 
     /**

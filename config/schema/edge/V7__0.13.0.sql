@@ -1,3 +1,19 @@
+/*
+ * Copyright 2025 Ant Group Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 -- 新增角色数据
 INSERT OR IGNORE INTO sys_role VALUES(6,'INSTITUTION_ADMIN','机构管理员',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role VALUES(7,'DATA_ADMIN','数据管理员',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
@@ -11,6 +27,7 @@ ALTER TABLE user_accounts ADD COLUMN source_node_id VARCHAR(64) DEFAULT NULL; --
 ALTER TABLE user_accounts ADD COLUMN description text DEFAULT NULL; -- 用户描述
 ALTER TABLE user_accounts ADD COLUMN status TINYINT(1) DEFAULT '1'; -- 用户状态：1-启用，0-禁用
 ALTER TABLE user_accounts ADD COLUMN full_name VARCHAR(64) DEFAULT NULL; -- 用户全名称
+ALTER TABLE project ADD COLUMN project_type varchar(64) default 'MODELING' not null;
 
 -- Insert API permissions
 INSERT OR IGNORE INTO sys_resource VALUES(80,'API','PSI_JOB_CREATE','PSI_JOB_CREATE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
@@ -49,6 +66,10 @@ INSERT OR IGNORE INTO sys_resource VALUES(112,'API','MESSAGE_LIST','MESSAGE_LIST
 INSERT OR IGNORE INTO sys_resource VALUES(113,'API','USER_LIST','USER_LIST',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_resource VALUES(114,'API','LOG_SYSTEM','LOG_SYSTEM',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_resource VALUES(115,'API','LOG_ADMIN','LOG_ADMIN',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_resource VALUES(116,'API','PRIVACY_COMPUTING_TASK_LIST','PRIVACY_COMPUTING_TASK_LIST',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_resource VALUES(117,'API','PRIVACY_COMPUTING_TASK_DETAIL','PRIVACY_COMPUTING_TASK_DETAIL',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_resource VALUES(118,'API','APPROVAL_CREATE','APPROVAL_CREATE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_resource VALUES(119,'API','APPROVAL_STATUS','APPROVAL_STATUS',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
 
 -- Add hierarchy support to sys_resource table
 ALTER TABLE sys_resource ADD COLUMN parent_id VARCHAR(64) DEFAULT NULL;
@@ -92,10 +113,13 @@ INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, 
 VALUES ('MENU', 'MENU_FEDERATED_MODELING', '联合建模', 'MENU_PROJECT_CENTER');
 
 INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
-VALUES ('MENU', 'MENU_FEDERATED_PREDICTION', '联合预测', 'MENU_PROJECT_CENTER');
+VALUES ('MENU', 'MENU_PRIVACY_COMPUTING', '隐私计算专有项目', 'MENU_PROJECT_CENTER');
 
 INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
-VALUES ('MENU', 'MENU_PSI', '隐私求交', 'MENU_PROJECT_CENTER');
+VALUES ('MENU', 'MENU_FEDERATED_PREDICTION', '联合预测', 'MENU_PRIVACY_COMPUTING');
+
+INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
+VALUES ('MENU', 'MENU_PSI', '隐私求交', 'MENU_PRIVACY_COMPUTING');
 
 -- ========== Data Management Permission Reorganization ==========
 -- My Data APIs under MENU_MY_DATA
@@ -191,6 +215,11 @@ WHERE resource_code IN (
     'LOG_ADMIN', 'LOG_SYSTEM'
 );
 
+UPDATE sys_resource SET parent_id = 'MENU_PRIVACY_COMPUTING' 
+WHERE resource_code IN (
+    'PRIVACY_COMPUTING_TASK_LIST', 'PRIVACY_COMPUTING_TASK_DETAIL'
+);
+
 -- 数据管理员权限
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(201,'DATA_ADMIN','ENV_GET','2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(202,'DATA_ADMIN','GRAPH_COMM_BATH','2024-03-22 08:07:37','2024-03-22 08:07:37');
@@ -214,6 +243,7 @@ INSERT OR IGNORE INTO sys_role_resource_rel VALUES(407,'MODELING_ENGINEER','MESS
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(407,'MODELING_ENGINEER','MENU_RESULT_MANAGER','2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(408,'MODELING_ENGINEER','NODE_GET','2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(409,'MODELING_ENGINEER','MENU_MESSAGE_CENTER','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(410,'MODELING_ENGINEER','APPROVAL_CREATE','2024-03-22 08:07:37','2024-03-22 08:07:37');
 
 -- INSTITUTION_ADMIN 机构管理员权限配置 - 拥有除创建删除同等级管理员外的所有权限
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(800,'INSTITUTION_ADMIN','ALL_INTERFACE_RESOURCE_INSTITUTION','2024-03-22 08:07:37','2024-03-22 08:07:37');

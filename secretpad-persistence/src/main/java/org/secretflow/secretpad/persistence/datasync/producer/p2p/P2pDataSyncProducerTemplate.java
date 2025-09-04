@@ -25,9 +25,9 @@ import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.DataSyncConfig;
 import org.secretflow.secretpad.persistence.model.DbChangeAction;
 import org.secretflow.secretpad.persistence.model.GraphJobStatus;
-import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
-import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
-import org.secretflow.secretpad.persistence.datasync.constants.LogProjectTypeConstants;
+
+
+import org.secretflow.secretpad.persistence.util.JobTypeResolver;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.scheduling.annotation.Async;
@@ -40,16 +40,16 @@ import java.util.*;
  */
 @Slf4j
 public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplate {
-    private final PsiJobConfigRepository psiJobConfigRepository;
-    private final FiJobConfigRepository fiJobConfigRepository;
+
+
+    private final JobTypeResolver jobTypeResolver;
     public static final Map<String, String> ownerId_cache = new HashMap<>();
     public static Set<String> nodeIds = new HashSet<>();
     public static String instId;
 
-    public P2pDataSyncProducerTemplate(DataSyncConfig dataSyncConfig, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PaddingNodeService p2pPaddingNodeServiceImpl, PsiJobConfigRepository psiJobConfigRepository, FiJobConfigRepository fiJobConfigRepository) {
+    public P2pDataSyncProducerTemplate(DataSyncConfig dataSyncConfig, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PaddingNodeService p2pPaddingNodeServiceImpl, JobTypeResolver jobTypeResolver) {
         super(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeServiceImpl);
-        this.psiJobConfigRepository = psiJobConfigRepository;
-        this.fiJobConfigRepository = fiJobConfigRepository;
+        this.jobTypeResolver = jobTypeResolver;
     }
 
     @Override
@@ -74,17 +74,9 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             case "ProjectScheduleDO" -> filterProjectScheduleDO(event);
             case "ProjectScheduleJobDO" -> filterProjectScheduleJobDO(event);
             case "ProjectScheduleTaskDO" -> filterProjectScheduleTaskDO(event);
-            case "PsiDatatableDO" -> filterPsiDatatableDO(event);
-            case "PsiFeatureDatatableDO" -> filterPsiFeatureDatatableDO(event);
-            case "CommonDatatableConfigDO" -> filterCommonDatatableConfigDO(event);
-            case "CommonFeatureDatatableConfigDO" -> filterCommonFeatureDatatableConfigDO(event);
             case "PsiProjectJobDO" -> filterPsiProjectJobDO(event);
-            case "PsiJobConfigDO" -> filterPsiJobConfigDO(event);
             case "CommonProjectApprovalConfigDO" -> filterCommonProjectApprovalConfigDO(event);
-            case "FiDatatableDO" -> filterFiDatatableDO(event);
-            case "FiFeatureDatatableDO" -> filterFiFeatureDatatableDO(event);
             case "FiProjectJobDO" -> filterFiProjectJobDO(event);
-            case "FiJobConfigDO" -> filterFiJobConfigDO(event);
             case "CommonProjectJobTaskLogDO" -> filterCommonProjectJobTaskLogDO(event);
             default -> false;
         };
@@ -229,8 +221,26 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
                 event.setNodeIds(List.of(initiator));
                 return false;
             }
+            
+            // For CREATE action from different initiator, check if current node is the target participant
+            if (DbChangeAction.CREATE.getVal().equals(action)) {
+                // Each VoteInviteDO record should only sync to its specific vote_participant_id
+                String targetParticipantId = source.getUpk().getVotePartitionID();
+                
+                if (StringUtils.equals(targetParticipantId, instId)) {
+                    log.info("VoteInviteDO CREATE action allowed for target participant: {}, voteId: {}, participantId: {}", 
+                            instId, source.getUpk().getVoteID(), targetParticipantId);
+                    return false;
+                } else {
+                    log.debug("VoteInviteDO CREATE action filtered out for non-target node: {}, target: {}, voteId: {}", 
+                            instId, targetParticipantId, source.getUpk().getVoteID());
+                    return true;
+                }
+            }
+            
             return true;
         }
+        
         return false;
     }
 
@@ -269,43 +279,13 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
         return !StringUtils.equals(owner, instId);
     }
 
-    private boolean filterPsiDatatableDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-        PsiDatatableDO source = (PsiDatatableDO) event.getSource();
-        String nodeId = source.getNodeId();
-        // 更新缓存
-        return !nodeIds.contains(nodeId);
-    }
-
-    private boolean filterPsiFeatureDatatableDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-        PsiFeatureDatatableDO source = (PsiFeatureDatatableDO) event.getSource();
-        String nodeId = source.getNodeId();
-        // 更新缓存
-        return !nodeIds.contains(nodeId);
-    }
-
-    private boolean filterCommonDatatableConfigDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-        CommonDatatableConfigDO source = (CommonDatatableConfigDO) event.getSource();
-        String nodeId = source.getNodeId();
-        return !nodeIds.contains(nodeId);
-    }
-
-    private boolean filterCommonFeatureDatatableConfigDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-        CommonFeatureDatatableConfigDO source = (CommonFeatureDatatableConfigDO) event.getSource();
-        String nodeId = source.getNodeId();
-        return !nodeIds.contains(nodeId);
-    }
-
     private boolean filterPsiProjectJobDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
         PsiProjectJobDO source = (PsiProjectJobDO) event.getSource();
-        String nodeId = psiJobConfigRepository.findByJobId(source.getUpk().getJobId()).map(PsiJobConfigDO::getNodeId).orElse(null);
+        String nodeId = source.getInitiatorNodeId();
         return !nodeIds.contains(nodeId);
     }
 
-    private boolean filterPsiJobConfigDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-        PsiJobConfigDO source = (PsiJobConfigDO) event.getSource();
-        String nodeId = source.getNodeId();
-        return !nodeIds.contains(nodeId);
-    }
+
 
     private boolean filterCommonProjectApprovalConfigDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
         CommonProjectApprovalConfigDO source = (CommonProjectApprovalConfigDO) event.getSource();
@@ -321,41 +301,19 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
         }
     }
 
-    private boolean filterFiDatatableDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-        FiDatatableDO source = (FiDatatableDO) event.getSource();
-        String nodeId = source.getNodeId();
-        return !nodeIds.contains(nodeId);
-    }
-
-    private boolean filterFiFeatureDatatableDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-        FiFeatureDatatableDO source = (FiFeatureDatatableDO) event.getSource();
-        String nodeId = source.getNodeId();
-        return !nodeIds.contains(nodeId);
-    }
-
     private boolean filterFiProjectJobDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
         FiProjectJobDO source = (FiProjectJobDO) event.getSource();
-        String nodeId = fiJobConfigRepository.findByJobId(source.getUpk().getJobId()).map(FiJobConfigDO::getNodeId).orElse(null);
-        return !nodeIds.contains(nodeId);
-    }
-
-    private boolean filterFiJobConfigDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-        FiJobConfigDO source = (FiJobConfigDO) event.getSource();
-        String nodeId = source.getNodeId();
+        String nodeId = jobTypeResolver.getJobNodeId(source.getUpk().getJobId());
         return !nodeIds.contains(nodeId);
     }
 
     private boolean filterCommonProjectJobTaskLogDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
         CommonProjectJobTaskLogDO source = (CommonProjectJobTaskLogDO) event.getSource();
         String nodeId = null;
-        switch (event.getProjectId()) {
-            case LogProjectTypeConstants.PSI_PROJECT_ID:
-                nodeId = psiJobConfigRepository.findByJobId(source.getJobId()).map(PsiJobConfigDO::getNodeId).orElse(null);
-                break;
-            case LogProjectTypeConstants.FI_PROJECT_ID:
-                nodeId = fiJobConfigRepository.findByJobId(source.getJobId()).map(FiJobConfigDO::getNodeId).orElse(null);
-                break;
-        }
+        
+        // 使用JobTypeResolver获取任务节点ID
+        nodeId = jobTypeResolver.getJobNodeId(source.getJobId());
+        
         return !nodeIds.contains(nodeId);
     }
     

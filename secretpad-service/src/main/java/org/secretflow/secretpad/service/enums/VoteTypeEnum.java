@@ -34,5 +34,5 @@ public enum VoteTypeEnum {
     // 项目节点添加
     PROJECT_NODE_ADD,
     // 通用任务创建
-    COMMON_JOB_CREATE
+    COMMON_JOB_CREATE,
 }

@@ -17,6 +17,7 @@
 package org.secretflow.secretpad.service.model.project;
 
 import org.secretflow.secretpad.common.constant.ProjectConstants;
+import org.secretflow.secretpad.persistence.entity.ProjectDO;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -43,6 +44,7 @@ public class CreateProjectRequest {
     @NotBlank(message = "name not empty")
     @Size(max = 32, message = "name max length is 32")
     private String name;
+
     /**
      * Project description
      */
@@ -64,5 +66,11 @@ public class CreateProjectRequest {
     private String teeNodeId;
 
     private String computeFunc = ProjectConstants.ComputeFuncEnum.ALL.name();
+
+    /**
+     * Project type
+     */
+    @Schema(description = "project type")
+    private ProjectDO.ProjectType projectType = ProjectDO.ProjectType.MODELING;
 
 }

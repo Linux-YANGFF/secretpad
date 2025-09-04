@@ -25,6 +25,7 @@ import org.secretflow.secretpad.common.util.UserContext;
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.ApprovalService;
+import org.secretflow.secretpad.service.CenterNodeService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.enums.VoteStatusEnum;
 import org.secretflow.secretpad.service.enums.VoteTypeEnum;
@@ -75,6 +76,7 @@ public class ApprovalServiceImpl implements ApprovalService {
 
     private final EnvService envService;
     private final InstRepository instRepository;
+    private final CenterNodeService centerNodeService;
 
     private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
 
@@ -86,6 +88,7 @@ public class ApprovalServiceImpl implements ApprovalService {
                                ProjectJobRepository projectJobRepository,
                                ProjectNodeRepository projectNodeRepository,
                                EnvService envService, InstRepository instRepository,
+                               CenterNodeService centerNodeService,
                                CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository) {
         this.voteRequestRepository = voteRequestRepository;
         this.teeDownLoadAuditConfigRepository = teeDownLoadAuditConfigRepository;
@@ -96,6 +99,7 @@ public class ApprovalServiceImpl implements ApprovalService {
         this.projectNodeRepository = projectNodeRepository;
         this.envService = envService;
         this.instRepository = instRepository;
+        this.centerNodeService = centerNodeService;
         this.commonProjectApprovalConfigRepository = commonProjectApprovalConfigRepository;
     }
 
@@ -111,10 +115,17 @@ public class ApprovalServiceImpl implements ApprovalService {
                 throw SecretpadException.of(InstErrorCode.INST_NOT_EXISTS);
             }
         } else {
-            NodeDO nodeDO = nodeRepository.findByNodeId(initiatorId);
-            if (ObjectUtils.isEmpty(nodeDO)) {
-                LOGGER.error("Cannot find node by nodeId {}.", initiatorId);
-                throw SecretpadException.of(NodeErrorCode.NODE_NOT_EXIST_ERROR);
+            // Check if it's center node first
+            if (centerNodeService.isCenterNode(initiatorId)) {
+                // For center node, skip database validation
+                LOGGER.debug("Center node {} validation passed without database check", initiatorId);
+            } else {
+                // For regular nodes, check database
+                NodeDO nodeDO = nodeRepository.findByNodeId(initiatorId);
+                if (ObjectUtils.isEmpty(nodeDO)) {
+                    LOGGER.error("Cannot find node by nodeId {}.", initiatorId);
+                    throw SecretpadException.of(NodeErrorCode.NODE_NOT_EXIST_ERROR);
+                }
             }
         }
 
@@ -201,8 +212,22 @@ public class ApprovalServiceImpl implements ApprovalService {
     }
 
     private void identityVerification(String initiatorId) {
-        if (envService.isAutonomy() && !StringUtils.equals(UserContext.getUser().getOwnerId(), initiatorId)) {
-            throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED);
+        if (envService.isAutonomy()) {
+            if (!StringUtils.equals(UserContext.getUser().getOwnerId(), initiatorId)) {
+                throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED);
+            }
+        } else {
+            // Check if it's center node first
+            if (centerNodeService.isCenterNode(initiatorId)) {
+                // For center node, skip database validation
+                LOGGER.debug("Center node {} validation passed", initiatorId);
+                return;
+            }
+            // For regular nodes, check database
+            NodeDO nodeDO = nodeRepository.findByNodeId(initiatorId);
+            if (ObjectUtils.isEmpty(nodeDO)) {
+                throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED);
+            }
         }
     }
 }
