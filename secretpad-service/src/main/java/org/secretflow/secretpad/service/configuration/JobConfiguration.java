@@ -8,19 +8,19 @@ import org.springframework.context.annotation.Configuration;
 import java.util.List;
 
 /**
- * 任务相关配置类
+ * Job configuration
  * 
  * @author yangfangfan
- * @date 2025/04/14
+ * @date 2025/01/03
  */
 @Configuration
 public class JobConfiguration {
     
     /**
-     * 创建JobChain bean，使用不同的bean名称
+     * Create JobChain bean for PSI jobs
      */
-    @Bean(name = "fiJobChain") // 关键修改：设置一个不同的bean名称
-    public JobChain jobChain(List<AbstractJobHandler> jobHandlers) {
+    @Bean
+    public JobChain psiJobChain(List<AbstractJobHandler> jobHandlers) {
         return new JobChain(jobHandlers);
     }
 }

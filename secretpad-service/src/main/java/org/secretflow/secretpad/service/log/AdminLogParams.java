@@ -192,70 +192,158 @@ public class AdminLogParams {
     }
     
     /**
-     * 从请求对象构建参数字符串
+     * Parameter extraction strategy interface
+     */
+    private interface ParameterExtractor {
+        /**
+         * Extract parameters from request object
+         * 
+         * @param request request object
+         * @param excludeFields fields to exclude
+         * @return extracted parameters map
+         */
+        Map<String, Object> extractParameters(Object request, java.util.Set<String> excludeFields);
+    }
+    
+    /**
+     * Reflection-based parameter extractor
+     */
+    private static class ReflectionParameterExtractor implements ParameterExtractor {
+        
+        @Override
+        public Map<String, Object> extractParameters(Object request, java.util.Set<String> excludeFields) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            
+            java.lang.reflect.Method[] methods = request.getClass().getMethods();
+            
+            for (java.lang.reflect.Method method : methods) {
+                if (isValidGetterMethod(method)) {
+                    String fieldName = extractFieldName(method.getName());
+                    
+                    if (!excludeFields.contains(fieldName)) {
+                        extractFieldValue(method, request, fieldName, result);
+                    }
+                }
+            }
+            
+            return result;
+        }
+        
+        /**
+         * Check if method is a valid getter method
+         * 
+         * @param method method to check
+         * @return true if valid getter method
+         */
+        private boolean isValidGetterMethod(java.lang.reflect.Method method) {
+            String methodName = method.getName();
+            return methodName.startsWith("get") && 
+                   methodName.length() > 3 && 
+                   method.getParameterCount() == 0 && 
+                   !methodName.equals("getClass");
+        }
+        
+        /**
+         * Extract field name from getter method name
+         * 
+         * @param methodName getter method name
+         * @return field name
+         */
+        private String extractFieldName(String methodName) {
+            return methodName.substring(3, 4).toLowerCase() + methodName.substring(4);
+        }
+        
+        /**
+         * Extract field value using reflection
+         * 
+         * @param method getter method
+         * @param request request object
+         * @param fieldName field name
+         * @param result result map to store extracted value
+         */
+        private void extractFieldValue(java.lang.reflect.Method method, Object request, 
+                                     String fieldName, Map<String, Object> result) {
+            try {
+                Object value = method.invoke(request);
+                if (value != null) {
+                    result.put(fieldName, formatValue(value));
+                }
+            } catch (Exception e) {
+                // Ignore reflection exceptions
+            }
+        }
+        
+        /**
+         * Format value based on its type
+         * 
+         * @param value value to format
+         * @return formatted value
+         */
+        private Object formatValue(Object value) {
+            if (value instanceof java.util.Collection || value.getClass().isArray()) {
+                return value.toString();
+            }
+            return value;
+        }
+    }
+    
+    /**
+     * Parameter string builder
+     */
+    private static class ParameterStringBuilder {
+        
+        /**
+         * Build parameter string from parameters map
+         * 
+         * @param parameters parameters map
+         * @return formatted parameter string
+         */
+        public String buildParameterString(Map<String, Object> parameters) {
+            return parameters.entrySet().stream()
+                    .map(entry -> entry.getKey() + "=" + entry.getValue())
+                    .collect(Collectors.joining(";"));
+        }
+    }
+    
+    // Static instances for reuse
+    private static final ParameterExtractor PARAMETER_EXTRACTOR = new ReflectionParameterExtractor();
+    private static final ParameterStringBuilder PARAMETER_STRING_BUILDER = new ParameterStringBuilder();
+    
+    /**
+     * Build parameter string from request object
      * 
-     * @param request 请求对象
-     * @param excludeFields 要排除的字段名称（可选）
-     * @return 格式化的参数字符串
+     * @param request request object
+     * @param excludeFields fields to exclude (optional)
+     * @return formatted parameter string
      */
     public static String buildParamsFromRequest(Object request, String... excludeFields) {
         if (request == null) {
             return "";
         }
         
-        Map<String, Object> result = new LinkedHashMap<>();
-        
         try {
-            // 获取所有getter方法并提取值
-            java.lang.reflect.Method[] methods = request.getClass().getMethods();
-            
-            // 排除集合
-            java.util.Set<String> excludeSet = new java.util.HashSet<>();
-            if (excludeFields != null) {
-                for (String field : excludeFields) {
-                    excludeSet.add(field);
-                }
-            }
-            
-            // 处理每个getter方法
-            for (java.lang.reflect.Method method : methods) {
-                String methodName = method.getName();
-                
-                // 识别getter方法
-                if (methodName.startsWith("get") && 
-                    methodName.length() > 3 && 
-                    method.getParameterCount() == 0 && 
-                    !methodName.equals("getClass")) {
-                    
-                    String fieldName = methodName.substring(3, 4).toLowerCase() + methodName.substring(4);
-                    
-                    // 检查是否在排除列表中
-                    if (!excludeSet.contains(fieldName)) {
-                        try {
-                            Object value = method.invoke(request);
-                            if (value != null) {
-                                // 特殊处理集合和数组
-                                if (value instanceof java.util.Collection || value.getClass().isArray()) {
-                                    result.put(fieldName, value.toString());
-                                } else {
-                                    result.put(fieldName, value);
-                                }
-                            }
-                        } catch (Exception e) {
-                            // 忽略反射异常
-                        }
-                    }
-                }
-            }
-            
-            // 构建参数字符串
-            return result.entrySet().stream()
-                    .map(entry -> entry.getKey() + "=" + entry.getValue())
-                    .collect(Collectors.joining(";"));
-            
+            java.util.Set<String> excludeSet = buildExcludeSet(excludeFields);
+            Map<String, Object> parameters = PARAMETER_EXTRACTOR.extractParameters(request, excludeSet);
+            return PARAMETER_STRING_BUILDER.buildParameterString(parameters);
         } catch (Exception e) {
             return request.toString();
         }
+    }
+    
+    /**
+     * Build exclude fields set
+     * 
+     * @param excludeFields exclude fields array
+     * @return exclude fields set
+     */
+    private static java.util.Set<String> buildExcludeSet(String... excludeFields) {
+        java.util.Set<String> excludeSet = new java.util.HashSet<>();
+        if (excludeFields != null) {
+            for (String field : excludeFields) {
+                excludeSet.add(field);
+            }
+        }
+        return excludeSet;
     }
     
     // 常用的操作类型常量
@@ -290,4 +378,4 @@ public class AdminLogParams {
         public static final String NODE_INSTANCE = "NODE_INSTANCE";
         public static final String VOTE = "VOTE";
     }
-} 
+}

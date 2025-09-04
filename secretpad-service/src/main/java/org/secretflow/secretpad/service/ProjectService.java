@@ -17,10 +17,6 @@
 package org.secretflow.secretpad.service;
 
 import org.secretflow.secretpad.persistence.entity.ProjectDO;
-import org.secretflow.secretpad.service.model.datatable.AddPsiDatatableGrantRequest;
-import org.secretflow.secretpad.service.model.datatable.AddFiDatatableGrantRequest;
-import org.secretflow.secretpad.service.model.datatable.DeletePsiDatatableRequest;
-import org.secretflow.secretpad.service.model.datatable.DeleteFiDatatableRequest;
 import org.secretflow.secretpad.service.model.graph.GraphNodeTaskLogsVO;
 import org.secretflow.secretpad.service.model.project.*;
 
@@ -201,42 +197,12 @@ public interface ProjectService {
     ProjectParticipantsDetailVO getProjectParticipants(ProjectParticipantsRequest request);
 
     /**
-     * 添加数据表到PSI项目
+     * Query project job datatables by project job datatables request
+     *
+     * @param request project job datatables request
+     * @return project job datatable view object list
      */
-    void addDatatablePsiToProject(AddPsiDatatableGrantRequest request);
+    List<ProjectJobDatatableVO> listProjectJobDatatables(ProjectJobDatatablesRequest request);
 
-    /**
-     * 从PSI项目中删除数据表
-     *
-     * @param request 删除PSI数据表请求
-     */
-    void deleteDatatableFromPsiProject(DeletePsiDatatableRequest request);
 
-    /**
-     * 更新PSI数据表配置
-     *
-     * @param request PSI数据表配置请求
-     */
-    void updatePsiDatatableConfig(AddPsiDatatableGrantRequest request);
-
-    /**
-     * 添加数据表到联合预测项目
-     *
-     * @param request 添加数据表到联合预测项目请求
-     */
-    void addDatatableFiToProject(AddFiDatatableGrantRequest request);
-    
-    /**
-     * 从联合预测项目中删除数据表
-     *
-     * @param request 删除联合预测数据表请求
-     */
-    void deleteDatatableFromFiProject(DeleteFiDatatableRequest request);
-
-    /**
-     * 更新联合预测数据表配置
-     *
-     * @param request 更新联合预测数据表配置请求
-     */
-    void updateFiDatatableConfig(AddFiDatatableGrantRequest request);
 }

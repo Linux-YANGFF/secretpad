@@ -35,10 +35,8 @@ public class UserCreateRequest {
     /**
      * CENTER or EDGE
      */
-    @NotBlank
     private UserOwnerTypeEnum ownerType;
 
-    @NotBlank
     private String ownerId;
     /**
      * User name
@@ -54,5 +52,16 @@ public class UserCreateRequest {
     @Schema(description = "user password")
     private String passwordHash;
 
+    @NotBlank
+    @Schema(description = "user role code")
+    private String roleCode;
 
+    @Schema(description = "user description")
+    private String description;
+
+    @Schema(description = "user full name")
+    private String fullName;
+
+    @Schema(description = "user status")
+    private Boolean status;
 }

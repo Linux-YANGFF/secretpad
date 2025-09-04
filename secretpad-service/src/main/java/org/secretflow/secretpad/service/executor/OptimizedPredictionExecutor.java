@@ -42,8 +42,11 @@ public class OptimizedPredictionExecutor {
     private static String storeDir;
 
     // 可配置的重试次数和延迟
-    private static final int MAX_RETRIES = 2;
-    private static final Duration RETRY_DELAY = Duration.ofSeconds(1);
+    private static final int MAX_RETRIES = 3;
+    private static final Duration RETRY_DELAY = Duration.ofSeconds(2);
+    // 对503错误增加特殊重试机制
+    private static final int MAX_RETRIES_FOR_503 = 5;
+    private static final Duration RETRY_DELAY_FOR_503 = Duration.ofSeconds(3);
 
     // 简单的内部类，用于在 Flux 中传递批次结果
     private static class BatchResult {
@@ -169,6 +172,7 @@ public class OptimizedPredictionExecutor {
                                         return Tuples.of(id, row); // Tuple<ID, OriginalRow>
                                     })
                                     .buffer(batchSize) // 分批
+                                    .delayElements(Duration.ofMillis(200)) // 在批次之间添加延迟，减轻服务压力
                                     .parallel(concurrency) // 并行处理
                                     .runOn(Schedulers.boundedElastic())
                                     .flatMap(batch -> { // 对每批执行预测
@@ -208,8 +212,29 @@ public class OptimizedPredictionExecutor {
                                                     }
                                                 })
                                                 .retryWhen(Retry.backoff(MAX_RETRIES, RETRY_DELAY) // 重试逻辑
-                                                        .filter(throwable -> !(throwable instanceof SecretpadException)) // Don't retry business logic errors
-                                                        .doBeforeRetry(retrySignal -> log.warn("Retrying prediction batch request: attempt={}, error={}", retrySignal.totalRetries() + 1, retrySignal.failure().getMessage()))
+                                                        .filter(throwable -> {
+                                                            // 不重试业务逻辑错误
+                                                            if (throwable instanceof SecretpadException) {
+                                                                return false;
+                                                            }
+                                                            // 对503错误使用更多重试次数
+                                                            String errorMsg = throwable.getMessage();
+                                                            return !errorMsg.contains("4") && !errorMsg.contains("400"); // 不重试4xx客户端错误
+                                                        })
+                                                        .doBeforeRetry(retrySignal -> {
+                                                            String errorMsg = retrySignal.failure().getMessage();
+                                                            if (errorMsg.contains("503")) {
+                                                                log.warn("Retrying prediction batch request for 503 error: attempt={}, error={}", retrySignal.totalRetries() + 1, errorMsg);
+                                                                // 对503错误增加更长的延迟
+                                                                try {
+                                                                    Thread.sleep(RETRY_DELAY_FOR_503.toMillis());
+                                                                } catch (InterruptedException e) {
+                                                                    Thread.currentThread().interrupt();
+                                                                }
+                                                            } else {
+                                                                log.warn("Retrying prediction batch request: attempt={}, error={}", retrySignal.totalRetries() + 1, errorMsg);
+                                                            }
+                                                        })
                                                         .onRetryExhaustedThrow((spec, signal) -> signal.failure())
                                                 )
                                                 .onErrorMap(e -> { // 包装错误

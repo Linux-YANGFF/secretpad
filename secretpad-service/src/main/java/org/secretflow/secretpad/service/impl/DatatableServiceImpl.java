@@ -48,9 +48,6 @@ import org.secretflow.secretpad.service.model.datasync.vote.TeeNodeDatatableMana
 import org.secretflow.secretpad.service.model.datatable.*;
 import org.secretflow.secretpad.service.util.DbSyncUtil;
 import org.secretflow.secretpad.common.errorcode.DatatableErrorCode;
-import org.secretflow.secretpad.service.model.datatable.GrantedDatatableListVO;
-import org.secretflow.secretpad.service.constant.DatatableConstants;
-import org.secretflow.secretpad.common.util.DateTimes;
 
 import com.google.common.collect.Lists;
 import org.apache.commons.lang3.ObjectUtils;
@@ -132,15 +129,6 @@ public class DatatableServiceImpl implements DatatableService {
     @Autowired
     private Map<DataSourceTypeEnum, DatatableHandler> datatableHandlerMap;
 
-    @Autowired
-    private PsiDatatableRepository psiDatatableRepository;
-
-    @Autowired
-    private FiDatatableRepository fiDatatableRepository;
-
-    @Autowired
-    private CommonDatatableConfigRepository commonDatatableConfigRepository;
-
     private List<String> getNodeIds(String instId, List<String> nodeNameFilter) {
         List<NodeDTO> nodeDTOS = nodeManager.listReadyNodeByNames(instId, nodeNameFilter);
         return nodeDTOS.stream().map(NodeDTO::getNodeId).toList();
@@ -177,9 +165,6 @@ public class DatatableServiceImpl implements DatatableService {
 
             totalDatatableNum.addAndGet(datatableListVO.getTotalDatatableNums());
             datatableListVO.getDatatableVOList().forEach(datatableVO -> {
-                // 添加PSI项目数据表信息
-                addPsiTableInfo(datatableVO, nodeId);
-                addFiTableInfo(datatableVO, nodeId);
                 datatableNodeVOList.add(DatatableNodeVO.builder()
                         .datatableVO(datatableVO)
                         .nodeId(nodeId)
@@ -249,8 +234,6 @@ public class DatatableServiceImpl implements DatatableService {
     public DatatableNodeVO getDatatable(GetDatatableRequest request) {
         LOGGER.info("Get datatable detail with nodeID = {}, datatable id = {}", request.getNodeId(), request.getDatatableId());
         DatatableNodeVO datatableNodeVO = datatableHandlerMap.get(DataSourceTypeEnum.valueOf(request.getDatasourceType())).queryDatatable(request);
-        addPsiTableInfo(datatableNodeVO.getDatatableVO(), request.getNodeId());
-        addFiTableInfo(datatableNodeVO.getDatatableVO(), request.getNodeId());
         return datatableNodeVO;
     }
 
@@ -438,213 +421,155 @@ public class DatatableServiceImpl implements DatatableService {
     }
 
     /**
-     * 添加PSI项目数据表信息
+     * List granted datatables for current node
+     * Query datatables that are granted to current node through project authorization
+     *
+     * @param request the request containing nodeId and filter parameters
+     * @return AllDatatableListVO containing granted datatable list and total count
      */
-    private void addPsiTableInfo(DatatableVO datatableVO, String nodeId) {
-        try {
-            // 查询所有与该数据表相关的PSI授权记录
-            List<PsiDatatableDO> psiDatatables = psiDatatableRepository.findAllByDatatableIdAndNodeId(
-                datatableVO.getDatatableId(), nodeId);
-            
-            if (!psiDatatables.isEmpty()) {
-                // 提取所有授权节点ID
-                List<String> grantNodeIds = psiDatatables.stream()
-                    .map(PsiDatatableDO::getGrantNodeId)
-                    .collect(Collectors.toList());
-                
-                // 获取授权时间
-                String gmtTime = DateTimes.toRfc3339(psiDatatables.get(0).getGmtCreate());
-
-                // 创建PsiDatatableVO对象
-                PsiDatatableVO psiDatatableVO = PsiDatatableVO.builder()
-                    .projectType(DatatableConstants.PSI_PROJECT_ID)
-                    .grantNodeIds(grantNodeIds)
-                    .gmtTime(gmtTime)
-                    .build();
-                
-                // 设置到DatatableVO中
-                datatableVO.setPsiDatatableVO(psiDatatableVO);
-            }
-        } catch (Exception e) {
-            LOGGER.error("Error adding PSI table info for datatableId: {}, nodeId: {}", 
-                datatableVO.getDatatableId(), nodeId, e);
-            // 不影响主流程,继续执行
-        }
-    }
-
-    private void addFiTableInfo(DatatableVO datatableVO, String nodeId) {
-        try {
-            // 查询所有与该数据表相关的联合预测授权记录
-            List<FiDatatableDO> fiDatatables = fiDatatableRepository.findAllByDatatableIdAndNodeId(
-                datatableVO.getDatatableId(), nodeId);
-
-            if (!fiDatatables.isEmpty()) {
-                // 提取所有授权节点ID
-                List<String> grantNodeIds = fiDatatables.stream()
-                    .map(FiDatatableDO::getGrantNodeId)
-                    .collect(Collectors.toList());
-
-                // 获取授权时间
-                String gmtTime = DateTimes.toRfc3339(fiDatatables.get(0).getGmtCreate());
-
-                // 创建FiDatatableVO对象
-                FiDatatableVO fiDatatableVO = FiDatatableVO.builder()
-                    .projectType(DatatableConstants.FI_PROJECT_ID)
-                    .grantNodeIds(grantNodeIds)
-                    .gmtTime(gmtTime)
-                    .build();
-
-                // 设置到DatatableVO中  
-                datatableVO.setFiDatatableVO(fiDatatableVO);
-            }
-        } catch (Exception e) {
-            LOGGER.error("Error adding FI table info for datatableId: {}, nodeId: {}", 
-                datatableVO.getDatatableId(), nodeId, e);
-            // 不影响主流程,继续执行
-        }
-    }
-
     @Override
-    public GrantedDatatableListVO listGrantedDatatables(ListGrantedDatatableRequest request) {
-        // 参数校验
+    public AllDatatableListVO listGrantedDatatables(ListGrantedDatatableRequest request) {
         if (request == null || StringUtils.isEmpty(request.getNodeId())) {
             throw SecretpadException.of(DatatableErrorCode.QUERY_DATATABLE_GRANT_FAILED, "Invalid request parameters");
         }
         
-        // 1. 从common_datatable_config获取所有数据表配置
-        List<CommonDatatableConfigDO> allDatatables = commonDatatableConfigRepository.findAll();
-        if (CollectionUtils.isEmpty(allDatatables)) {
-            return GrantedDatatableListVO.builder()
-                .grantedDatatables(Collections.emptyList())
-                .totalNum(0)
+        String currentNodeId = request.getNodeId();
+        LOGGER.info("List granted datatables for nodeId = {}", currentNodeId);
+
+        List<ProjectDatatableDO> currentNodeProjectDatatables = projectDatatableRepository.findAll()
+            .stream()
+            .filter(pdt -> currentNodeId.equals(pdt.getUpk().getNodeId()))
+            .collect(Collectors.toList());
+        
+        if (CollectionUtils.isEmpty(currentNodeProjectDatatables)) {
+            LOGGER.info("No projects found for nodeId = {}", currentNodeId);
+            return AllDatatableListVO.builder()
+                .datatableNodeVOList(Collections.emptyList())
+                .totalDatatableNums(0)
                 .build();
         }
         
-        // 2. 获取所有数据表ID
-        List<String> allDatatableIds = allDatatables.stream()
-            .map(config -> config.getUpk().getDatatableId())
+        List<String> projectIds = currentNodeProjectDatatables.stream()
+            .map(pdt -> pdt.getUpk().getProjectId())
+            .distinct()
             .collect(Collectors.toList());
-        
-        // 3. 获取PSI授权信息，使用datatableId和grantNodeId组合查询
-        Map<String, List<PsiDatatableDO>> psiGrantMap = psiDatatableRepository
-            .findByDatatableIdsAndGrantNodeId(allDatatableIds, request.getNodeId())
-            .stream()
-            .collect(Collectors.groupingBy(psi -> psi.getUpk().getDatatableId()));
+        LOGGER.info("Found {} projects for nodeId = {}", projectIds.size(), currentNodeId);
 
-        // 3. 获取联合预测授权信息，使用datatableId和grantNodeId组合查询
-        Map<String, List<FiDatatableDO>> fiGrantMap = fiDatatableRepository
-            .findByDatatableIdsAndGrantNodeId(allDatatableIds, request.getNodeId())
-            .stream()
-            .collect(Collectors.groupingBy(fi -> fi.getUpk().getDatatableId()));
+        Map<DatatableDTO.NodeDatatableId, DatatableDTO> allProjectDatatables = 
+            datatableManager.findByProjectIds(projectIds, nodeManager);
         
-        // 收集所有授权数据表信息
-        List<GrantedDatatableDetailVO> grantedDatatables = new ArrayList<>();
+        if (CollectionUtils.isEmpty(allProjectDatatables)) {
+            LOGGER.info("No datatables found in projects for nodeId = {}", currentNodeId);
+            return AllDatatableListVO.builder()
+                .datatableNodeVOList(Collections.emptyList())
+                .totalDatatableNums(0)
+                .build();
+        }
         
-        for (CommonDatatableConfigDO config : allDatatables) {
-            String datatableId = config.getUpk().getDatatableId();
-            String nodeId = config.getUpk().getNodeId();
-            
-            // 检查是否有PSI授权
-            List<PsiDatatableDO> psiGrants = psiGrantMap.get(datatableId);
-            boolean isPsiGranted = !CollectionUtils.isEmpty(psiGrants);
+        Map<DatatableDTO.NodeDatatableId, DatatableDTO> grantedDatatables = allProjectDatatables.entrySet().stream()
+            .filter(entry -> !currentNodeId.equals(entry.getKey().getNodeId()))
+            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        
+        if (CollectionUtils.isEmpty(grantedDatatables)) {
+            LOGGER.info("No granted datatables found for nodeId = {}", currentNodeId);
+            return AllDatatableListVO.builder()
+                .datatableNodeVOList(Collections.emptyList())
+                .totalDatatableNums(0)
+                .build();
+        }
 
-            // 检查是否有联合预测授权
-            List<FiDatatableDO> fiGrants = fiGrantMap.get(datatableId);
-            boolean isFiGranted = !CollectionUtils.isEmpty(fiGrants);
-            
-            // 如果没有任何授权记录，跳过该数据表
-            if (!isPsiGranted && !isFiGranted) {
-                // TODO: 如果后续添加其他项目类型，在这里添加检查
-                continue;
-            }
+        Map<String, List<DatatableDTO>> nodeGroupMap = grantedDatatables.values().stream()
+            .collect(Collectors.groupingBy(DatatableDTO::getNodeId));
+        
+        List<DatatableNodeVO> datatableNodeVOList = new ArrayList<>();
+        
+        for (Map.Entry<String, List<DatatableDTO>> entry : nodeGroupMap.entrySet()) {
+            String nodeId = entry.getKey();
+            List<DatatableDTO> datatableDTOs = entry.getValue();
             
             try {
-                // 从kuscia获取数据表详情
-                GetDatatableRequest getDatatableRequest = GetDatatableRequest.builder()
-                    .datatableId(datatableId)
-                    .nodeId(request.getNodeId())
-                    .type("CSV")
-                    .datasourceType("LOCAL")
-                    .build();
-                
-                DatatableNodeVO datatableNodeVO = getDatatable(getDatatableRequest);
-                if (datatableNodeVO == null || datatableNodeVO.getDatatableVO() == null) {
-                    LOGGER.warn("Cannot get datatable detail for datatableId: {}, nodeId: {}", datatableId, nodeId);
+                NodeDO nodeDO = nodeRepository.findByNodeId(nodeId);
+                if (ObjectUtils.isEmpty(nodeDO)) {
+                    LOGGER.error("Cannot find node by nodeId {}.", nodeId);
                     continue;
                 }
                 
-                DatatableVO datatableVO = datatableNodeVO.getDatatableVO();
-                
-                // 构建PSI授权信息
-                PsiDatatableVO psiDatatableVO = null;
-                if (isPsiGranted) {
-                    psiDatatableVO = PsiDatatableVO.builder()
-                        .projectType(DatatableConstants.PSI_PROJECT_ID)
-                        .grantNodeIds(psiGrants.stream()
-                            .map(psi -> psi.getUpk().getGrantNodeId())
-                            .collect(Collectors.toList()))
-                        .build();
-                }
-
-                // 构建联合预测授权信息
-                FiDatatableVO fiDatatableVO = null;
-                if (isFiGranted) {
-                    fiDatatableVO = FiDatatableVO.builder()
-                        .projectType(DatatableConstants.FI_PROJECT_ID)
-                        .grantNodeIds(fiGrants.stream()
-                            .map(fi -> fi.getUpk().getGrantNodeId())
-                            .collect(Collectors.toList()))
-                        .build();
-                }
-                
-                // 构建返回对象
-                GrantedDatatableDetailVO detailVO = GrantedDatatableDetailVO.builder()
-                    .datatableName(datatableVO.getDatatableName())
-                    .datatableId(datatableId)
-                    .schema(datatableVO.getSchema())
-                    .type(datatableVO.getType())
-                    .nodeId(nodeId)
-                    .datasourceId(datatableVO.getDatasourceId())
-                    .datasourceName(datatableVO.getDatasourceName())
-                    .datasourceType(datatableVO.getDatasourceType())
-                    .status(datatableVO.getStatus())
-                    .isPsiGranted(isPsiGranted ? 1 : 0)
-                    .isFiGranted(isFiGranted ? 1 : 0)
-                    .psiDatatableVO(psiDatatableVO)
-                    .fiDatatableVO(fiDatatableVO)
-                    .build();
+                // Build DatatableNodeVO list following listDatatablesByNodeId pattern
+                for (DatatableDTO datatableDTO : datatableDTOs) {
+                    // Get auth project pairs for CSV datatables
+                    List<String> csvDatatableIds = StringUtils.equals(datatableDTO.getType(), DataTableTypeEnum.HTTP.name()) ? 
+                        Collections.emptyList() : Collections.singletonList(datatableDTO.getDatatableId());
+                    Map<String, List<Pair<ProjectDatatableDO, ProjectDO>>> datatableAuthPairs = getAuthProjectPairs(nodeId, csvDatatableIds);
                     
-                grantedDatatables.add(detailVO);
+                    // Get auth project pairs for HTTP feature tables
+                    List<String> httpDatatableIds = StringUtils.equals(datatableDTO.getType(), DataTableTypeEnum.HTTP.name()) ? 
+                        Collections.singletonList(datatableDTO.getDatatableId()) : Collections.emptyList();
+                    Map<String, List<Pair<ProjectDatatableDO, ProjectDO>>> featureAuthProjectPairs = getHttpFeatureAuthProjectPairs(nodeId, httpDatatableIds);
+                    
+                    // Merge auth pairs
+                    datatableAuthPairs.putAll(featureAuthProjectPairs);
+                    
+                    // Get push to tee info
+                    String teeDomainId = teeNodeId;
+                    Map<String, List<TeeNodeDatatableManagementDO>> pushToTeeInfoMap = 
+                        getPushToTeeInfos(nodeId, teeDomainId, Collections.singletonList(datatableDTO.getDatatableId()));
+                    
+                    // Build auth project VO list
+                    List<Pair<ProjectDatatableDO, ProjectDO>> pairs = datatableAuthPairs.get(datatableDTO.getDatatableId());
+                    List<AuthProjectVO> authProjectVOList = pairs != null ? AuthProjectVO.fromPairs(pairs) : null;
+                    
+                    // Get management data object
+                    List<TeeNodeDatatableManagementDO> pushToTeeInfos = pushToTeeInfoMap.get(
+                        teeJobConverter.buildTeeDatatableId(teeDomainId, datatableDTO.getDatatableId()));
+                    TeeNodeDatatableManagementDO managementDO = CollectionUtils.isEmpty(pushToTeeInfos) ? null : 
+                        pushToTeeInfos.stream().sorted(Comparator.comparing(TeeNodeDatatableManagementDO::getGmtCreate).reversed()).toList().get(0);
+                    
+                    DatatableVO datatableVO = DatatableVO.from(datatableDTO, authProjectVOList, managementDO);
+                    
+                    DatatableNodeVO datatableNodeVO = DatatableNodeVO.builder()
+                        .datatableVO(datatableVO)
+                        .nodeId(nodeId)
+                        .nodeName(nodeDO.getName())
+                        .build();
+                    
+                    datatableNodeVOList.add(datatableNodeVO);
+                }
+                
             } catch (Exception e) {
-                LOGGER.error("Error getting datatable detail for datatableId: {}, nodeId: {}", 
-                    datatableId, nodeId, e);
+                LOGGER.error("Error processing datatables for nodeId: {}", nodeId, e);
             }
         }
-        
-        // 应用过滤条件
-        if (StringUtils.isNotEmpty(request.getDatatableNameFilter())) {
-            grantedDatatables = grantedDatatables.stream()
-                .filter(dt -> dt.getDatatableName().contains(request.getDatatableNameFilter()))
-                .collect(Collectors.toList());
-        }
 
-        if (StringUtils.isNotEmpty(request.getStatusFilter())) {
-            grantedDatatables = grantedDatatables.stream()
-                .filter(dt -> dt.getStatus().equals(request.getStatusFilter()))
+        List<DatatableNodeVO> filteredDatatables = datatableNodeVOList;
+        if (StringUtils.isNotEmpty(request.getDatatableNameFilter())) {
+            filteredDatatables = filteredDatatables.stream()
+                .filter(dt -> dt.getDatatableVO().getDatatableName() != null && 
+                     dt.getDatatableVO().getDatatableName().contains(request.getDatatableNameFilter()))
                 .collect(Collectors.toList());
         }
+        if (!CollectionUtils.isEmpty(request.getTypes())) {
+             filteredDatatables = filteredDatatables.stream()
+                 .filter(dt -> request.getTypes().contains(dt.getDatatableVO().getType()))
+                 .collect(Collectors.toList());
+         }
+         if (StringUtils.isNotEmpty(request.getStatusFilter())) {
+             filteredDatatables = filteredDatatables.stream()
+                 .filter(dt -> request.getStatusFilter().equals(dt.getDatatableVO().getStatus()))
+                 .collect(Collectors.toList());
+         }
+
+        int totalNum = filteredDatatables.size();
+        int pageSize = request.getPageSize() != null ? request.getPageSize() : 10;
+        int pageNumber = request.getPageNumber() != null ? request.getPageNumber() : 1;
         
-        // 分页处理
-        int total = grantedDatatables.size();
-        List<GrantedDatatableDetailVO> pagedList = PageUtils.rangeList(
-            grantedDatatables,
-            request.getPageSize(),
-            request.getPageNumber()
-        );
+        List<DatatableNodeVO> pagedDatatables = PageUtils.rangeList(filteredDatatables, pageSize, pageNumber);
         
-        return GrantedDatatableListVO.builder()
-            .grantedDatatables(pagedList)
-            .totalNum(total)
+        LOGGER.info("Found {} granted datatables for nodeId = {}, returning {} after pagination", 
+            totalNum, currentNodeId, pagedDatatables.size());
+        
+        return AllDatatableListVO.builder()
+            .datatableNodeVOList(pagedDatatables)
+            .totalDatatableNums(totalNum)
             .build();
     }
 }

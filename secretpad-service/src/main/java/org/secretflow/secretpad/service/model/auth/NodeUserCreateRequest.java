@@ -50,5 +50,12 @@ public class NodeUserCreateRequest {
     @Schema(description = "user password")
     private String passwordHash;
 
+    @Schema(description = "user description")
+    private String description;
 
+    @Schema(description = "user full name")
+    private String fullName;
+
+    @Schema(description = "user status")
+    private Boolean status;
 }

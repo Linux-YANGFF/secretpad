@@ -111,6 +111,7 @@ public class ProjectGraphDO extends BaseAggregationRoot<ProjectGraphDO> {
     @AllArgsConstructor
     @NoArgsConstructor
     @ToString
+    @Embeddable
     public static class UPK implements Serializable {
         @Serial
         private static final long serialVersionUID = 5005877919773504643L;

@@ -189,6 +189,7 @@ public class ProjectJobDO extends BaseAggregationRoot<ProjectJobDO> {
     @AllArgsConstructor
     @NoArgsConstructor
     @ToString
+    @Embeddable
     public static class UPK implements Serializable {
         @Serial
         private static final long serialVersionUID = 291568296509217011L;

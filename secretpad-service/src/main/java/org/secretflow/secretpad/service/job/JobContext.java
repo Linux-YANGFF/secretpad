@@ -1,6 +1,5 @@
 package org.secretflow.secretpad.service.job;
 
-import org.secretflow.secretpad.persistence.entity.PsiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.PsiProjectJobDO;
 
 import lombok.Data;
@@ -48,19 +47,7 @@ public class JobContext {
         getContext().setJobDO(jobDO);
     }
 
-    /**
-     * 获取任务配置
-     */
-    public static PsiJobConfigDO getJobConfig() {
-        return getContext().getJobConfig();
-    }
 
-    /**
-     * 设置任务配置
-     */
-    public static void setJobConfig(PsiJobConfigDO config) {
-        getContext().setJobConfig(config);
-    }
 
     /**
      * 获取Kuscia请求
@@ -110,7 +97,6 @@ public class JobContext {
     @Data
     private static class Context {
         private PsiProjectJobDO jobDO;
-        private PsiJobConfigDO jobConfig;
         private Job.CreateJobRequest kusciaRequest;
         private boolean alreadyCompleted = false;
         private String completionMessage;

@@ -16,6 +16,8 @@
 
 package org.secretflow.secretpad.service.model.project;
 
+import org.secretflow.secretpad.persistence.entity.ProjectDO;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
@@ -113,5 +115,9 @@ public class ProjectVO {
      * project vote id
      */
     private String voteId;
+    /**
+     * project type
+     */
+    private ProjectDO.ProjectType projectType;
 
 }

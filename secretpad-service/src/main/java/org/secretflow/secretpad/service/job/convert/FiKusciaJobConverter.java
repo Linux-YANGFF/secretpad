@@ -2,10 +2,11 @@ package org.secretflow.secretpad.service.job.convert;
 
 import org.secretflow.secretpad.common.errorcode.JobErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
-import org.secretflow.secretpad.persistence.entity.FiJobConfigDO;
+import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
 import org.secretflow.secretpad.persistence.entity.FiPsiTemplateDO;
 import org.secretflow.secretpad.service.constant.DatatableConstants;
 import org.secretflow.secretpad.service.fi.manager.FiPsiTemplateManager;
+import org.secretflow.secretpad.service.handler.CommonDatasourceHandler;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -56,38 +57,48 @@ public class FiKusciaJobConverter {
     @Autowired
     private FiPsiTemplateManager fiPsiTemplateManager;
     
+    @Autowired
+    private CommonDatasourceHandler commonDatasourceHandler;
+    
     private final ObjectMapper objectMapper = new ObjectMapper();
     
     /**
      * 将联合预测任务配置转换为Kuscia任务请求
      * 
-     * @param jobId 任务ID
      * @param config 任务配置
      * @return Kuscia任务请求
      */
-    public Job.CreateJobRequest convert(String jobId, FiJobConfigDO config) {
+    public Job.CreateJobRequest convert(FiProjectJobDO config) {
         try {
-            log.info("开始转换联合预测任务: {}", jobId);
-            
             // 获取模板
             FiPsiTemplateDO template = fiPsiTemplateManager.getDefaultTemplate();
             
-            // 解析键列配置
-            List<String> initiatorKeyColumns = objectMapper.readValue(
-                config.getInitiatorKeyColumns(), 
-                new TypeReference<List<String>>() {}
-            );
+            // 使用FiProjectJobDO中的通用方法获取信息
+            String jobId = config.getJobId();
+            String initiatorNodeId = config.getInitiatorNodeIdFromParties();
+            String partnerNodeId = config.getPartnerNodeIdFromParties();
+            String initiatorTableId = config.getInitiatorTableIdFromParties();
+            String partnerTableId = config.getPartnerTableIdFromParties();
+            List<String> initiatorKeyColumns = config.getInitiatorKeyColumnsFromParties();
+            List<String> partnerKeyColumns = config.getPartnerKeyColumnsFromParties();
             
-            List<String> partnerKeyColumns = objectMapper.readValue(
-                config.getPartnerKeyColumns(), 
-                new TypeReference<List<String>>() {}
-            );
+            // 验证必要信息
+            if (initiatorNodeId == null || partnerNodeId == null || 
+                initiatorTableId == null || partnerTableId == null) {
+                throw SecretpadException.of(JobErrorCode.JOB_CONVERTER_ERROR, 
+                    "Missing required party information in job configuration");
+            }
             
-            // 获取基本配置信息
-            String initiatorNodeId = config.getInitiatorNodeId();
-            String partnerNodeId = config.getPartnerNodeId();
-            String initiatorTableId = config.getInitiatorTableId();
-            String partnerTableId = config.getPartnerTableId();
+            // 设置默认键列
+            if (initiatorKeyColumns == null || initiatorKeyColumns.isEmpty()) {
+                initiatorKeyColumns = Arrays.asList(DEFAULT_KEY_COLUMN);
+            }
+            if (partnerKeyColumns == null || partnerKeyColumns.isEmpty()) {
+                partnerKeyColumns = Arrays.asList(DEFAULT_KEY_COLUMN);
+            }
+            
+            // 验证数据源支持
+            validateDatasourceSupport(config);
             
             // 参与方列表
             List<String> parties = Arrays.asList(initiatorNodeId, partnerNodeId);
@@ -113,9 +124,7 @@ public class FiKusciaJobConverter {
             }
             
             // 构建任务输入配置 - 现在模板中task_input_config已经是字符串形式
-            String renderedConfig = renderTaskConfig(template, jobId, 
-                    initiatorNodeId, partnerNodeId, initiatorTableId, partnerTableId,
-                    initiatorKeyColumns, partnerKeyColumns);
+            String renderedConfig = renderTaskConfig(template, config);
             
             taskBuilder.setTaskInputConfig(renderedConfig);
             
@@ -125,8 +134,6 @@ public class FiKusciaJobConverter {
             // 构建最终请求
             Job.CreateJobRequest request = requestBuilder.build();
 
-            log.info("联合预测任务转换完成: {}", jobId);
-            
             return request;
             
         } catch (Exception e) {
@@ -139,18 +146,10 @@ public class FiKusciaJobConverter {
     /**
      * 渲染整个任务配置
      */
-    private String renderTaskConfig(FiPsiTemplateDO template, String jobId, 
-                                  String initiatorNodeId, String partnerNodeId,
-                                  String initiatorTableId, String partnerTableId,
-                                  List<String> initiatorKeyColumns, List<String> partnerKeyColumns) {
+    private String renderTaskConfig(FiPsiTemplateDO template, FiProjectJobDO config) {
         try {
             // 构建参数映射
-            Map<String, String> params = buildTemplateParams(jobId, initiatorNodeId, partnerNodeId, 
-                                                           initiatorTableId, partnerTableId,
-                                                           initiatorKeyColumns, partnerKeyColumns);
-            
-            // 记录将要替换的参数（调试用）
-            log.debug("模板替换参数: {}", params);
+            Map<String, String> params = buildTemplateParams(config);
             
             // 替换模板中的参数 - 整个配置
             String renderedTemplate = replaceTemplateParams(template.getConfig(), params);
@@ -168,67 +167,40 @@ public class FiKusciaJobConverter {
             if (taskInputConfigNode.isTextual()) {
                 // 如果是字符串格式，直接获取文本
                 taskInputConfig = taskInputConfigNode.asText();
-                log.debug("从模板中获取到字符串格式的task_input_config");
             } else {
                 // 如果是对象格式，转换为字符串
                 taskInputConfig = objectMapper.writeValueAsString(taskInputConfigNode);
-                log.debug("从模板中获取到对象格式的task_input_config，转换为字符串");
             }
-            
-            // 对任务输入配置进行后处理，修正顺序问题
-            taskInputConfig = correctTaskInputConfig(taskInputConfig, initiatorNodeId, partnerNodeId, 
-                                                    initiatorKeyColumns, partnerKeyColumns);
-            
+                
             // 确保输出是有效的JSON字符串
             try {
-                // 尝试解析字符串形式的JSON配置，确保格式正确
                 objectMapper.readTree(taskInputConfig);
             } catch (Exception e) {
                 log.error("渲染后的任务输入配置不是有效的JSON字符串: {}", e.getMessage());
-                log.debug("渲染后的任务输入配置: {}", taskInputConfig);
                 throw new RuntimeException("任务输入配置渲染结果不是有效的JSON: " + e.getMessage());
             }
             
             return taskInputConfig;
         } catch (Exception e) {
             log.error("渲染任务配置失败，原始错误: {}", e.getMessage());
-            log.debug("模板参数: jobId={}, initiatorNode={}, partnerNode={}", 
-                   jobId, initiatorNodeId, partnerNodeId);
-            
-            // 抛出更有用的异常信息
             throw new RuntimeException("渲染PSI任务配置失败: " + e.getMessage(), e);
-        }
-    }
-    
-    /**
-     * 修正任务输入配置中的参数
-     */
-    private String correctTaskInputConfig(String taskInputConfig, String initiatorNodeId, String partnerNodeId,
-                                          List<String> initiatorKeyColumns, List<String> partnerKeyColumns) {
-        try {
-            // 解析任务输入配置为JSON对象 - 确保是有效的JSON
-            JsonNode rootNode = objectMapper.readTree(taskInputConfig);
-            log.debug("任务输入配置已验证为有效JSON");
-            
-            // 此处可以添加任何特殊处理逻辑，如果需要的话
-            
-            return taskInputConfig; // 默认情况下直接返回原始配置
-        } catch (Exception e) {
-            log.error("处理任务输入配置时出错: {}", e.getMessage(), e);
-            // 如果处理失败，返回原始配置
-            return taskInputConfig;
         }
     }
     
     /**
      * 构建模板参数映射
      */
-    private Map<String, String> buildTemplateParams(String jobId, String initiatorNodeId, 
-                                                  String partnerNodeId, String initiatorTableId, 
-                                                  String partnerTableId,
-                                                  List<String> initiatorKeyColumns,
-                                                  List<String> partnerKeyColumns) {
+    private Map<String, String> buildTemplateParams(FiProjectJobDO config) {
         Map<String, String> params = new HashMap<>();
+        
+        // 从config中获取信息
+        String jobId = config.getJobId();
+        String initiatorNodeId = config.getInitiatorNodeIdFromParties();
+        String partnerNodeId = config.getPartnerNodeIdFromParties();
+        String initiatorTableId = config.getInitiatorTableIdFromParties();
+        String partnerTableId = config.getPartnerTableIdFromParties();
+        List<String> initiatorKeyColumns = config.getInitiatorKeyColumnsFromParties();
+        List<String> partnerKeyColumns = config.getPartnerKeyColumnsFromParties();
         
         // 基本参数
         params.put(PARAM_JOB_ID, jobId);
@@ -274,4 +246,27 @@ public class FiKusciaJobConverter {
         }
         return result;
     }
-} 
+    
+    /**
+     * 验证数据源支持
+     */
+    private void validateDatasourceSupport(FiProjectJobDO config) {
+        try {
+            String initiatorNodeId = config.getInitiatorNodeIdFromParties();
+            String partnerNodeId = config.getPartnerNodeIdFromParties();
+            String initiatorTableId = config.getInitiatorTableIdFromParties();
+            String partnerTableId = config.getPartnerTableIdFromParties();
+            
+            commonDatasourceHandler.validateDatasourceSupport(
+                initiatorNodeId, initiatorTableId);
+                
+            commonDatasourceHandler.validateDatasourceSupport(
+                partnerNodeId, partnerTableId);
+        } catch (Exception e) {
+            throw SecretpadException.of(JobErrorCode.JOB_CONVERTER_ERROR, 
+                "FI任务数据源验证失败: " + e.getMessage());
+        }
+    }
+    
+
+}

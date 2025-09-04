@@ -17,37 +17,10 @@
 -- V6: Add PSI and FI (Federated Inference) related tables
 -- 新增PSI（隐私求交）和FI（联合预测）相关表结构
 
--- PSI 数据表管理
-CREATE TABLE if not exists `psi_datatable`
-(
-    id              integer primary key autoincrement,
-    datatable_id    varchar(64)                          not null,
-    node_id         varchar(64)                          not null,
-    grant_node_id   varchar(64)                          not null default '', -- PSI项目授权节点
-    is_deleted      tinyint(1) default '0'               not null, -- delete flag
-    gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
-    gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
-);
-CREATE UNIQUE INDEX if not exists `upk_psi_datatable_id` on psi_datatable (`datatable_id`, `node_id`, `grant_node_id`);
-
--- PSI 特征表管理
-CREATE TABLE if not exists `psi_feature_datatable`
-(
-    id              integer primary key autoincrement,
-    node_id         varchar(64)                          not null,
-    feature_table_id varchar(64)                         not null,
-    datasource_id   varchar(64)                          not null, -- feature datasource id
-    grant_node_id  varchar(64)                           not null, -- PSI项目授权节点
-    is_deleted      tinyint(1) default '0'               not null, -- delete flag
-    gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
-    gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
-);
-CREATE UNIQUE INDEX if not exists `upk_psi_feature_datatable_id` on psi_feature_datatable (`feature_table_id`, `node_id`, `grant_node_id`);
-
 -- PSI 项目任务管理
 CREATE TABLE IF NOT EXISTS `psi_project_job` (
     `id`                INTEGER PRIMARY KEY AUTOINCREMENT,
-    `project_id`        VARCHAR(64) NOT NULL DEFAULT 'PSI',          -- 固定为"PSI"
+    `project_id`        VARCHAR(64) NOT NULL,          -- 固定为"PSI"
     `job_id`            VARCHAR(64) NOT NULL,                        -- Kuscia任务ID
     `name`              VARCHAR(40) NOT NULL,                        -- 任务名称
     `description`       VARCHAR(256) DEFAULT '',                     -- 任务描述
@@ -87,37 +60,11 @@ CREATE TABLE IF NOT EXISTS `psi_job_config` (
 );
 create unique index if not exists `upk_psi_job_config_id` on psi_job_config (`job_id`, `initiator_node_id`, `partner_node_id`);
 
--- FI (联合预测) 数据表管理
-CREATE TABLE if not exists `fi_datatable`
-(
-    id              integer primary key autoincrement,
-    datatable_id    varchar(64)                          not null,
-    node_id         varchar(64)                          not null,
-    grant_node_id   varchar(64)                          not null, -- 联合预测项目授权节点
-    is_deleted      tinyint(1) default '0'               not null, -- delete flag
-    gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
-    gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
-);
-CREATE UNIQUE INDEX if not exists `upk_fi_datatable_id` on fi_datatable (`datatable_id`, `node_id`, `grant_node_id`);
-
--- FI 特征表管理
-CREATE TABLE if not exists `fi_feature_datatable`
-(
-    id              integer primary key autoincrement,
-    node_id         varchar(64)                          not null,
-    feature_table_id varchar(64)                         not null,
-    datasource_id   varchar(64)                          not null, -- feature datasource id
-    grant_node_id  varchar(64)                           not null, -- 联合预测项目授权节点
-    is_deleted      tinyint(1) default '0'               not null, -- delete flag
-    gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
-    gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
-);
-CREATE UNIQUE INDEX if not exists `upk_fi_feature_datatable_id` on fi_feature_datatable (`feature_table_id`, `node_id`, `grant_node_id`);
 
 -- FI 项目任务管理
 CREATE TABLE IF NOT EXISTS `fi_project_job` (
     `id`                INTEGER PRIMARY KEY AUTOINCREMENT,
-    `project_id`        VARCHAR(64) NOT NULL DEFAULT 'FI',          -- 固定为"FI"
+    `project_id`        VARCHAR(64) NOT NULL,          -- 固定为"FI"
     `job_id`            VARCHAR(64) NOT NULL,                        -- Kuscia任务ID
     `name`              VARCHAR(40) NOT NULL,                        -- 任务名称
     `description`       VARCHAR(256) DEFAULT '',                     -- 任务描述

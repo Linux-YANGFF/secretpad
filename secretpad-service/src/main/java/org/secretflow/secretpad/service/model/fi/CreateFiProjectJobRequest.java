@@ -28,6 +28,13 @@ public class CreateFiProjectJobRequest {
     @NotBlank(message = "项目ID不能为空")
     @Schema(description = "项目ID")
     private String projectId;
+
+    /**
+     * 任务创建者ID
+     */
+    @NotBlank(message = "任务创建者ID不能为空")
+    @Schema(description = "任务创建者ID")
+    private String ownerId;
     
     /**
      * 任务名称
@@ -43,18 +50,11 @@ public class CreateFiProjectJobRequest {
     private String description;
     
     /**
-     * 发起方节点ID
+     * 参与方配置信息（JSON格式）
      */
-    @NotBlank(message = "发起方节点ID不能为空")
-    @Schema(description = "发起方节点ID")
-    private String initiatorNodeId;
-    
-    /**
-     * 发起方数据表ID
-     */
-    @NotBlank(message = "发起方数据表ID不能为空")
-    @Schema(description = "发起方数据表ID")
-    private String initiatorTableId;
+    @NotBlank(message = "参与方配置不能为空")
+    @Schema(description = "参与方配置信息，JSON格式包含节点ID和表ID")
+    private String parties;
     
     /**
      * 发起方模型
@@ -62,20 +62,6 @@ public class CreateFiProjectJobRequest {
     @NotBlank(message = "发起方模型不能为空")
     @Schema(description = "发起方模型")
     private String initiatorModel;
-    
-    /**
-     * 参与方节点ID
-     */
-    @NotBlank(message = "参与方节点ID不能为空")
-    @Schema(description = "参与方节点ID")
-    private String partnerNodeId;
-    
-    /**
-     * 参与方数据表ID
-     */
-    @NotBlank(message = "参与方数据表ID不能为空")
-    @Schema(description = "参与方数据表ID")
-    private String partnerTableId;
     
     /**
      * 模型来源项目ID

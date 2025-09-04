@@ -3,8 +3,9 @@ package org.secretflow.secretpad.service.job.convert;
 import org.secretflow.secretpad.common.errorcode.JobErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.common.util.ProtoUtils;
-import org.secretflow.secretpad.persistence.entity.PsiJobConfigDO;
+import org.secretflow.secretpad.persistence.entity.PsiProjectJobDO;
 import org.secretflow.secretpad.service.constant.DatatableConstants;
+import org.secretflow.secretpad.service.handler.CommonDatasourceHandler;
 import org.secretflow.proto.component.Cluster;
 import org.secretflow.proto.kuscia.TaskConfig;
 import org.secretflow.proto.pipeline.Pipeline;
@@ -37,6 +38,8 @@ public class PsiKusciaJobConverter {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final JsonFormat.TypeRegistry typeRegistry;
+    
+    private final CommonDatasourceHandler commonDatasourceHandler;
 
     @SuppressWarnings("unused")
     @Value("${sfcluster-desc.ray-fed-config.cross-silo-comm-backend:brpc_link}")
@@ -47,7 +50,8 @@ public class PsiKusciaJobConverter {
     /**
      * 构造函数，初始化TypeRegistry和设备配置
      */
-    public PsiKusciaJobConverter() {
+    public PsiKusciaJobConverter(CommonDatasourceHandler commonDatasourceHandler) {
+        this.commonDatasourceHandler = commonDatasourceHandler;
         this.typeRegistry = JsonFormat.TypeRegistry.newBuilder()
                 .add(TaskConfig.TaskInputConfig.getDescriptor())
                 .add(Cluster.SFClusterDesc.getDescriptor())
@@ -60,25 +64,51 @@ public class PsiKusciaJobConverter {
     }
 
     /**
+     * Parse parties JSON to extract node IDs
+     */
+    private List<String> parsePartiesForNodeIds(String partiesJson) {
+        try {
+            // PSI parties format is Map<String, String> (nodeId -> tableId)
+            Map<String, String> partiesMap = objectMapper.readValue(
+                partiesJson, new TypeReference<Map<String, String>>() {});
+            
+            // Return all node IDs from the map keys
+            return new ArrayList<>(partiesMap.keySet());
+        } catch (Exception e) {
+            throw SecretpadException.of(JobErrorCode.JOB_CONVERTER_ERROR, 
+                "Failed to parse parties configuration: " + e.getMessage());
+        }
+    }
+
+    /**
      * 转换为Kuscia任务请求
      *
      * @param jobId  任务ID
      * @param config PSI任务配置
      * @return Kuscia任务请求
      */
-    public Job.CreateJobRequest convert(String jobId, PsiJobConfigDO config) {
+    public Job.CreateJobRequest convert(String jobId, PsiProjectJobDO config) {
         try {
+            // 验证数据源支持
+            validateDatasourceSupport(config);
             
             // 创建任务ID
             String taskId = DatatableConstants.PSI_TASK_DATATABLE_NAME + jobId;
             
-            // 参与方列表
-            List<String> parties = Arrays.asList(config.getInitiatorNodeId(), config.getPartnerNodeId());
+            // 从parties字段解析参与方列表
+            List<String> parties = parsePartiesForNodeIds(config.getParties());
+            if (parties.size() < 2) {
+                throw SecretpadException.of(JobErrorCode.JOB_CONVERTER_ERROR, 
+                    "PSI job requires at least 2 parties");
+            }
+            
+            // 使用第一个节点作为initiator
+            String initiatorNodeId = parties.get(0);
             
             // 构建任务请求
             Job.CreateJobRequest.Builder requestBuilder = Job.CreateJobRequest.newBuilder()
                     .setJobId(jobId)
-                    .setInitiator(config.getInitiatorNodeId())
+                    .setInitiator(initiatorNodeId)
                     .setMaxParallelism(1);
 
             // 构建任务
@@ -123,7 +153,7 @@ public class PsiKusciaJobConverter {
     /**
      * 渲染任务输入配置
      */
-    private String renderTaskInputConfig(String jobId, PsiJobConfigDO config, List<String> parties) {
+    private String renderTaskInputConfig(String jobId, PsiProjectJobDO config, List<String> parties) {
         try {
             // 1. 解析数据源配置
             Map<String, TaskConfig.DatasourceConfig> datasourceConfig = parseDatasourceConfig(config);
@@ -190,7 +220,7 @@ public class PsiKusciaJobConverter {
     /**
      * 解析数据源配置
      */
-    private Map<String, TaskConfig.DatasourceConfig> parseDatasourceConfig(PsiJobConfigDO config) {
+    private Map<String, TaskConfig.DatasourceConfig> parseDatasourceConfig(PsiProjectJobDO config) {
         try {
             String datasourceConfigStr = config.getSfDatasourceConfig();
             if (datasourceConfigStr == null || datasourceConfigStr.isEmpty()) {
@@ -224,8 +254,13 @@ public class PsiKusciaJobConverter {
             log.error("解析数据源配置失败: {}", e.getMessage(), e);
             // 如果解析失败，使用默认配置
             Map<String, TaskConfig.DatasourceConfig> datasourceConfigMap = new HashMap<>();
-            datasourceConfigMap.put(config.getInitiatorNodeId(), TaskConfig.DatasourceConfig.newBuilder().setId(DatatableConstants.DEFAULT_DATASOURCE).build());
-            datasourceConfigMap.put(config.getPartnerNodeId(), TaskConfig.DatasourceConfig.newBuilder().setId(DatatableConstants.DEFAULT_DATASOURCE).build());
+            
+            // 从parties字段解析节点ID
+            List<String> nodeIds = parsePartiesForNodeIds(config.getParties());
+            for (String nodeId : nodeIds) {
+                datasourceConfigMap.put(nodeId, TaskConfig.DatasourceConfig.newBuilder().setId(DatatableConstants.DEFAULT_DATASOURCE).build());
+            }
+            
             return datasourceConfigMap;
         }
     }
@@ -233,7 +268,7 @@ public class PsiKusciaJobConverter {
     /**
      * 解析节点定义
      */
-    private Pipeline.NodeDef parseNodeDef(PsiJobConfigDO config) {
+    private Pipeline.NodeDef parseNodeDef(PsiProjectJobDO config) {
         try {
             // 直接从数据库中获取节点定义并解析
             Pipeline.NodeDef.Builder nodeDefBuilder = Pipeline.NodeDef.newBuilder();
@@ -267,5 +302,37 @@ public class PsiKusciaJobConverter {
                 .setRayFedConfig(rayFedConfig)
                 .addAllDevices(deviceDescs)
                 .build();
+    }
+    
+    /**
+     * Validate datasource support for PSI job configuration
+     * @param config PSI job configuration
+     */
+    private void validateDatasourceSupport(PsiProjectJobDO config) {
+        try {
+            // Parse parties JSON to get table IDs
+            String partiesJson = config.getParties();
+            if (partiesJson == null || partiesJson.isEmpty()) {
+                throw new IllegalArgumentException("Parties configuration is empty");
+            }
+            
+            // PSI parties format is Map<String, String> (nodeId -> tableId)
+            Map<String, String> partiesMap = objectMapper.readValue(
+                partiesJson, new TypeReference<Map<String, String>>() {});
+            
+            // Validate datasource support for each party's table
+            for (Map.Entry<String, String> entry : partiesMap.entrySet()) {
+                String nodeId = entry.getKey();
+                String tableId = entry.getValue();
+                
+                if (nodeId != null && tableId != null) {
+                    commonDatasourceHandler.validateDatasourceSupport(nodeId, tableId);
+                }
+            }
+        } catch (Exception e) {
+            log.error("Failed to validate datasource support for PSI job: {}", e.getMessage(), e);
+            throw SecretpadException.of(JobErrorCode.JOB_CONVERTER_ERROR, 
+                "PSI任务数据源验证失败: " + e.getMessage());
+        }
     }
 }

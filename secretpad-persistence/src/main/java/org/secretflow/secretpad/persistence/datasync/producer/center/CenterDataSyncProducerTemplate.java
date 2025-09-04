@@ -43,19 +43,20 @@ public class CenterDataSyncProducerTemplate extends AbstractDataSyncProducerTemp
         super(dataSyncConfig, dataSyncDataBufferTemplate, p2pPaddingNodeServiceImpl);
     }
 
-
     @Override
     public boolean filter(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-        log.debug("CenterDataSyncProducerTemplate  filter {}", event);
+        log.debug("CenterDataSyncProducerTemplate filter {}", event);
         List<String> sync = dataSyncConfig.getSync();
         String dType = event.getDType();
         if (!sync.contains(dType)) {
             return true;
         }
+        
         ProjectNodesInfo source = event.getSource();
         if (source instanceof ProjectTaskDO || source instanceof ProjectJobDO) {
-            return DbChangeAction.UPDATE.getVal().equals(event.getAction());
+            return !DbChangeAction.UPDATE.getVal().equals(event.getAction());
         }
+        
         return false;
     }
 
@@ -69,6 +70,9 @@ public class CenterDataSyncProducerTemplate extends AbstractDataSyncProducerTemp
 
     @Override
     public void pushIgnoreFilter(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
-
+        if (PlatformTypeEnum.valueOf(platformType).equals(PlatformTypeEnum.CENTER)) {
+            log.debug("CenterDataSyncProducerTemplate pushIgnoreFilter {}", event);
+            dataSyncDataBufferTemplate.push(event);
+        }
     }
 }

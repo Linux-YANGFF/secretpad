@@ -46,7 +46,6 @@ public class PsiJobController {
      */
     @Operation(summary = "创建PSI任务", description = "创建新的隐私集合求交任务，配置参与方数据源、求交字段、输出设置等参数")
     @PostMapping("/create")
-    @DataResource(field = "initiatorNodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_CREATE)
     public SecretPadResponse<CreatePsiJobVO> createPsiJob(@Valid @RequestBody CreatePsiJobRequest request) {
         return SecretPadResponse.success(psiJobService.createPsiJob(request));
@@ -57,7 +56,6 @@ public class PsiJobController {
      */
     @Operation(summary = "启动PSI任务", description = "启动已创建的PSI任务开始执行求交计算，所有参与方确认后任务将开始运行")
     @PostMapping("/start")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_START)
     public SecretPadResponse<StartCommonJobVO> startPsiJob(@Valid @RequestBody StartPsiJobRequest request) {
         return SecretPadResponse.success(psiJobService.startPsiJob(request));
@@ -71,16 +69,6 @@ public class PsiJobController {
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_LIST)
     public SecretPadResponse<PsiJobListVO> listPsiJobs(@Valid @RequestBody PsiJobListRequest request) {
         return SecretPadResponse.success(psiJobService.listPsiJobs(request));
-    }
-
-    /**
-     * 获取PSI授权数据表列表
-     */
-    @Operation(summary = "获取PSI授权数据表列表", description = "查询当前节点可用于PSI计算的已授权数据表列表，包括数据表的基本信息和字段详情")
-    @PostMapping("/datatables")
-    @ApiResource(code = ApiResourceCodeConstants.PSI_DATATABLE_LIST)
-    public SecretPadResponse<List<PsiListDatatableVO>> listPsiDatatables(@Valid @RequestBody PsiJobDatatablesRequest request) {
-        return SecretPadResponse.success(psiJobService.listPsiDatatables(request));
     }
 
     /**
@@ -104,7 +92,6 @@ public class PsiJobController {
      */
     @Operation(summary = "取消PSI任务", description = "取消正在执行或等待中的PSI任务，取消后任务无法继续执行")
     @PostMapping("/cancel")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_CANCEL)
     public SecretPadResponse<Void> cancelPsiJob(@Valid @RequestBody CancelPsiJobRequest request) {
         psiJobService.cancelPsiJob(request);
@@ -119,7 +106,6 @@ public class PsiJobController {
      */
     @Operation(summary = "停止PSI任务", description = "停止正在执行的PSI任务，停止后可通过重启接口恢复执行")
     @PostMapping("/stop")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_STOP)
     public SecretPadResponse<Void> stopPsiJob(@Valid @RequestBody StopPsiJobRequest request) {
         psiJobService.stopPsiJob(request);
@@ -134,7 +120,6 @@ public class PsiJobController {
      */
     @Operation(summary = "重启PSI任务", description = "重启之前被停止的PSI任务，任务将从停止点继续执行")
     @PostMapping("/restart")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_RESTART)
     public SecretPadResponse<Void> restartPsiJob(@Valid @RequestBody RestartPsiJobRequest request) {
         psiJobService.restartPsiJob(request);
@@ -149,7 +134,6 @@ public class PsiJobController {
      */
     @Operation(summary = "删除PSI任务", description = "永久删除指定的PSI任务及其相关数据，此操作不可恢复，请谨慎使用")
     @PostMapping("/delete")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_DELETE)
     public SecretPadResponse<Void> deletePsiJob(@Valid @RequestBody DeletePsiJobRequest request) {
         psiJobService.deletePsiJob(request);
@@ -164,7 +148,6 @@ public class PsiJobController {
      */
     @Operation(summary = "获取PSI任务日志", description = "获取PSI任务的执行日志信息，包括各阶段的运行日志和错误信息")
     @PostMapping("/logs")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_LOGS)
     public SecretPadResponse<List<PsiJobLogVO>> getPsiJobLogs(@Valid @RequestBody GetPsiJobLogsRequest request) {
         return SecretPadResponse.success(psiJobService.getPsiJobLogs(request));
@@ -179,7 +162,6 @@ public class PsiJobController {
     @ResponseBody
     @Operation(summary = "下载PSI结果文件", description = "下载PSI任务的求交结果文件，包含双方数据的交集记录")
     @PostMapping(value = "/downloadResult")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_DOWNLOAD_RESULT)
     public void downloadResult(HttpServletResponse response, @Valid @RequestBody DownloadPsiResultRequest request) {
         DownloadInfo downloadInfo = psiJobService.downloadPsiResult(request);
@@ -213,7 +195,6 @@ public class PsiJobController {
 
     @Operation(summary = "获取PSI任务详细日志", description = "获取PSI任务的详细日志信息，支持分页查询和日志级别筛选")
     @PostMapping("/detail-logs")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_DETAIL_LOGS)
     public SecretPadResponse<JobDetailLogVO> getJobDetailLog(@Valid @RequestBody GetJobDetailLogRequest request) {
         return SecretPadResponse.success(psiJobService.getJobDetailLog(request));

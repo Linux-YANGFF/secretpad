@@ -20,6 +20,7 @@ import org.secretflow.secretpad.common.constant.DomainConstants;
 import org.secretflow.secretpad.common.dto.EnvDTO;
 import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
 import org.secretflow.secretpad.persistence.datasync.producer.p2p.P2pDataSyncProducerTemplate;
+import org.secretflow.secretpad.persistence.entity.NodeDO;
 import org.secretflow.secretpad.persistence.entity.ProjectDO;
 import org.secretflow.secretpad.persistence.entity.ProjectNodeDO;
 import org.secretflow.secretpad.persistence.repository.NodeRepository;
@@ -86,13 +87,30 @@ public class EnvServiceImpl implements EnvService {
     }
 
     @Override
+    public Boolean isEdge() {
+        return PlatformTypeEnum.EDGE.name().equals(platformType);
+    }
+
+    @Override
     public Boolean isAutonomy() {
         return PlatformTypeEnum.AUTONOMY.name().equals(platformType);
     }
 
     @Override
     public Boolean isEmbeddedNode(String nodeID) {
-        return (EMBEDDED_NODE.contains(nodeID) || DomainConstants.DomainTypeEnum.embedded.name().equals(nodeRepository.findByNodeId(nodeID).getType())) && isCenter();
+        if (EMBEDDED_NODE.contains(nodeID)) {
+            return isCenter();
+        }
+        
+        // 查询数据库中的节点信息
+        NodeDO nodeDO = nodeRepository.findByNodeId(nodeID);
+        if (nodeDO == null) {
+            // 如果数据库中没有找到节点，可能是中心节点（虚拟节点）
+            // 中心节点不存储在数据库中，通过CenterNodeService判断
+            return false; // 中心节点不是embedded节点
+        }
+        
+        return DomainConstants.DomainTypeEnum.embedded.name().equals(nodeDO.getType()) && isCenter();
     }
 
     @Override

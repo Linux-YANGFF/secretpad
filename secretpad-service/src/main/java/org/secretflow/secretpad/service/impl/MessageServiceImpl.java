@@ -25,17 +25,16 @@ import org.secretflow.secretpad.persistence.entity.NodeDO;
 import org.secretflow.secretpad.persistence.entity.VoteInviteDO;
 import org.secretflow.secretpad.persistence.entity.VoteRequestDO;
 import org.secretflow.secretpad.persistence.entity.PsiProjectJobDO;
-import org.secretflow.secretpad.persistence.entity.PsiJobConfigDO;
+
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
-import org.secretflow.secretpad.persistence.entity.FiJobConfigDO;
+
 import org.secretflow.secretpad.persistence.entity.ProjectDO;
 import org.secretflow.secretpad.persistence.entity.InstDO;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.CertificateService;
+import org.secretflow.secretpad.service.CenterNodeService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.MessageService;
-import org.secretflow.secretpad.service.PsiJobService;
-import org.secretflow.secretpad.service.FiProjectJobService;
 import org.secretflow.secretpad.service.enums.VoteStatusEnum;
 import org.secretflow.secretpad.service.enums.VoteSyncTypeEnum;
 import org.secretflow.secretpad.service.enums.VoteTypeEnum;
@@ -46,18 +45,12 @@ import org.secretflow.secretpad.service.model.approval.VoteRequestBody;
 import org.secretflow.secretpad.service.model.approval.VoteRequestMessage;
 import org.secretflow.secretpad.service.model.datasync.vote.DbSyncRequest;
 import org.secretflow.secretpad.service.model.message.*;
-import org.secretflow.secretpad.service.model.psi.PsiJobListVO;
-import org.secretflow.secretpad.service.model.psi.PsiJobListRequest;
-import org.secretflow.secretpad.service.model.fi.FiJobListVO;
-import org.secretflow.secretpad.service.model.fi.FiJobListRequest;
 import org.secretflow.secretpad.service.util.DbSyncUtil;
+import org.secretflow.secretpad.persistence.util.JobTypeResolver;
 import org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO;
-import org.secretflow.secretpad.service.ProjectJobLogService;
 import org.secretflow.secretpad.service.constant.DatatableConstants;
 import org.secretflow.secretpad.service.log.ExternalLogService;
 import org.secretflow.secretpad.service.log.AdminLogParams;
-import org.secretflow.secretpad.service.log.AdminLogParams.OperationType;
-import org.secretflow.secretpad.service.log.AdminLogParams.Module;
 import org.secretflow.secretpad.manager.integration.datatable.AbstractDatatableManager;
 import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
 import org.secretflow.v1alpha1.kusciaapi.Certificate;
@@ -107,31 +100,30 @@ public class MessageServiceImpl implements MessageService {
 
     private final CertificateService certificateService;
 
+    private final CenterNodeService centerNodeService;
+
     private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
 
-    private final ProjectJobLogService projectJobLogService;
 
     private final NodeRouteManager nodeRouteManager;
 
     private final ExternalLogService externalLogService;
 
-    private final PsiJobService psiJobService;
-
-    private final FiProjectJobService fiProjectJobService;
-
     private final ObjectMapper objectMapper;
 
     private final PsiProjectJobRepository psiProjectJobRepository;
 
-    private final PsiJobConfigRepository psiJobConfigRepository;
+
 
     private final FiProjectJobRepository fiProjectJobRepository;
 
-    private final FiJobConfigRepository fiJobConfigRepository;
+
 
     private final ProjectRepository projectRepository;
 
     private final AbstractDatatableManager abstractDatatableManager;
+
+    private final JobTypeResolver jobTypeResolver;
 
     @Value("${secretpad.node-id}")
     private String localNodeId;
@@ -146,7 +138,9 @@ public class MessageServiceImpl implements MessageService {
             throw SecretpadException.of(VoteErrorCode.VOTE_NOT_EXISTS);
         }
         VoteInviteDO voteInviteDO = voteInviteDOOptional.get();
-        String voter = voteTypeHandlerMap.get(VoteTypeEnum.valueOf(voteInviteDO.getType())).getVoter(voteParticipantId);
+        String voter = centerNodeService.isCenterNode(voteParticipantId) ? 
+            centerNodeService.getCenterNodeId() : 
+            voteTypeHandlerMap.get(VoteTypeEnum.valueOf(voteInviteDO.getType())).getVoter(voteParticipantId);
         Optional<VoteRequestDO> optionalVoteRequestDO = voteRequestRepository.findById(voteId);
         if (optionalVoteRequestDO.isEmpty()) {
             throw SecretpadException.of(VoteErrorCode.VOTE_NOT_EXISTS);
@@ -205,7 +199,20 @@ public class MessageServiceImpl implements MessageService {
             //center,it is embedded node
             case CENTER -> voteInviteRepository.saveAndFlush(voteInviteDO);
             //send to center, center sync data to edge
-            case EDGE -> DbSyncUtil.dbDataSyncToCenter(dbSyncRequest);
+            case EDGE -> {
+                DbSyncUtil.dbDataSyncToCenter(dbSyncRequest);
+                Set<VoteRequestDO.PartyVoteInfo> partyVoteInfos = voteRequestDO.getPartyVoteInfos();
+                VoteRequestDO.PartyVoteInfo partyVoteInfo = VoteRequestDO.PartyVoteInfo.builder().action(voteInviteDO.getAction()).partyId(voteInviteDO.getUpk().getVotePartitionID()).reason(voteInviteDO.getReason()).build();
+                partyVoteInfos.remove(partyVoteInfo);
+                partyVoteInfos.add(partyVoteInfo);
+                if (partyVoteInfos.stream().allMatch(e -> StringUtils.equals(e.getAction(), VoteStatusEnum.APPROVED.name()))) {
+                    voteTypeHandlerMap.get(VoteTypeEnum.valueOf(voteType)).flushVoteStatus(voteId);
+                }
+                voteRequestDO.setGmtModified(LocalDateTime.now());
+                voteRequestDO.setPartyVoteInfos(partyVoteInfos);
+                DbSyncRequest dbVoteRequestSync = DbSyncRequest.builder().syncDataType(VoteSyncTypeEnum.VOTE_REQUEST.name()).projectNodesInfo(voteRequestDO).build();
+                DbSyncUtil.dbDataSyncToCenter(dbVoteRequestSync);
+            }
             //p2p,according to node id rule sync
             case AUTONOMY -> {
                 voteInviteRepository.saveAndFlush(voteInviteDO);
@@ -244,12 +251,33 @@ public class MessageServiceImpl implements MessageService {
         }
     }
 
+    /**
+     * Verify identity for vote operations
+     * 
+     * @param ownerId the owner ID to verify
+     * @throws SecretpadException if verification fails
+     */
     private void identityVerification(String ownerId) {
         if (envService.isAutonomy()) {
             if (!StringUtils.equals(UserContext.getUser().getOwnerId(), ownerId)) {
                 throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED);
             }
         }
+        
+        // Skip identity verification for center node in voting operations
+        if (centerNodeService.isCenterNode(ownerId)) {
+            LOGGER.info("Skipping identity verification for center node: {}", ownerId);
+            return;
+        }
+        
+        // Verify non-center node exists in database
+        NodeDO node = nodeRepository.findByNodeId(ownerId);
+        if (node == null) {
+            LOGGER.error("Node not found in database for identity verification: {}", ownerId);
+            throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED, "Node not found: " + ownerId);
+        }
+        
+        LOGGER.debug("Identity verification passed for node: {}", ownerId);
     }
 
     @Override
@@ -298,9 +326,9 @@ public class MessageServiceImpl implements MessageService {
         
         try {
             if ("PSI".equals(projectType)) {
-                return getPsiJobDetailById(jobId);
+                return getPsiJobDetailById(jobId, request.getProjectId());
             } else if ("FI".equals(projectType)) {
-                return getFiJobDetailById(jobId);
+                return getFiJobDetailById(jobId, request.getProjectId());
             } else {
                 throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED, "不支持的项目类型: " + projectType);
             }
@@ -331,10 +359,10 @@ public class MessageServiceImpl implements MessageService {
     /**
      * 通过任务ID直接获取PSI任务详情
      */
-    private MessageJobDetailVO getPsiJobDetailById(String jobId) {
+    private MessageJobDetailVO getPsiJobDetailById(String jobId, String projectId) {
         // 1. 查询PSI任务基本信息
         Optional<PsiProjectJobDO> jobOpt = psiProjectJobRepository.findById(
-            new PsiProjectJobDO.UPK(jobId, DatatableConstants.PSI_PROJECT_ID)
+            new PsiProjectJobDO.UPK(jobId, projectId)
         );
         
         if (jobOpt.isEmpty() || jobOpt.get().getIsDeleted()) {
@@ -343,21 +371,13 @@ public class MessageServiceImpl implements MessageService {
         
         PsiProjectJobDO psiJob = jobOpt.get();
         
-        // 2. 查询PSI任务配置
-        Optional<PsiJobConfigDO> configOpt = psiJobConfigRepository.findByJobId(jobId);
-        if (configOpt.isEmpty() || configOpt.get().getIsDeleted()) {
-            throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED, "PSI任务配置不存在: " + jobId);
-        }
-        
-        PsiJobConfigDO config = configOpt.get();
-        
-        // 3. 获取参与节点信息
-        String initiatorNodeId = config.getInitiatorNodeId();
-        String partnerNodeId = config.getPartnerNodeId();
+        // 2. 获取参与节点信息
+        String initiatorNodeId = psiJob.getInitiatorNodeId();
+        String partnerNodeId = psiJob.getPartnerNodeId();
         List<String> nodeIds = Arrays.asList(initiatorNodeId, partnerNodeId);
         List<NodeDO> nodes = nodeRepository.findAllById(nodeIds);
         
-        // 4. 获取机构信息
+        // 3. 获取机构信息
         List<String> instIds = nodes.stream()
             .map(NodeDO::getInstId)
             .filter(Objects::nonNull)
@@ -367,7 +387,7 @@ public class MessageServiceImpl implements MessageService {
         Map<String, InstDO> instMap = insts.stream()
             .collect(Collectors.toMap(InstDO::getInstId, inst -> inst));
         
-        // 5. 获取投票信息
+        // 4. 获取投票信息
         String voteId = null;
         Set<MessageJobDetailVO.PartyVoteInfoVO> partyVoteInfos = new HashSet<>();
         
@@ -395,33 +415,40 @@ public class MessageServiceImpl implements MessageService {
             }
         }
         
-        // 6. 获取发起方信息
-        String initiator = null;
+        // 6. 使用initiator_node_id判断任务发起方
+        String initiator = psiJob.getInitiatorNodeId();
         String initiatorName = null;
-        for (NodeDO node : nodes) {
-            if (node.getNodeId().equals(initiatorNodeId)) {
-                initiator = node.getInstId();
-                InstDO initiatorInst = instMap.get(initiator);
-                if (initiatorInst != null) {
-                    initiatorName = initiatorInst.getName();
-                }
-                break;
-            }
+        InstDO initiatorInst = instMap.get(initiator);
+        if (initiatorInst != null) {
+            initiatorName = initiatorInst.getName();
         }
         
         // 7. 获取接收方列表
-        List<String> receiverParties = Arrays.asList(config.getReceiverParties().split(","));
+        List<String> receiverParties = Arrays.asList(psiJob.getReceiverParties().split(","));
         
-        // 8. 构建领域数据ID
-        String domainDataId = "psi-" + config.getInitiatorNodeId() + "-" + jobId + "-result-output";
+        // 7. 构建领域数据ID
+        String domainDataId = "psi-" + psiJob.getInitiatorNodeId() + "-" + jobId + "-result-output";
         
-        // 9. 获取数据表名称
-        List<String> datatableIds = Arrays.asList(config.getInitiatorDatatableId(), config.getPartnerDatatableId());
-        Map<String, String> datatableNameMap = getDatatableNameMap(datatableIds);
-        String initiatorDatatableName = getDatatableName(config.getInitiatorDatatableId(), datatableNameMap);
-        String partnerDatatableName = getDatatableName(config.getPartnerDatatableId(), datatableNameMap);
+        // 9. 解析parties字段获取数据表名称
+        String initiatorDatatableName = "";
+        String partnerDatatableName = "";
+        try {
+            // 直接使用ObjectMapper解析parties JSON
+            Map<String, String> partiesMap = objectMapper.readValue(psiJob.getParties(), 
+                new com.fasterxml.jackson.core.type.TypeReference<Map<String, String>>() {});
+            List<String> datatableIds = new ArrayList<>(partiesMap.values());
+            Map<String, String> datatableNameMap = getDatatableNameMap(datatableIds);
+            
+            String initiatorTableId = partiesMap.get(psiJob.getInitiatorNodeId());
+            String partnerTableId = partiesMap.get(psiJob.getPartnerNodeId());
+            
+            initiatorDatatableName = getDatatableName(initiatorTableId, datatableNameMap);
+            partnerDatatableName = getDatatableName(partnerTableId, datatableNameMap);
+        } catch (Exception e) {
+            LOGGER.warn("Failed to parse parties JSON for PSI job {}: {}", jobId, e.getMessage());
+        }
         
-        // 10. 构建并返回结果
+        // 9. 构建并返回结果
         return MessageJobDetailVO.builder()
             .jobId(jobId)
             .jobName(psiJob.getName())
@@ -432,7 +459,7 @@ public class MessageServiceImpl implements MessageService {
             .finishedTime(psiJob.getFinishedTime() != null ? DateTimes.toRfc3339(psiJob.getFinishedTime()) : null)
             .error(psiJob.getErrMsg())
             .voteId(voteId)
-            .nodeDef(config.getNodeDef())
+            .nodeDef(psiJob.getNodeDef())
             .insts(buildInstVOs(insts))
             .nodes(buildNodeVOs(nodes))
             .receiverParties(receiverParties)
@@ -448,10 +475,10 @@ public class MessageServiceImpl implements MessageService {
     /**
      * 通过任务ID直接获取FI任务详情
      */
-    private MessageJobDetailVO getFiJobDetailById(String jobId) {
+    private MessageJobDetailVO getFiJobDetailById(String jobId, String projectId) {
         // 1. 查询FI任务基本信息
         Optional<FiProjectJobDO> jobOpt = fiProjectJobRepository.findById(
-            new FiProjectJobDO.UPK(jobId, DatatableConstants.FI_PROJECT_ID)
+            new FiProjectJobDO.UPK(jobId, projectId)
         );
         
         if (jobOpt.isEmpty() || jobOpt.get().getIsDeleted()) {
@@ -460,17 +487,9 @@ public class MessageServiceImpl implements MessageService {
         
         FiProjectJobDO fiJob = jobOpt.get();
         
-        // 2. 查询FI任务配置
-        Optional<FiJobConfigDO> configOpt = fiJobConfigRepository.findByJobId(jobId);
-        if (configOpt.isEmpty() || configOpt.get().getIsDeleted()) {
-            throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED, "FI任务配置不存在: " + jobId);
-        }
-        
-        FiJobConfigDO config = configOpt.get();
-        
-        // 3. 获取参与节点信息
-        String initiatorNodeId = config.getInitiatorNodeId();
-        String partnerNodeId = config.getPartnerNodeId();
+        // 2. 从parties字段中解析节点信息
+        String initiatorNodeId = fiJob.getInitiatorNodeIdFromParties();
+        String partnerNodeId = fiJob.getPartnerNodeIdFromParties();
         List<String> nodeIds = Arrays.asList(initiatorNodeId, partnerNodeId);
         List<NodeDO> nodes = nodeRepository.findAllById(nodeIds);
         
@@ -509,21 +528,21 @@ public class MessageServiceImpl implements MessageService {
             }
         }
         
-        // 6. 获取接收方列表
+        // 5. 获取接收方列表
         List<String> receiverParties = new ArrayList<>();
         try {
-            if (!StringUtils.isEmpty(config.getReceiverParties())) {
-                receiverParties = objectMapper.readValue(config.getReceiverParties(), 
+            if (!StringUtils.isEmpty(fiJob.getReceiverParties())) {
+                receiverParties = objectMapper.readValue(fiJob.getReceiverParties(), 
                     new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {});
             }
         } catch (Exception e) {
             LOGGER.warn("解析接收方列表失败: {}", e.getMessage());
         }
         
-        // 7. 获取源项目名称
+        // 6. 获取源项目名称
         String sourceProjectName = "";
-        if (!StringUtils.isEmpty(config.getSourceProjectId())) {
-            Optional<ProjectDO> projectOpt = projectRepository.findById(config.getSourceProjectId());
+        if (!StringUtils.isEmpty(fiJob.getSourceProjectId())) {
+            Optional<ProjectDO> projectOpt = projectRepository.findById(fiJob.getSourceProjectId());
             if (projectOpt.isPresent()) {
                 sourceProjectName = projectOpt.get().getName();
             }
@@ -532,11 +551,38 @@ public class MessageServiceImpl implements MessageService {
         // 8. 构建领域数据ID
         String domainDataId = DatatableConstants.FI_RESULT_TABLE_PREFIX + jobId + DatatableConstants.FI_RESULT_TABLE_SUFFIX;
         
-        // 9. 获取数据表名称
-        List<String> datatableIds = Arrays.asList(config.getInitiatorTableId(), config.getPartnerTableId());
-        Map<String, String> datatableNameMap = getDatatableNameMap(datatableIds);
-        String initiatorDatatableName = getDatatableName(config.getInitiatorTableId(), datatableNameMap);
-        String partnerDatatableName = getDatatableName(config.getPartnerTableId(), datatableNameMap);
+        // 8. 解析parties字段获取数据表名称
+        String initiatorDatatableName = "";
+        String partnerDatatableName = "";
+        try {
+            List<Map<String, Object>> partiesList = fiJob.parsePartiesJson();
+            List<String> datatableIds = new ArrayList<>();
+            for (Map<String, Object> party : partiesList) {
+                String datatableId = (String) party.get("datatableId");
+                if (datatableId != null) {
+                    datatableIds.add(datatableId);
+                }
+            }
+            Map<String, String> datatableNameMap = getDatatableNameMap(datatableIds);
+            
+            // 从解析的parties中获取数据表ID
+            String initiatorTableId = null;
+            String partnerTableId = null;
+            for (Map<String, Object> party : partiesList) {
+                String nodeId = (String) party.get("nodeId");
+                String datatableId = (String) party.get("datatableId");
+                if (initiatorNodeId.equals(nodeId)) {
+                    initiatorTableId = datatableId;
+                } else if (partnerNodeId.equals(nodeId)) {
+                    partnerTableId = datatableId;
+                }
+            }
+            
+            initiatorDatatableName = getDatatableName(initiatorTableId, datatableNameMap);
+            partnerDatatableName = getDatatableName(partnerTableId, datatableNameMap);
+        } catch (Exception e) {
+            LOGGER.warn("Failed to parse parties JSON for FI job {}: {}", jobId, e.getMessage());
+        }
         
         // 10. 构建并返回结果
         return MessageJobDetailVO.builder()
@@ -552,24 +598,24 @@ public class MessageServiceImpl implements MessageService {
             .nodes(buildNodeVOs(nodes))
             .receiverParties(receiverParties)
             .partyVoteInfos(partyVoteInfos)
-            .initiator(initiatorNodeId)
+            .initiator(fiJob.getOwnerId())
             .partner(partnerNodeId)
             .initiatorDatatableName(initiatorDatatableName)
             .partnerDatatableName(partnerDatatableName)
             .domainDataId(domainDataId)
-            .sourceProjectId(config.getSourceProjectId())
+            .sourceProjectId(fiJob.getSourceProjectId())
             .sourceProjectName(sourceProjectName)
-            .modelId(config.getModelId())
-            .initiatorTableId(config.getInitiatorTableId())
-            .partnerTableId(config.getPartnerTableId())
-            .resultColumns(config.getResultColumns())
-            .initiatorKeyColumns(config.getInitiatorKeyColumns())
-            .partnerKeyColumns(config.getPartnerKeyColumns())
-            .partyConfig(config.getPartyConfig())
+            .modelId(fiJob.getModelId())
+            .resultColumns(fiJob.getResultColumns())
+            .initiatorKeyColumns(String.join(",", fiJob.getInitiatorKeyColumnsFromParties()))
+            .partnerKeyColumns(String.join(",", fiJob.getPartnerKeyColumnsFromParties()))
+
             .servingId(jobId)
-            .projectId(config.getSourceProjectId())
+            .projectId(fiJob.getSourceProjectId())
             .build();
     }
+
+
 
     /**
      * 构建机构VO列表
@@ -612,9 +658,27 @@ public class MessageServiceImpl implements MessageService {
         String initiator = voteRequestDOOptional.get().getInitiator();
         String initiatorNodeName;
         if (envService.getPlatformType().equals(PlatformTypeEnum.AUTONOMY)) {
-            initiatorNodeName = instRepository.findByInstId(initiator).getName();
+            InstDO instDO = instRepository.findByInstId(initiator);
+            if (instDO == null) {
+                LOGGER.warn("Cannot find inst by instId: {}, using instId as name", initiator);
+                initiatorNodeName = initiator;
+            } else {
+                initiatorNodeName = instDO.getName();
+            }
         } else {
-            initiatorNodeName = nodeRepository.findByNodeId(initiator).getName();
+            // 检查是否为中心节点
+            if (centerNodeService.isCenterNode(initiator)) {
+                initiatorNodeName = centerNodeService.getCenterNodeName();
+                LOGGER.debug("Using center node name for initiator: {}", initiator);
+            } else {
+                NodeDO nodeDO = nodeRepository.findByNodeId(initiator);
+                if (nodeDO == null) {
+                    LOGGER.warn("Cannot find node by nodeId: {}, using nodeId as name", initiator);
+                    initiatorNodeName = initiator;
+                } else {
+                    initiatorNodeName = nodeDO.getName();
+                }
+            }
         }
         
         AbstractVoteTypeMessage voteTypeMessage = voteTypeHandlerMap.get(VoteTypeEnum.valueOf(inviteDO.getType())).getMessageListNecessaryInfo(inviteDO.getUpk().getVoteID());
@@ -623,7 +687,7 @@ public class MessageServiceImpl implements MessageService {
         Boolean isJobExists = null;
         if ("COMMON_JOB_CREATE".equals(inviteDO.getType()) && voteTypeMessage instanceof CommonJobListMessage) {
             CommonJobListMessage commonJobMessage = (CommonJobListMessage) voteTypeMessage;
-            isJobExists = checkJobExists(commonJobMessage.getProjectId(), commonJobMessage.getJobId());
+            isJobExists = checkJobExists(commonJobMessage.getJobId());
         }
         
         return MessageVO.builder()
@@ -651,7 +715,7 @@ public class MessageServiceImpl implements MessageService {
         Boolean isJobExists = null;
         if ("COMMON_JOB_CREATE".equals(requestDO.getType()) && voteTypeMessage instanceof CommonJobListMessage) {
             CommonJobListMessage commonJobMessage = (CommonJobListMessage) voteTypeMessage;
-            isJobExists = checkJobExists(commonJobMessage.getProjectId(), commonJobMessage.getJobId());
+            isJobExists = checkJobExists(commonJobMessage.getJobId());
         }
         
         return MessageVO.builder()
@@ -669,41 +733,23 @@ public class MessageServiceImpl implements MessageService {
     /**
      * 检查任务是否存在
      * 
-     * @param projectId 项目ID（PSI或FI）
      * @param jobId 任务ID
      * @return true: 任务存在, false: 任务已被删除或不存在
      */
-    private Boolean checkJobExists(String projectId, String jobId) {
-        if (StringUtils.isEmpty(projectId) || StringUtils.isEmpty(jobId)) {
-            return false;
-        }
-        
-        try {
-            if ("PSI".equals(projectId)) {
-                // 检查PSI任务是否存在
-                Optional<PsiProjectJobDO> psiJobOpt = psiProjectJobRepository.findById(
-                    new PsiProjectJobDO.UPK(jobId, DatatableConstants.PSI_PROJECT_ID)
-                );
-                return psiJobOpt.isPresent() && !psiJobOpt.get().getIsDeleted();
-            } else if ("FI".equals(projectId)) {
-                // 检查FI任务是否存在  
-                Optional<FiProjectJobDO> fiJobOpt = fiProjectJobRepository.findById(
-                    new FiProjectJobDO.UPK(jobId, DatatableConstants.FI_PROJECT_ID)
-                );
-                return fiJobOpt.isPresent() && !fiJobOpt.get().getIsDeleted();
-            } else {
-                LOGGER.warn("不支持的项目类型: {}", projectId);
-                return false;
-            }
-        } catch (Exception e) {
-            LOGGER.error("检查任务是否存在时发生异常: projectId={}, jobId={}", projectId, jobId, e);
-            return false;
-        }
+    private Boolean checkJobExists(String jobId) {
+        return jobTypeResolver.checkJobExists(jobId);
     }
 
     private void checkVoteRoute(VoteInviteDO voteInviteDO) {
         if (envService.isAutonomy()) {
             String initiator = voteInviteDO.getInitiator();
+            
+            // 检查是否为中心节点
+            if (centerNodeService.isCenterNode(initiator)) {
+                LOGGER.debug("Skipping route check for center node: {}", initiator);
+                return;
+            }
+            
             List<NodeDO> byInstId = nodeRepository.findByInstId(initiator);
             if (CollectionUtils.isEmpty(byInstId)) {
                 throw SecretpadException.of(VoteErrorCode.VOTE_INITIATOR_INST_NOT_FOUND, "initiator inst not found");
@@ -764,5 +810,12 @@ public class MessageServiceImpl implements MessageService {
         
         return name;
     }
-
+    
+    /**
+     * Parse parties JSON string to extract node ID to table ID mapping
+     * 
+     * @param partiesJson JSON string containing parties configuration
+     * @return Map of node ID to table ID
+     * @throws Exception if JSON parsing fails
+     */
 }

@@ -21,18 +21,13 @@ import org.secretflow.secretpad.persistence.datasync.listener.EntityChangeListen
 import org.secretflow.secretpad.persistence.datasync.producer.PaddingNodeService;
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.NodeInstDTO;
-import org.secretflow.secretpad.persistence.model.DbChangeAction;
 import org.secretflow.secretpad.persistence.repository.NodeRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectApprovalConfigRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectInstRepository;
-import org.secretflow.secretpad.persistence.repository.PsiDatatableRepository;
-import org.secretflow.secretpad.persistence.repository.PsiFeatureDatatableRepository;
-import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
-import org.secretflow.secretpad.persistence.repository.FiDatatableRepository;
-import org.secretflow.secretpad.persistence.repository.FiFeatureDatatableRepository;
+
 import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
-import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
-import org.secretflow.secretpad.persistence.datasync.constants.LogProjectTypeConstants;
+
+import org.secretflow.secretpad.persistence.util.JobTypeResolver;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,21 +56,11 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
 
     private final VoteRequestRepository voteRequestRepository;
 
-    private final PsiDatatableRepository psiDatatableRepository;
-
-    private final PsiFeatureDatatableRepository psiFeatureDatatableRepository;
-
-    private final FiDatatableRepository fiDatatableRepository;
-
-    private final FiFeatureDatatableRepository fiFeatureDatatableRepository;
-
-    private final PsiJobConfigRepository psiJobConfigRepository;
-
     private final CacheManager cacheManager;
 
     private final NodeRepository nodeRepository;
 
-    private final FiJobConfigRepository fiJobConfigRepository;
+    private final JobTypeResolver jobTypeResolver;
 
     private Map<String, String> inst_Node = new ConcurrentHashMap<>();
 
@@ -91,9 +76,7 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
 
         if (event.getSource() instanceof PsiProjectJobDO) {
             PsiProjectJobDO source = (PsiProjectJobDO) event.getSource();
-            List<String> psiNodeIds = psiJobConfigRepository.findByJobId(source.getUpk().getJobId())
-                .map(PsiJobConfigDO::getNodeIds)
-                .orElse(Collections.emptyList());
+            List<String> psiNodeIds = source.getNodeIds();
             
             if (!CollectionUtils.isEmpty(psiNodeIds)) {
                 // 转换为节点实例ID
@@ -105,99 +88,17 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
             }
         }
 
-        if (event.getSource() instanceof PsiJobConfigDO) {
-            PsiJobConfigDO source = (PsiJobConfigDO) event.getSource();
-            nodeIds = nodeRepository.findInstIdsByNodeIds(source.getNodeIds());
-        }
-
         if (event.getSource() instanceof CommonProjectJobTaskLogDO) {
             CommonProjectJobTaskLogDO source = (CommonProjectJobTaskLogDO) event.getSource();
-            List<String> logNodeIds = null;
-            switch (event.getProjectId()) {
-                case LogProjectTypeConstants.PSI_PROJECT_ID:
-                    logNodeIds = psiJobConfigRepository.findByJobId(source.getJobId())
-                        .map(PsiJobConfigDO::getNodeIds)
-                        .orElse(Collections.emptyList());
-                    break;
-                case LogProjectTypeConstants.FI_PROJECT_ID:
-                    logNodeIds = fiJobConfigRepository.findByJobId(source.getJobId())
-                        .map(FiJobConfigDO::getNodeIds)
-                        .orElse(Collections.emptyList());
-                    break;
-                default:
-                    log.warn("不支持的日志项目类型: {}", event.getProjectId());
-                    break;
-            }
+            List<String> logNodeIds = jobTypeResolver.getJobNodeIds(source.getJobId());
             if (!CollectionUtils.isEmpty(logNodeIds)) {
                 nodeIds.addAll(nodeRepository.findInstIdsByNodeIds(logNodeIds));
-            }
-        }
-        
-        // 处理删除操作的特殊情况，避免查询已删除的数据
-        if (DbChangeAction.REMOVE.getVal().equals(event.getAction())) {
-            String dType = event.getDType();
-            // 只对数据表相关的删除操作特殊处理
-            if ((CommonDatatableConfigDO.class.getTypeName().equals(dType) || 
-                CommonFeatureDatatableConfigDO.class.getTypeName().equals(dType)) && 
-                event.getNodeIds() != null && !event.getNodeIds().isEmpty()) {
-                
-                // 对于删除操作，直接使用已经设置的 nodeIds 进行实例 ID 转换
-                nodeIds = nodeRepository.findInstIdsByNodeIds(event.getNodeIds());
-            }
-        }
-
-        if (!DbChangeAction.REMOVE.getVal().equals(event.getAction()) && 
-            event.getSource() instanceof CommonDatatableConfigDO) {
-            CommonDatatableConfigDO config = (CommonDatatableConfigDO) event.getSource();
-            List<PsiDatatableDO> psiDatatables = psiDatatableRepository
-                .findAllByDatatableIdAndNodeId(config.getUpk().getDatatableId(), config.getNodeId());
-            List<FiDatatableDO> fiDatatables = fiDatatableRepository
-                .findAllByDatatableIdAndNodeId(config.getUpk().getDatatableId(), config.getNodeId());
-            if (!CollectionUtils.isEmpty(psiDatatables) || !CollectionUtils.isEmpty(fiDatatables)) {
-                // 收集所有需要同步的节点ID（包括授权节点）
-                Set<String> allNodeIds = new HashSet<>();
-                allNodeIds.addAll(config.getNodeIds());
-                
-                // 添加所有授权节点
-                psiDatatables.stream()
-                    .map(PsiDatatableDO::getGrantNodeId)
-                    .forEach(allNodeIds::add);
-                fiDatatables.stream()
-                    .map(FiDatatableDO::getGrantNodeId)
-                    .forEach(allNodeIds::add);
-
-                // 将节点名称转换为实例ID
-                nodeIds = nodeRepository.findInstIdsByNodeIds(new ArrayList<>(allNodeIds));
-            }
-        }
-
-        if (event.getSource() instanceof CommonFeatureDatatableConfigDO) {
-            CommonFeatureDatatableConfigDO config = (CommonFeatureDatatableConfigDO) event.getSource();
-            List<PsiFeatureDatatableDO> psiFeatureDatatables = psiFeatureDatatableRepository
-                .findByFeatureTableIdAndNodeId(config.getUpk().getFeatureTableId(), config.getNodeId());
-            List<FiFeatureDatatableDO> fiFeatureDatatables = fiFeatureDatatableRepository
-                .findByFeatureTableIdAndNodeId(config.getUpk().getFeatureTableId(), config.getNodeId());
-            if (!CollectionUtils.isEmpty(psiFeatureDatatables) || !CollectionUtils.isEmpty(fiFeatureDatatables)) {
-                // 收集所有需要同步的节点ID（包括授权节点）
-                Set<String> allNodeIds = new HashSet<>();
-                allNodeIds.addAll(config.getNodeIds());
-                // 添加所有授权节点
-                psiFeatureDatatables.stream()
-                    .map(PsiFeatureDatatableDO::getGrantNodeId)
-                    .forEach(allNodeIds::add);
-                fiFeatureDatatables.stream()
-                    .map(FiFeatureDatatableDO::getGrantNodeId)
-                    .forEach(allNodeIds::add);
-                // 将节点名称转换为实例ID
-                nodeIds = nodeRepository.findInstIdsByNodeIds(new ArrayList<>(allNodeIds));
             }
         }
 
         if (event.getSource() instanceof FiProjectJobDO) {
             FiProjectJobDO source = (FiProjectJobDO) event.getSource();
-            List<String> fiNodeIds = fiJobConfigRepository.findByJobId(source.getUpk().getJobId())
-                .map(FiJobConfigDO::getNodeIds)
-                .orElse(Collections.emptyList());
+            List<String> fiNodeIds = source.getNodeIdsFromParties();
             
             if (!CollectionUtils.isEmpty(fiNodeIds)) {
                 // 转换为节点实例ID
@@ -207,16 +108,6 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
                     log.debug("添加联合预测任务节点实例IDs: {}", fiInstIds);
                 }
             }
-        }
-
-        if (event.getSource() instanceof FiJobConfigDO) {
-            FiJobConfigDO source = (FiJobConfigDO) event.getSource();
-            nodeIds = nodeRepository.findInstIdsByNodeIds(source.getNodeIds());
-        }
-
-        if (event.getSource() instanceof PsiDatatableDO || event.getSource() instanceof PsiFeatureDatatableDO
-            || event.getSource() instanceof FiDatatableDO || event.getSource() instanceof FiFeatureDatatableDO) {
-            nodeIds = nodeRepository.findInstIdsByNodeIds(event.getNodeIds());
         }
 
         // 处理有 projectId 的情况
@@ -249,10 +140,16 @@ public class P2pPaddingNodeServiceImpl implements PaddingNodeService {
         List<String> collect = nodeIds.stream().distinct().collect(Collectors.toList());
         event.setNodeIds(collect);
         
-        // 更新节点映射
-        List<NodeInstDTO> nodeDOList = nodeRepository.findInstMasterNodeId();
-        for (NodeInstDTO nodeInstDto : nodeDOList) {
-            inst_Node.put(nodeInstDto.getInstId(), nodeInstDto.getMasterNodeId());
+        // 更新节点映射 - 添加异常处理，避免在事务中查询时出现问题
+        try {
+            List<NodeInstDTO> nodeDOList = nodeRepository.findInstMasterNodeId();
+            for (NodeInstDTO nodeInstDto : nodeDOList) {
+                inst_Node.put(nodeInstDto.getInstId(), nodeInstDto.getMasterNodeId());
+            }
+            log.debug("Updated node mapping successfully, total mappings: {}", inst_Node.size());
+        } catch (Exception e) {
+            log.warn("Failed to update node mapping, using existing mappings. Error: {}", e.getMessage());
+            // 如果查询失败，继续使用现有的映射，不影响主流程
         }
         
         log.debug("After paddingNodes, final nodeIds: {}", collect);

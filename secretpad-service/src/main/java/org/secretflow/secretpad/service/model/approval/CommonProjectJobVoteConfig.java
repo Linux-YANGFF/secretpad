@@ -33,6 +33,12 @@ public class CommonProjectJobVoteConfig extends AbstractVoteConfig {
      */
     @NotBlank
     private String jobId;
+
+    // /**
+    //  * 任务类型
+    //  */
+    // @NotBlank
+    // private String jobType;
     
     /**
      * 参与者列表

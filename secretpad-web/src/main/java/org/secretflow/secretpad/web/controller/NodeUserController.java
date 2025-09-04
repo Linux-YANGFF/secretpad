@@ -21,6 +21,9 @@ import org.secretflow.secretpad.common.annotation.resource.DataResource;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.service.NodeUserService;
+import org.secretflow.secretpad.service.model.auth.NodeUserCreateRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserDeleteRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserUpdateStatusRequest;
 import org.secretflow.secretpad.service.model.auth.ResetNodeUserPwdRequest;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 
@@ -55,6 +58,51 @@ public class NodeUserController implements NodeUserControllerInterface {
     @PostMapping(value = "/resetPassword", consumes = "application/json")
     public SecretPadResponse<String> resetPwd(@Valid @RequestBody ResetNodeUserPwdRequest userRequest) {
         nodeUserService.resetPassword(userRequest);
+        return SecretPadResponse.success("ok");
+    }
+
+    /**
+     * create user
+     *
+     * @param userRequest create user request
+     * @return response
+     */
+    @Override
+    @ResponseBody
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @PostMapping(value = "/createUser", consumes = "application/json")
+    public SecretPadResponse<String> createUser(@Valid @RequestBody NodeUserCreateRequest userRequest) {
+        nodeUserService.create(userRequest);
+        return SecretPadResponse.success("ok");
+    }
+
+    /**
+     * delete user
+     *
+     * @param userRequest delete user request
+     * @return response
+     */
+    @ResponseBody
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.NODE_USER_DELETE)
+    @PostMapping(value = "/deleteUser", consumes = "application/json")
+    public SecretPadResponse<String> deleteUser(@Valid @RequestBody NodeUserDeleteRequest userRequest) {
+        nodeUserService.delete(userRequest);
+        return SecretPadResponse.success("ok");
+    }
+
+    /**
+     * update user status
+     *
+     * @param userRequest update user status request
+     * @return response
+     */
+    @Override
+    @ResponseBody
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @PostMapping(value = "/updateStatus", consumes = "application/json")
+    public SecretPadResponse<String> updateStatus(@Valid @RequestBody NodeUserUpdateStatusRequest userRequest) {
+        nodeUserService.updateStatus(userRequest);
         return SecretPadResponse.success("ok");
     }
 }

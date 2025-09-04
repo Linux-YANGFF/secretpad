@@ -20,11 +20,14 @@ import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
 import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
 import org.secretflow.secretpad.common.util.JsonUtils;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
 import lombok.*;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.CollectionUtils;
 
 import java.util.Set;
+import java.util.HashSet;
+import java.util.List;
 
 /**
  * @author beiwei
@@ -46,7 +49,28 @@ public class UserContextDTO {
     private String ownerName;
 
     private Set<String> projectIds;
-    private Set<String> apiResources;
+    private Object apiResources;
+    private String roleCode;
+    
+    /**
+     * Custom setter for apiResources to handle JSON deserialization
+     * Converts List to Set if needed to maintain backward compatibility
+     */
+    @JsonSetter("apiResources")
+    public void setApiResources(Object apiResources) {
+        if (apiResources instanceof List) {
+            // Convert List to Set to maintain consistency
+            @SuppressWarnings("unchecked")
+            List<String> resourceList = (List<String>) apiResources;
+            this.apiResources = new HashSet<>(resourceList);
+        } else {
+            this.apiResources = apiResources;
+        }
+    }
+
+    public String getRoleCode() {
+        return roleCode;
+    }
 
     /**
      * only for edge platform rpc.
@@ -78,10 +102,56 @@ public class UserContextDTO {
         if (StringUtils.isBlank(resourceCode)) {
             return false;
         }
-        if (CollectionUtils.isEmpty(apiResources)) {
+        if (apiResources == null) {
             return false;
         }
-        return apiResources.contains(resourceCode);
+        
+        // Handle backward compatibility - if apiResources is still a Set<String>
+        if (apiResources instanceof Set) {
+            @SuppressWarnings("unchecked")
+            Set<String> resourceSet = (Set<String>) apiResources;
+            return resourceSet.contains(resourceCode);
+        }
+        
+        // Handle new hierarchical structure - if apiResources is a Map
+        if (apiResources instanceof java.util.Map) {
+            return containsResourceInHierarchy(resourceCode, apiResources);
+        }
+        
+        return false;
+    }
+    
+    @SuppressWarnings("unchecked")
+    private boolean containsResourceInHierarchy(String resourceCode, Object structure) {
+        if (structure instanceof java.util.Map) {
+            java.util.Map<String, Object> map = (java.util.Map<String, Object>) structure;
+            
+            // Check if the resource code is a direct key
+            if (map.containsKey(resourceCode)) {
+                return true;
+            }
+            
+            // Recursively check nested structures
+            for (Object value : map.values()) {
+                if ("ALL".equals(value)) {
+                    // If value is "ALL", it means all permissions under this menu
+                    continue;
+                }
+                if (value instanceof java.util.Set) {
+                    Set<String> resourceSet = (Set<String>) value;
+                    if (resourceSet.contains(resourceCode)) {
+                        return true;
+                    }
+                }
+                if (value instanceof java.util.Map) {
+                    if (containsResourceInHierarchy(resourceCode, value)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        
+        return false;
     }
 
     public String toJsonStr() {

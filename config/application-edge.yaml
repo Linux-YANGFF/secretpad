@@ -50,12 +50,10 @@ data:
     - org.secretflow.secretpad.persistence.entity.CommonDatatableConfigDO
     - org.secretflow.secretpad.persistence.entity.CommonFeatureDatatableConfigDO
     - org.secretflow.secretpad.persistence.entity.PsiProjectJobDO
-    - org.secretflow.secretpad.persistence.entity.PsiJobConfigDO
     - org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO
     - org.secretflow.secretpad.persistence.entity.FiDatatableDO
     - org.secretflow.secretpad.persistence.entity.FiFeatureDatatableDO
     - org.secretflow.secretpad.persistence.entity.FiProjectJobDO
-    - org.secretflow.secretpad.persistence.entity.FiJobConfigDO
     - org.secretflow.secretpad.persistence.entity.CommonProjectJobTaskLogDO
 edge:
   forward:
@@ -112,13 +110,20 @@ edge:
     - /api/v1alpha1/nodeRoute/refresh
     - /api/v1alpha1/nodeRoute/listNode
     - /api/v1alpha1/nodeRoute/get
+    # logs
+    - /api/v1alpha1/logs
+    - /api/v1alpha1/admin/logs
     # other
     - /api/v1alpha1/user/remote/resetPassword
     - /api/v1alpha1/user/updatePwd
+    - /api/v1alpha1/user/create
+    - /api/v1alpha1/user/delete
+    - /api/v1alpha1/user/update
     - /api/v1alpha1/approval/create
     - /api/v1alpha1/user/get
+    - /api/v1alpha1/user/nodeUserList
+    - /api/v1alpha1/user/centerAccountList
+    - /api/v1alpha1/user/institutionDeveloperList
     - /api/v1alpha1/component/list
     - /api/v1alpha1/component/batch
     - /api/v1alpha1/version/list
-
-

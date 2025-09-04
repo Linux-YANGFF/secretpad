@@ -19,6 +19,7 @@ package org.secretflow.secretpad.manager.integration.datatable;
 import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
 import org.secretflow.secretpad.manager.integration.model.DatatableDTO.NodeDatatableId;
 import org.secretflow.secretpad.manager.integration.model.DatatableListDTO;
+import org.secretflow.secretpad.manager.integration.node.AbstractNodeManager;
 import org.secretflow.secretpad.manager.integration.node.SearchTargetNodeManager;
 import org.secretflow.v1alpha1.kusciaapi.Domaindata;
 
@@ -96,6 +97,15 @@ public abstract class AbstractDatatableManager {
     public abstract void deleteDataTable(NodeDatatableId nodeDatatableId);
 
     public abstract List<DatatableDTO> findAllDatatableByNodeId(String nodeId);
+
+    /**
+     * Find datatables by project IDs
+     *
+     * @param projectIds list of project IDs
+     * @param nodeManager node manager for searching target nodes
+     * @return Map of NodeDatatableId to DatatableDTO
+     */
+    public abstract Map<NodeDatatableId, DatatableDTO> findByProjectIds(List<String> projectIds, AbstractNodeManager nodeManager);
 
     /**
      * 批量获取数据表名称映射

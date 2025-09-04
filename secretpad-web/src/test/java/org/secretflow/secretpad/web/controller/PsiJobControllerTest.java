@@ -77,10 +77,7 @@ class PsiJobControllerTest extends ControllerTest {
             CreatePsiJobRequest request = CreatePsiJobRequest.builder()
                 .name("test-job-name")
                 .description("test-job-description")
-                .initiatorNodeId(TEST_NODE_ID)
-                .partnerNodeId(TEST_PARTNER_NODE_ID)
-                .initiatorDatatableId("test-initiator-datatable-id")
-                .partnerDatatableId("test-partner-datatable-id")
+                .parties(java.util.Map.of(TEST_NODE_ID, "test-initiator-datatable-id", TEST_PARTNER_NODE_ID, "test-partner-datatable-id"))
                 .nodeInfo(PsiNodeInfo.builder().build())
                 .receiverParties(List.of("test-receiver-party-id"))
                 .build();
@@ -105,9 +102,7 @@ class PsiJobControllerTest extends ControllerTest {
             CreatePsiJobRequest request = CreatePsiJobRequest.builder()
                 .name("test-job-name")
                 // 省略其他必要参数
-                .partnerNodeId(TEST_PARTNER_NODE_ID)
-                .initiatorDatatableId("test-initiator-datatable-id")
-                .partnerDatatableId("test-partner-datatable-id")
+                .parties(java.util.Map.of(TEST_NODE_ID, "test-initiator-datatable-id", TEST_PARTNER_NODE_ID, "test-partner-datatable-id"))
                 .nodeInfo(PsiNodeInfo.builder().build())
                 .receiverParties(List.of("test-receiver-party-id"))
                 .build();
@@ -182,47 +177,6 @@ class PsiJobControllerTest extends ControllerTest {
                     .post(getMappingUrl(PsiJobController.class, "listPsiJobs", PsiJobListRequest.class))
                     .content(JsonUtils.toJSONString(request));
         });
-    }
-
-    @Test
-    void listPsiDatatables() throws Exception {
-        assertResponse(() -> {
-            PsiJobDatatablesRequest request = PsiJobDatatablesRequest.builder()
-                .nodeId(TEST_NODE_ID)
-                .build();
-
-            List<PsiListDatatableVO> responseList = new ArrayList<>();
-            responseList.add(PsiListDatatableVO.builder()
-                .datatableId("table1_id")
-                .datatableName("table1_name")
-                .nodeId(TEST_NODE_ID)
-                .schema(List.of(DatatableDTO.TableColumnDTO.builder().colName("id").colType("string").build()))
-                .build());
-
-            Mockito.when(psiJobService.listPsiDatatables(any(PsiJobDatatablesRequest.class)))
-                    .thenReturn(responseList);
-
-            return MockMvcRequestBuilders
-                    .post(getMappingUrl(PsiJobController.class, "listPsiDatatables", PsiJobDatatablesRequest.class))
-                    .content(JsonUtils.toJSONString(request));
-        });
-    }
-
-    @Test
-    void listPsiDatatablesWithError() throws Exception {
-        assertErrorCode(() -> {
-            PsiJobDatatablesRequest request = PsiJobDatatablesRequest.builder()
-                    .nodeId(TEST_NODE_ID)
-                    .build();
-
-            // 模拟 Service 层抛出异常，例如节点不存在或查询失败
-            Mockito.when(psiJobService.listPsiDatatables(any(PsiJobDatatablesRequest.class)))
-                    .thenThrow(SecretpadException.of(SystemErrorCode.UNKNOWN_ERROR)); // 使用静态工厂方法
-
-            return MockMvcRequestBuilders
-                    .post(getMappingUrl(PsiJobController.class, "listPsiDatatables", PsiJobDatatablesRequest.class))
-                    .content(JsonUtils.toJSONString(request));
-        }, SystemErrorCode.UNKNOWN_ERROR); // 期望捕获到对应的错误码
     }
 
     @Test

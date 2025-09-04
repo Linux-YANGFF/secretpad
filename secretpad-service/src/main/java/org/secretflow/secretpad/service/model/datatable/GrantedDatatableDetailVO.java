@@ -61,18 +61,10 @@ public class GrantedDatatableDetailVO {
 
     /**
      * 数据表创建时间
+     * @deprecated 已废弃，数据表创建时间信息不再提供
      */
+    @Deprecated
     private String createTime;
-
-    /**
-     * 是否PSI授权
-     */
-    private int isPsiGranted;
-
-    /**
-     * 是否联合预测授权
-     */
-    private int isFiGranted;
 
     /**
      * Datatable table column view object list
@@ -81,15 +73,8 @@ public class GrantedDatatableDetailVO {
     private List<TableColumnVO> schema;
 
     /**
-     * PSI数据表信息
+     * 授权的项目ID列表
      */
-    @Schema(description = "PSI数据表信息")
-    private PsiDatatableVO psiDatatableVO;
-
-    /**
-     * 联合预测数据表信息
-     */
-    @Schema(description = "联合预测数据表信息")
-    private FiDatatableVO fiDatatableVO;
-    
-} 
+    @Schema(description = "授权的项目ID列表")
+    private List<String> projectIds;
+}

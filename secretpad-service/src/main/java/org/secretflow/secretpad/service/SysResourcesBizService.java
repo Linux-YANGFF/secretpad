@@ -50,4 +50,13 @@ public interface SysResourcesBizService {
      */
     Set<String> queryResourceCodeByUsername(PermissionUserTypeEnum userType, ResourceTypeEnum resourceType, String userId);
 
+    /**
+     * query resource code by role code directly
+     *
+     * @param roleCode     role code
+     * @param resourceType resource type
+     * @return resource code
+     */
+    Set<String> queryResourceCodeByRoleCode(String roleCode, ResourceTypeEnum resourceType);
+
 }

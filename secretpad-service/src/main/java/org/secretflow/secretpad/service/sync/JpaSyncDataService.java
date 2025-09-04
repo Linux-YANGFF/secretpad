@@ -100,15 +100,8 @@ public class JpaSyncDataService {
     private final ProjectScheduleJobRepository projectScheduleJobRepository;
     private final ProjectScheduleTaskRepository projectScheduleTaskRepository;
 
-    private final PsiDatatableRepository psiDatatableRepository;
-    private final PsiFeatureDatatableRepository psiFeatureDatatableRepository;
-    private final FiDatatableRepository fiDatatableRepository;
-    private final FiFeatureDatatableRepository fiFeatureDatatableRepository;
-    private final CommonDatatableConfigRepository commonDatatableConfigRepository;
-    private final PsiJobConfigRepository psiJobConfigRepository;
     private final PsiProjectJobRepository psiProjectJobRepository;
     private final CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository;
-    private final FiJobConfigRepository fiJobConfigRepository;
     private final FiProjectJobRepository fiProjectJobRepository;
     private final CommonProjectJobTaskLogRepository commonProjectJobTaskLogRepository;
     @PersistenceContext
@@ -152,16 +145,9 @@ public class JpaSyncDataService {
         doAndRepository.put(ProjectScheduleDO.class.getTypeName(), projectScheduleRepository);
         doAndRepository.put(ProjectScheduleJobDO.class.getTypeName(), projectScheduleJobRepository);
         doAndRepository.put(ProjectScheduleTaskDO.class.getTypeName(), projectScheduleTaskRepository);
-        doAndRepository.put(PsiDatatableDO.class.getTypeName(), psiDatatableRepository);
-        doAndRepository.put(PsiFeatureDatatableDO.class.getTypeName(), psiFeatureDatatableRepository);
-        doAndRepository.put(CommonDatatableConfigDO.class.getTypeName(), commonDatatableConfigRepository);
-        doAndRepository.put(PsiJobConfigDO.class.getTypeName(), psiJobConfigRepository);
         doAndRepository.put(PsiProjectJobDO.class.getTypeName(), psiProjectJobRepository);
         doAndRepository.put(CommonProjectApprovalConfigDO.class.getTypeName(), commonProjectApprovalConfigRepository);
-        doAndRepository.put(FiDatatableDO.class.getTypeName(), fiDatatableRepository);
-        doAndRepository.put(FiFeatureDatatableDO.class.getTypeName(), fiFeatureDatatableRepository);
         doAndRepository.put(FiProjectJobDO.class.getTypeName(), fiProjectJobRepository);
-        doAndRepository.put(FiJobConfigDO.class.getTypeName(), fiJobConfigRepository);
         doAndRepository.put(CommonProjectJobTaskLogDO.class.getTypeName(), commonProjectJobTaskLogRepository);
     }
 
@@ -217,7 +203,7 @@ public class JpaSyncDataService {
         if (VoteRequestDO.class.getTypeName().equals(tableName)) {
             Object data = dto.getData();
             VoteRequestDO voteRequestDO = (VoteRequestDO) data;
-            return VoteExecuteEnum.SUCCESS.name().equals(voteRequestDO.getExecuteStatus()) || VoteExecuteEnum.OBSERVER.name().equals(voteRequestDO.getExecuteStatus());
+            return VoteExecuteEnum.OBSERVER.name().equals(voteRequestDO.getExecuteStatus());
         }
         return false;
     }
@@ -246,6 +232,7 @@ public class JpaSyncDataService {
     public void syncByLastUpdateTime(String nodeId) {
         @SuppressWarnings(value = {"rawtypes"})
         List<SyncDataDTO> syncDataDTOList = SseSession.sessionTableMap.get(nodeId);
+        log.info("here nodeId is {}, syncDataDTOList is {}", nodeId, syncDataDTOList);
         if (!CollectionUtils.isEmpty(syncDataDTOList)) {
             syncDataDTOList.forEach(s -> {
                 String tableName = s.getTableName();
@@ -260,33 +247,10 @@ public class JpaSyncDataService {
                             }
                             ((ProjectFeatureTableDO) r).setFeatureTable(featureTableDOOptional.get());
                         }
-                        if (r instanceof PsiFeatureDatatableDO) {
-                            Optional<FeatureTableDO> featureTableDOOptional = featureTableRepository.findById(
-                                new FeatureTableDO.UPK(
-                                    ((PsiFeatureDatatableDO) r).getFeatureTableId(),
-                                    ((PsiFeatureDatatableDO) r).getNodeId(),
-                                    ((PsiFeatureDatatableDO) r).getDatasourceId()
-                                )
-                            );
-                            if (featureTableDOOptional.isEmpty()) {
-                                log.warn("psi featureTableDOOptional is empty");
-                            }
-                            ((PsiFeatureDatatableDO) r).setFeatureTable(featureTableDOOptional.get());
-                        }
-                        if (r instanceof FiFeatureDatatableDO) {
-                            Optional<FeatureTableDO> featureTableDOOptional = featureTableRepository.findById(
-                                new FeatureTableDO.UPK(
-                                    ((FiFeatureDatatableDO) r).getFeatureTableId(),
-                                    ((FiFeatureDatatableDO) r).getNodeId(),
-                                    ((FiFeatureDatatableDO) r).getDatasourceId()
-                                )
-                            );
-                            if (featureTableDOOptional.isEmpty()) {
-                                log.warn("fi featureTableDOOptional is empty");
-                            }
-                            ((FiFeatureDatatableDO) r).setFeatureTable(featureTableDOOptional.get());
-                        }
+                        // Removed deprecated feature datatable handling for PsiFeatureDatatableDO and FiFeatureDatatableDO
+                        // as these entities have been removed from the system
                         if (SseSendFlag(r, nodeId)) {
+                            log.info("here nodeId is {}, action is {}", nodeId, DbChangeAction.CREATE.val);
                             SseSession.send(nodeId, SyncDataDTO.builder()
                                     .data(r)
                                     .action(DbChangeAction.CREATE.val)
@@ -345,9 +309,4 @@ public class JpaSyncDataService {
         Table annotation = aClass.getAnnotation(Table.class);
         return annotation.name();
     }
-
-    // private String getCurrentNodeId() {
-    //     UserContextDTO context = UserContext.getUser();
-    //     return context != null ? context.getBaseUser().getName() : null;
-    // }
 }

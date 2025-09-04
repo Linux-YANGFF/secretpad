@@ -42,16 +42,15 @@ import org.hibernate.annotations.Where;
 public class SysRoleDO extends BaseAggregationRoot<SysRoleDO> {
     @Id
     /**
-     * Node id
+     * Role code
      */
     @Unique
     @Column(name = "role_code", nullable = false, length = 64)
-    private String ruleCode;
+    private String roleCode;
 
     /**
-     * Node name
+     * Role name
      */
-    @Column(name = "resource_name", length = 64)
-    private String ruleName;
-
+    @Column(name = "role_name", length = 64)
+    private String roleName;
 }

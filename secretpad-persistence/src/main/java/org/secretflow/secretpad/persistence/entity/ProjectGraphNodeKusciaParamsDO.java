@@ -17,6 +17,7 @@
 package org.secretflow.secretpad.persistence.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -90,6 +91,7 @@ public class ProjectGraphNodeKusciaParamsDO extends BaseAggregationRoot<ProjectG
     @ToString
     @EqualsAndHashCode
     @Builder
+    @Embeddable
     public static class UPK implements Serializable {
         @Serial
         private static final long serialVersionUID = 5005877919773504643L;

@@ -62,7 +62,7 @@ public class VoteInviteStatusMonitor {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(VoteInviteStatusMonitor.class);
     private static final List<String> AUTONOMY_VOTE = Lists.newArrayList(VoteTypeEnum.PROJECT_CREATE.name(), VoteTypeEnum.PROJECT_ARCHIVE.name());
-    private static final List<String> CENTER_VOTE = Lists.newArrayList(VoteTypeEnum.TEE_DOWNLOAD.name(), VoteTypeEnum.NODE_ROUTE.name());
+    private static final List<String> CENTER_VOTE = Lists.newArrayList(VoteTypeEnum.TEE_DOWNLOAD.name(), VoteTypeEnum.NODE_ROUTE.name(), VoteTypeEnum.COMMON_JOB_CREATE.name());
     @Resource
     private VoteInviteRepository voteInviteRepository;
     @Resource

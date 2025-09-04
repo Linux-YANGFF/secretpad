@@ -2,18 +2,12 @@ package org.secretflow.secretpad.service;
 
 import com.google.gson.JsonObject;
 import lombok.extern.slf4j.Slf4j;
-import org.secretflow.secretpad.persistence.entity.FiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
-import org.secretflow.secretpad.persistence.entity.PsiJobConfigDO;
 import org.secretflow.secretpad.persistence.entity.PsiProjectJobDO;
 import org.secretflow.secretpad.persistence.event.JobStatusChangeEvent;
-import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
-import org.secretflow.secretpad.persistence.repository.FiJobConfigRepository;
-import org.secretflow.secretpad.persistence.repository.PsiJobConfigRepository;
 import org.secretflow.secretpad.service.log.ExternalLogService;
 import org.secretflow.secretpad.service.log.JobLogStrategy;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import jakarta.annotation.PostConstruct;
@@ -41,11 +35,7 @@ public class CommonJobLogService {
     @Autowired
     private EnvService envService;
     
-    @Autowired
-    private PsiJobConfigRepository psiJobConfigRepository;
-    
-    @Autowired
-    private FiJobConfigRepository fiJobConfigRepository;
+
     
     private Map<String, JobLogStrategy> strategyMap = new HashMap<>();
     
@@ -60,7 +50,44 @@ public class CommonJobLogService {
     }
     
     /**
-     * 处理任务状态变更事件 - 所有日志记录逻辑集中在这里
+     * Status logging configuration enum
+     */
+    private enum StatusLogConfig {
+        RUNNING(true, false),
+        SUCCEED(true, true),
+        FAILED(true, true),
+        FI_PSI_COMPLETED(true, false),
+        DEFAULT(true, false);
+        
+        private final boolean needInternalLog;
+        private final boolean needExternalLog;
+        
+        StatusLogConfig(boolean needInternalLog, boolean needExternalLog) {
+            this.needInternalLog = needInternalLog;
+            this.needExternalLog = needExternalLog;
+        }
+        
+        public boolean needInternalLog() {
+            return needInternalLog;
+        }
+        
+        public boolean needExternalLog() {
+            return needExternalLog;
+        }
+        
+        public static StatusLogConfig fromStatus(String status) {
+            try {
+                return StatusLogConfig.valueOf(status);
+            } catch (IllegalArgumentException e) {
+                return DEFAULT;
+            }
+        }
+    }
+    
+    /**
+     * Process job status change event - centralized logging logic
+     * 
+     * @param event job status change event
      */
     public void processStatusChangeEvent(JobStatusChangeEvent event) {
         String jobType = event.getJobType();
@@ -68,31 +95,26 @@ public class CommonJobLogService {
         String fromStatus = event.getFromStatus();
         String toStatus = event.getToStatus();
         
-        // 同一状态不处理
+        // Skip processing if status unchanged
         if (fromStatus.equals(toStatus)) {
+            log.debug("Skipping status change processing - status unchanged: type={}, jobId={}, status={}", 
+                    jobType, jobId, toStatus);
             return;
         }
         
-        log.info("处理任务状态变更: type={}, jobId={}, fromStatus={}, toStatus={}", 
+        log.info("Processing job status change: type={}, jobId={}, fromStatus={}, toStatus={}", 
                 jobType, jobId, fromStatus, toStatus);
         
-        // 将字符串转换为枚举
-        CommonJobStatusEnum status = CommonJobStatusEnum.valueOf(toStatus);
-        switch (status) {
-            case RUNNING:
-                recordInternalLog(event);
-                break;
-            case SUCCEED:
-            case FAILED:
-                recordInternalLog(event);
-                recordExternalLog(event);
-                break;
-            case FI_PSI_COMPLETED:
-                recordInternalLog(event);
-                break;
-            default:
-                recordInternalLog(event);
-                break;
+        // Get logging configuration for the target status
+        StatusLogConfig config = StatusLogConfig.fromStatus(toStatus);
+        
+        // Execute logging based on configuration
+        if (config.needInternalLog()) {
+            recordInternalLog(event);
+        }
+        
+        if (config.needExternalLog()) {
+            recordExternalLog(event);
         }
     }
     
@@ -172,25 +194,22 @@ public class CommonJobLogService {
             if ("PSI".equals(event.getJobType()) && source instanceof PsiProjectJobDO) {
                 PsiProjectJobDO psiJob = (PsiProjectJobDO) source;
                 
-                // 查询配置获取相关节点
-                PsiJobConfigDO config = psiJobConfigRepository.findByJobId(psiJob.getUpk().getJobId()).orElse(null);
-                if (config != null) {
-                    // 添加发起方节点ID
-                    addIfNotEmpty(nodeIds, config.getInitiatorNodeId());
-                    // 添加合作方节点ID
-                    addIfNotEmpty(nodeIds, config.getPartnerNodeId());
-                }
+                // 直接从PsiProjectJobDO获取相关节点
+                // 添加发起方节点ID
+                addIfNotEmpty(nodeIds, psiJob.getInitiatorNodeId());
+                // 添加合作方节点ID
+                addIfNotEmpty(nodeIds, psiJob.getPartnerNodeId());
             } else if ("FI".equals(event.getJobType()) && source instanceof FiProjectJobDO) {
                 FiProjectJobDO fiJob = (FiProjectJobDO) source;
                 
-                // 查询配置获取相关节点
-                FiJobConfigDO config = fiJobConfigRepository.findByJobId(fiJob.getJobId()).orElse(null);
-                if (config != null) {
-                    // 添加发起方节点ID
-                    addIfNotEmpty(nodeIds, config.getInitiatorNodeId());
-                    // 添加参与方节点ID
-                    addIfNotEmpty(nodeIds, config.getPartnerNodeId());
-                }
+                // 从FiProjectJobDO中获取相关节点
+                String initiatorNodeId = fiJob.getInitiatorNodeIdFromParties();
+                String partnerNodeId = extractPartnerNodeIdFromParties(fiJob.getParties());
+                
+                // 添加发起方节点ID
+                addIfNotEmpty(nodeIds, initiatorNodeId);
+                // 添加参与方节点ID
+                addIfNotEmpty(nodeIds, partnerNodeId);
             }
             
             // 如果没有获取到任何节点ID，至少添加本地节点ID
@@ -203,6 +222,31 @@ public class CommonJobLogService {
         }
         
         return nodeIds;
+    }
+    
+    /**
+     * Extract partner node ID from parties JSON string
+     * @param parties JSON string containing party information
+     * @return partner node ID or null if not found
+     */
+    private String extractPartnerNodeIdFromParties(String parties) {
+        if (parties == null || parties.trim().isEmpty()) {
+            return null;
+        }
+        
+        try {
+            JsonObject partiesJson = com.google.gson.JsonParser.parseString(parties).getAsJsonObject();
+            if (partiesJson.has("partner") && partiesJson.get("partner").isJsonObject()) {
+                JsonObject partner = partiesJson.getAsJsonObject("partner");
+                if (partner.has("nodeId")) {
+                    return partner.get("nodeId").getAsString();
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to extract partner node ID from parties JSON: {}", e.getMessage());
+        }
+        
+        return null;
     }
     
     /**

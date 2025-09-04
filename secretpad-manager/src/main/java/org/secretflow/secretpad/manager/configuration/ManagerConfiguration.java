@@ -49,9 +49,10 @@ public class ManagerConfiguration {
      */
     @Bean
     AbstractDatatableManager datatableManager(
-            KusciaGrpcClientAdapter kusciaGrpcClientAdapter, FeatureTableRepository featureTableRepository
+            KusciaGrpcClientAdapter kusciaGrpcClientAdapter, FeatureTableRepository featureTableRepository,
+            ProjectDatatableRepository projectDatatableRepository
     ) {
-        return new DatatableManager(kusciaGrpcClientAdapter, featureTableRepository);
+        return new DatatableManager(kusciaGrpcClientAdapter, featureTableRepository, projectDatatableRepository);
     }
 
     /**

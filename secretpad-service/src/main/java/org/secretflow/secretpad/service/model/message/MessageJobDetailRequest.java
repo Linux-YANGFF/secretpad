@@ -20,6 +20,12 @@ import jakarta.validation.constraints.NotBlank;
 public class MessageJobDetailRequest {
     
     /**
+     * 项目ID
+     */
+    @NotBlank(message = "项目ID不能为空")
+    private String projectId;
+    
+    /**
      * 任务ID
      */
     @NotBlank(message = "任务ID不能为空")

@@ -25,21 +25,11 @@ public class JobChain {
     }
 
     /**
-     * 执行任务处理 - 兼容老方法
+     * 执行任务处理
      *
      * @param jobId 任务ID
      */
     public void proceed(String jobId) {
         handler.doHandler(jobId);
-    }
-    
-    /**
-     * 执行任务处理 - 支持区分任务类型
-     *
-     * @param jobId 任务ID
-     * @param projectId 项目ID，用于区分不同类型的任务
-     */
-    public void proceed(String jobId, String projectId) {
-        handler.doHandler(jobId, projectId);
     }
 }

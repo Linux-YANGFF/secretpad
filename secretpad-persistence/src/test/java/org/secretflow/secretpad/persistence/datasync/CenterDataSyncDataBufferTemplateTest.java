@@ -16,14 +16,13 @@
 
 package org.secretflow.secretpad.persistence.datasync;
 
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.secretflow.secretpad.persistence.datasync.buffer.DataSyncDataBufferTemplate;
 import org.secretflow.secretpad.persistence.datasync.buffer.center.CenterDataSyncDataBufferTemplate;
 import org.secretflow.secretpad.persistence.datasync.listener.EntityChangeListener;
 import org.secretflow.secretpad.persistence.entity.ProjectDO;
 import org.secretflow.secretpad.persistence.model.DbChangeAction;
-
-import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 
@@ -51,7 +50,11 @@ class CenterDataSyncDataBufferTemplateTest {
     void peek() throws InterruptedException {
         dataSyncDataBufferTemplate.push(EntityChangeListener.DbChangeEvent.of(DbChangeAction.CREATE, buildProjectDO()));
         Assertions.assertEquals(1, dataSyncDataBufferTemplate.size(null));
+        // peek should be non-destructive now
         dataSyncDataBufferTemplate.peek(null);
+        Assertions.assertEquals(1, dataSyncDataBufferTemplate.size(null));
+        // remove after processing
+        dataSyncDataBufferTemplate.poll(null);
         Assertions.assertEquals(0, dataSyncDataBufferTemplate.size(null));
     }
 

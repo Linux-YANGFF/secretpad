@@ -20,6 +20,12 @@ import java.util.List;
 public class AddFiDatatableGrantRequest {
     
     /**
+     * 项目ID
+     */
+    @NotBlank
+    private String projectId;
+    
+    /**
      * 数据表ID
      */
     @NotBlank

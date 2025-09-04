@@ -16,7 +16,9 @@
 
 package org.secretflow.secretpad.web.controller;
 
+import org.secretflow.secretpad.common.annotation.resource.ApiResource;
 import org.secretflow.secretpad.common.annotation.resource.DataResource;
+import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.service.ModelManagementService;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
@@ -31,10 +33,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * @author chenmingliang
@@ -84,6 +82,7 @@ public class ModelManagementController {
 
     @PostMapping(value = "/serving/detail", consumes = "application/json")
     @Operation(summary = "查询模型在线服务详情", description = "查询模型在线服务的配置和运行状态信息")
+    @ApiResource(code = ApiResourceCodeConstants.MODEL_SERVING_DETAIL)
     public SecretPadResponse<ServingDetailVO> modelServing(@RequestBody @Valid QueryModelServingRequest queryModelServingRequest) {
         ServingDetailVO servingDetailVO = modelManagementService.queryModelServingDetail(queryModelServingRequest.getServingId());
         return SecretPadResponse.success(servingDetailVO);
@@ -92,24 +91,26 @@ public class ModelManagementController {
 
     @PostMapping(value = "/serving/delete", consumes = "application/json")
     @Operation(summary = "删除模型在线服务", description = "删除已部署的模型在线服务，停止推理功能")
-    public SecretPadResponse deleteModelServing(@RequestBody @Valid DeleteModelServingRequest deleteModelServingRequest) {
+    @ApiResource(code = ApiResourceCodeConstants.MODEL_SERVING_DELETE)
+    public SecretPadResponse<String> deleteModelServing(@RequestBody @Valid DeleteModelServingRequest deleteModelServingRequest) {
         modelManagementService.deleteModelServing(deleteModelServingRequest.getServingId());
-        return SecretPadResponse.success();
+        return SecretPadResponse.success(deleteModelServingRequest.getServingId());
     }
 
     @PostMapping(value = "/discard", consumes = "application/json")
     @Operation(summary = "废弃模型", description = "将模型标记为废弃状态，不再可用于推理服务")
-    public SecretPadResponse discardModelPack(@RequestBody @Valid DiscardModelPackRequest discardModelPackRequest) {
+    @ApiResource(code = ApiResourceCodeConstants.MODEL_DISCARD)
+    public SecretPadResponse<String> discardModelPack(@RequestBody @Valid DiscardModelPackRequest discardModelPackRequest) {
         modelManagementService.discardModelPack(discardModelPackRequest.getModelId());
-        return SecretPadResponse.success();
+        return SecretPadResponse.success(discardModelPackRequest.getModelId());
     }
 
-
+    @ApiResource(code = ApiResourceCodeConstants.MODEL_DELETE)
     @PostMapping(value = "/delete", consumes = "application/json")
     @Operation(summary = "删除模型", description = "永久删除指定的模型文件和相关数据，此操作不可恢复")
-    public SecretPadResponse deleteModelPack(@RequestBody @Valid DeleteModelPackRequest deleteModelPackRequest) {
+    public SecretPadResponse<String> deleteModelPack(@RequestBody @Valid DeleteModelPackRequest deleteModelPackRequest) {
         modelManagementService.deleteModelPack(deleteModelPackRequest.getNodeId(), deleteModelPackRequest.getModelId());
-        return SecretPadResponse.success();
+        return SecretPadResponse.success(deleteModelPackRequest.getModelId());
     }
 
 }

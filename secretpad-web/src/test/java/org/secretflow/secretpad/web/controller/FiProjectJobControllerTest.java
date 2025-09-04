@@ -98,11 +98,8 @@ class FiProjectJobControllerTest extends ControllerTest {
                     .projectId(TEST_FI_PROJECT_ID)
                     .name(TEST_FI_JOB_NAME)
                     .description("Test FI Job Description")
-                    .initiatorNodeId(TEST_FI_INITIATOR_NODE_ID)
-                    .initiatorTableId(TEST_FI_INITIATOR_TABLE_ID)
+                    .parties("{\"" + TEST_FI_INITIATOR_NODE_ID + "\":\"" + TEST_FI_INITIATOR_TABLE_ID + "\",\"" + TEST_FI_PARTNER_NODE_ID + "\":\"" + TEST_FI_PARTNER_TABLE_ID + "\"}")
                     .initiatorModel(TEST_FI_INITIATOR_MODEL_NAME)
-                    .partnerNodeId(TEST_FI_PARTNER_NODE_ID)
-                    .partnerTableId(TEST_FI_PARTNER_TABLE_ID)
                     .sourceProjectId(TEST_FI_SOURCE_PROJECT_ID)
                     .modelId(TEST_FI_MODEL_ID)
                     .initiatorKeyColumns(List.of(TEST_KEY_COLUMN))
@@ -136,12 +133,9 @@ class FiProjectJobControllerTest extends ControllerTest {
             // Missing mandatory 'name' field
             CreateFiProjectJobRequest request = CreateFiProjectJobRequest.builder()
                     .projectId(TEST_FI_PROJECT_ID)
-                    .initiatorNodeId(TEST_FI_INITIATOR_NODE_ID)
                     // .name(TEST_FI_JOB_NAME) // Missing name
-                    .initiatorTableId(TEST_FI_INITIATOR_TABLE_ID)
+                    .parties("{\"" + TEST_FI_INITIATOR_NODE_ID + "\":\"" + TEST_FI_INITIATOR_TABLE_ID + "\",\"" + TEST_FI_PARTNER_NODE_ID + "\":\"" + TEST_FI_PARTNER_TABLE_ID + "\"}")
                     .initiatorModel(TEST_FI_INITIATOR_MODEL_NAME)
-                    .partnerNodeId(TEST_FI_PARTNER_NODE_ID)
-                    .partnerTableId(TEST_FI_PARTNER_TABLE_ID)
                     .sourceProjectId(TEST_FI_SOURCE_PROJECT_ID)
                     .modelId(TEST_FI_MODEL_ID)
                     .initiatorKeyColumns(List.of(TEST_KEY_COLUMN))
@@ -167,11 +161,8 @@ class FiProjectJobControllerTest extends ControllerTest {
                     .projectId(TEST_FI_PROJECT_ID)
                     .name(TEST_DUPLICATE_FI_JOB_NAME) // Use the duplicate name constant
                     .description("Test FI Job Description")
-                    .initiatorNodeId(TEST_FI_INITIATOR_NODE_ID)
-                    .initiatorTableId(TEST_FI_INITIATOR_TABLE_ID)
+                    .parties("{\"" + TEST_FI_INITIATOR_NODE_ID + "\":\"" + TEST_FI_INITIATOR_TABLE_ID + "\",\"" + TEST_FI_PARTNER_NODE_ID + "\":\"" + TEST_FI_PARTNER_TABLE_ID + "\"}")
                     .initiatorModel(TEST_FI_INITIATOR_MODEL_NAME)
-                    .partnerNodeId(TEST_FI_PARTNER_NODE_ID)
-                    .partnerTableId(TEST_FI_PARTNER_TABLE_ID)
                     .sourceProjectId(TEST_FI_SOURCE_PROJECT_ID)
                     .modelId(TEST_FI_MODEL_ID)
                     .initiatorKeyColumns(List.of(TEST_KEY_COLUMN))
@@ -191,48 +182,6 @@ class FiProjectJobControllerTest extends ControllerTest {
                     .post(getMappingUrl(FiProjectJobController.class, "createFiProjectJob", CreateFiProjectJobRequest.class))
                     .content(JsonUtils.toJSONString(request));
         }, JobErrorCode.PROJECT_JOB_NAME_DUPLICATE);
-    }
-
-
-    @Test
-    void listFiProjectDatatables() throws Exception {
-        assertResponse(() -> {
-            FiProjectJobDatatablesRequest request = FiProjectJobDatatablesRequest.builder()
-                    .nodeId(TEST_FI_INITIATOR_NODE_ID)
-                    .build();
-
-            List<FiListDatatableVO> responseList = new ArrayList<>();
-            responseList.add(FiListDatatableVO.builder()
-                    .datatableId(TEST_DATATABLE_ID_FOR_LIST)
-                    .datatableName("test_eval_table_name")
-                    .nodeId(TEST_FI_INITIATOR_NODE_ID)
-                    .grantNodeId(TEST_FI_PARTNER_NODE_ID)
-                    .schema(List.of(DatatableDTO.TableColumnDTO.builder().colName("y").colType("float").build()))
-                    .build());
-
-            Mockito.when(fiProjectJobService.listFiProjectDatatables(any(FiProjectJobDatatablesRequest.class)))
-                    .thenReturn(responseList);
-
-            return MockMvcRequestBuilders
-                    .post(getMappingUrl(FiProjectJobController.class, "listFiProjectDatatables", FiProjectJobDatatablesRequest.class))
-                    .content(JsonUtils.toJSONString(request));
-        });
-    }
-
-     @Test
-    void listFiProjectDatatablesWithError() throws Exception {
-        assertErrorCode(() -> {
-            FiProjectJobDatatablesRequest request = FiProjectJobDatatablesRequest.builder()
-                    .nodeId(TEST_FI_INITIATOR_NODE_ID)
-                    .build();
-
-            Mockito.when(fiProjectJobService.listFiProjectDatatables(any(FiProjectJobDatatablesRequest.class)))
-                    .thenThrow(SecretpadException.of(SystemErrorCode.UNKNOWN_ERROR));
-
-            return MockMvcRequestBuilders
-                    .post(getMappingUrl(FiProjectJobController.class, "listFiProjectDatatables", FiProjectJobDatatablesRequest.class))
-                    .content(JsonUtils.toJSONString(request));
-        }, SystemErrorCode.UNKNOWN_ERROR);
     }
 
     @Test
@@ -417,4 +366,4 @@ class FiProjectJobControllerTest extends ControllerTest {
                     .content(JsonUtils.toJSONString(request));
         }, JobErrorCode.INVALID_JOB_STATUS);
     }
-} 
+}

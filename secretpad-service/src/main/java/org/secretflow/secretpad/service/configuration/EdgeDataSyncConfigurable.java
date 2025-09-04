@@ -28,6 +28,7 @@ import org.secretflow.secretpad.persistence.datasync.rest.p2p.P2pDataSyncRestTem
 import org.secretflow.secretpad.persistence.datasync.retry.DataSyncRetryTemplate;
 import org.secretflow.secretpad.persistence.datasync.retry.impl.ThrowDataSyncRetry;
 import org.secretflow.secretpad.persistence.datasync.retry.impl.TryDataSyncRetry;
+import org.secretflow.secretpad.persistence.util.JobTypeResolver;
 import org.secretflow.secretpad.persistence.model.DataSyncConfig;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.listener.DbChangeEventListener;
@@ -68,8 +69,8 @@ public class EdgeDataSyncConfigurable {
     private String retry;
 
     @Bean("p2pPaddingNodeService")
-    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, PsiDatatableRepository psiDatatableRepository, PsiFeatureDatatableRepository psiFeatureDatatableRepository, FiDatatableRepository fiDatatableRepository, FiFeatureDatatableRepository fiFeatureDatatableRepository, PsiJobConfigRepository psiJobConfigRepository, CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository, CacheManager cacheManager, NodeRepository nodeRepository, FiJobConfigRepository fiJobConfigRepository) {
-        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, psiDatatableRepository, psiFeatureDatatableRepository, fiDatatableRepository, fiFeatureDatatableRepository, psiJobConfigRepository, cacheManager, nodeRepository, fiJobConfigRepository);
+    public PaddingNodeService p2pPaddingNodeServiceImpl(ProjectInstRepository projectInstRepository, ProjectApprovalConfigRepository projectApprovalConfigRepository, VoteRequestRepository voteRequestRepository, CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository, CacheManager cacheManager, NodeRepository nodeRepository, JobTypeResolver jobTypeResolver) {
+        return new P2pPaddingNodeServiceImpl(projectInstRepository, projectApprovalConfigRepository, voteRequestRepository, cacheManager, nodeRepository, jobTypeResolver);
     }
 
     @Bean("dataSyncProducerTemplate")
@@ -98,7 +99,7 @@ public class EdgeDataSyncConfigurable {
     }
 
     @Bean
-    public DbChangeEventListener dbChangeEventListener(ProjectNodeRepository projectNodeRepository, FeatureTableRepository featureTableRepository, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PsiJobConfigRepository psiJobConfigRepository, PsiProjectJobRepository psiProjectJobRepository, CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository) {
+    public DbChangeEventListener dbChangeEventListener(ProjectNodeRepository projectNodeRepository, FeatureTableRepository featureTableRepository, DataSyncDataBufferTemplate dataSyncDataBufferTemplate, PsiProjectJobRepository psiProjectJobRepository, CommonProjectApprovalConfigRepository commonProjectApprovalConfigRepository) {
         return new DbChangeEventListener(projectNodeRepository, featureTableRepository, dataSyncDataBufferTemplate);
     }
 

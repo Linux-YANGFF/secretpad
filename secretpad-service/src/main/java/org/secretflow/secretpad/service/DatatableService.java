@@ -101,5 +101,5 @@ public interface DatatableService {
      * @param request 查询请求
      * @return 数据表列表
      */
-    GrantedDatatableListVO listGrantedDatatables(ListGrantedDatatableRequest request);
+    AllDatatableListVO listGrantedDatatables(ListGrantedDatatableRequest request);
 }

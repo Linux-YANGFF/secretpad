@@ -40,7 +40,6 @@ public class SysUserNodeRelDO extends SuperBaseAggregationRoot<SysUserNodeRelDO>
 
     @EmbeddedId
     private UPK upk;
-
     /**
      * Project task unique primary key
      */

@@ -86,28 +86,74 @@ public class ProjectDO extends BaseAggregationRoot<ProjectDO> {
     @Column(name = "status", nullable = false, length = 1)
     private Integer status;
 
+    @Column(name = "project_type", length = 32)
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private ProjectType projectType = ProjectType.MODELING;
+
     @Override
     public String getProjectId() {
         return this.projectId;
+    }
+
+    public String getProjectType() {
+        return this.projectType != null ? this.projectType.name() : null;
+    }
+    
+    /**
+     * Get project type as enum
+     * 
+     * @return project type enum
+     */
+    public ProjectType getProjectTypeEnum() {
+        return this.projectType;
+    }
+
+    /**
+     * 项目类型枚举
+     */
+    public enum ProjectType {
+        /**
+         * 联合建模项目
+         */
+        MODELING,
+        /**
+         * 隐私计算专有项目（包含PSI和FI任务）
+         */
+        PRIVACY_COMPUTING;
+
+        ProjectType of(int projectType) {
+            return ProjectType.values()[projectType];
+        }
+
+        int toInt() {
+            return ordinal();
+        }
+
+        public static ProjectType of(String projectType) {
+            return ProjectType.valueOf(projectType.toUpperCase());
+        }
     }
 
     /**
      * Create a new project DO class
      */
     public static class Factory {
-        public static ProjectDO newProject(String name, String desc, String computeMode, ProjectInfoDO projectInfoDO, String ownerId) {
+        public static ProjectDO newProject(String name, String desc, String computeMode, ProjectInfoDO projectInfoDO, String ownerId, ProjectType projectType) {
             ProjectDO projectDO = ProjectDO.builder().projectId(UUIDUtils.random(8)).name(name).description(desc)
                     .computeMode(computeMode).projectInfo(projectInfoDO).build();
             projectDO.setOwnerId(ownerId);
             projectDO.setStatus(ProjectStatusEnum.APPROVED.getCode());
             projectDO.setComputeFunc(ProjectConstants.ComputeFuncEnum.ALL.name());
+            projectDO.setProjectType(projectType);
             return projectDO;
         }
 
-        public static ProjectDO newP2PProject(String name, String desc, String computeMode, String computeFunc, ProjectInfoDO projectInfoDO, String ownerId) {
-            ProjectDO projectDO = newProject(name, desc, computeMode, projectInfoDO, ownerId);
+        public static ProjectDO newP2PProject(String name, String desc, String computeMode, String computeFunc, ProjectInfoDO projectInfoDO, String ownerId, ProjectType projectType) {
+            ProjectDO projectDO = newProject(name, desc, computeMode, projectInfoDO, ownerId, projectType);
             projectDO.setComputeFunc(computeFunc);
             projectDO.setStatus(ProjectStatusEnum.REVIEWING.getCode());
+            projectDO.setProjectType(projectType);
             return projectDO;
         }
     }

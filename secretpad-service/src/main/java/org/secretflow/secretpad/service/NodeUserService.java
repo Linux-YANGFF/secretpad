@@ -17,7 +17,9 @@
 package org.secretflow.secretpad.service;
 
 import org.secretflow.secretpad.service.model.auth.NodeUserCreateRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserDeleteRequest;
 import org.secretflow.secretpad.service.model.auth.NodeUserListByNodeIdRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserUpdateStatusRequest;
 import org.secretflow.secretpad.service.model.auth.ResetNodeUserPwdRequest;
 import org.secretflow.secretpad.service.model.auth.UserVO;
 
@@ -43,10 +45,24 @@ public interface NodeUserService {
     void resetPassword(ResetNodeUserPwdRequest userRequest);
 
     /**
+     * delete node user for center platform
+     *
+     * @param request request
+     */
+    void delete(NodeUserDeleteRequest request);
+
+    /**
      * query node user for center platform
      *
      * @param createAccountRequest request
      * @return users
      */
     List<UserVO> listByNodeId(NodeUserListByNodeIdRequest createAccountRequest);
+
+    /**
+     * update node user status for center platform
+     *
+     * @param request request
+     */
+    void updateStatus(NodeUserUpdateStatusRequest request);
 }

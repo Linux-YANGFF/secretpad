@@ -25,6 +25,7 @@ import org.secretflow.secretpad.common.util.UUIDUtils;
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.CertificateService;
+import org.secretflow.secretpad.service.CenterNodeService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.enums.VoteExecuteEnum;
 import org.secretflow.secretpad.service.enums.VoteStatusEnum;
@@ -67,16 +68,19 @@ public abstract class AbstractVoteTypeHandler implements VoteTypeHandler {
 
     protected final CertificateService certificateService;
 
+    protected final CenterNodeService centerNodeService;
+
     protected final ProjectRepository projectRepository;
 
 
-    public AbstractVoteTypeHandler(VoteInviteRepository voteInviteRepository, VoteRequestRepository voteRequestRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, CertificateService certificateService, ProjectRepository projectRepository) {
+    public AbstractVoteTypeHandler(VoteInviteRepository voteInviteRepository, VoteRequestRepository voteRequestRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, CertificateService certificateService, CenterNodeService centerNodeService, ProjectRepository projectRepository) {
         this.voteInviteRepository = voteInviteRepository;
         this.voteRequestRepository = voteRequestRepository;
         this.nodeRepository = nodeRepository;
         this.instRepository = instRepository;
         this.envService = envService;
         this.certificateService = certificateService;
+        this.centerNodeService = centerNodeService;
         this.projectRepository = projectRepository;
     }
 
@@ -84,8 +88,27 @@ public abstract class AbstractVoteTypeHandler implements VoteTypeHandler {
     public List<? extends PartyVoteStatus> getPartyStatusByVoteID(String voteId) {
         List<VoteInviteDO> voteInviteDOList = voteInviteRepository.findByVoteID(voteId);
         List<String> partyNodes = voteInviteDOList.stream().map(e -> e.getUpk().getVotePartitionID()).collect(Collectors.toList());
-        List<NodeDO> nodeDOS = nodeRepository.findByNodeIdIn(partyNodes);
-        Map<String, String> nodeMap = nodeDOS.stream().collect(Collectors.toMap(e -> e.getNodeId(), e -> e.getName()));
+        
+        // Build node name mapping
+        Map<String, String> nodeMap = new HashMap<>();
+        
+        // For center nodes, use service to get name directly
+        List<String> regularNodes = new ArrayList<>();
+        for (String nodeId : partyNodes) {
+            if (centerNodeService.isCenterNode(nodeId)) {
+                nodeMap.put(nodeId, centerNodeService.getCenterNodeName());
+            } else {
+                regularNodes.add(nodeId);
+            }
+        }
+        
+        // For regular nodes, query database
+        if (!regularNodes.isEmpty()) {
+            List<NodeDO> nodeDOS = nodeRepository.findByNodeIdIn(regularNodes);
+            Map<String, String> regularNodeMap = nodeDOS.stream().collect(Collectors.toMap(e -> e.getNodeId(), e -> e.getName()));
+            nodeMap.putAll(regularNodeMap);
+        }
+        
         List<PartyVoteStatus> partyVoteStatusList = new ArrayList<>();
         voteInviteDOList.stream().forEach(e -> {
             PartyVoteStatus partyVoteStatus = PartyVoteStatus.builder()
@@ -117,6 +140,11 @@ public abstract class AbstractVoteTypeHandler implements VoteTypeHandler {
      */
     @Override
     public void createApproval(String initiatorId, AbstractVoteConfig voteConfig) {
+        //step0 validate center node if needed
+        if (centerNodeService.isCenterNode(initiatorId)) {
+            log.info("Creating approval for center node: {}", initiatorId);
+        }
+        
         //step1 check its own special pre-check logic
         preCheck(initiatorId, voteConfig);
         //step2 generate unit uuid
@@ -125,11 +153,9 @@ public abstract class AbstractVoteTypeHandler implements VoteTypeHandler {
         createVoteConfig(voteId, initiatorId, voteConfig);
         //step4 create voteRequestMsg
         String voteMsg = generateVoteRequestMsg(initiatorId, voteConfig, voteId);
-        //step5 create vote invite
+        //step5 create vote invite and vote request
         createVoteInvite(voteId, initiatorId, voteConfig, voteMsg);
-        //step6 create vote request
         createVoteRequest(voteId, initiatorId, voteConfig, voteMsg);
-
     }
 
     protected String generateVoteRequestMsg(String initiatorId, AbstractVoteConfig voteConfig, String voteId) {
@@ -171,8 +197,19 @@ public abstract class AbstractVoteTypeHandler implements VoteTypeHandler {
 
     protected abstract void createVoteConfig(String voteId, String initiatorId, AbstractVoteConfig voteConfig);
 
+    /**
+     * Create vote invites and vote request with proper timing to ensure correct data synchronization
+     * VoteInviteDO objects are saved individually first, then VoteRequestDO is saved after all VoteInviteDO are persisted
+     * 
+     * @param voteId vote identifier
+     * @param initiatorId initiator node identifier
+     * @param voteConfig vote configuration
+     * @param voteMsg vote message
+     */
     private void createVoteInvite(String voteId, String initiatorId, AbstractVoteConfig voteConfig, String voteMsg) {
-        //vote participant info
+        log.info("Creating vote invites and request with synchronized timing for voteId: {}, initiator: {}", voteId, initiatorId);
+        
+        // First, create and save all VoteInviteDO objects individually
         List<VoteInviteDO> voteInviteDOS = new ArrayList<>();
         for (String voter : getVoters(initiatorId, voteConfig)) {
             VoteInviteDO voteInviteDO = VoteInviteDO.builder()
@@ -185,7 +222,31 @@ public abstract class AbstractVoteTypeHandler implements VoteTypeHandler {
                     .build();
             voteInviteDOS.add(voteInviteDO);
         }
+
         voteInviteRepository.saveAllAndFlush(voteInviteDOS);
+        
+        // Save each VoteInviteDO individually to ensure each triggers a separate database change event
+        // for (int i = 0; i < voteInviteDOS.size(); i++) {
+        //     VoteInviteDO voteInviteDO = voteInviteDOS.get(i);
+        //     voteInviteRepository.saveAndFlush(voteInviteDO);
+        //     try {
+        //         Thread.sleep(3000);
+        //     } catch (InterruptedException e) {
+        //         log.error("Thread interrupted while sleep", e);
+        //         Thread.currentThread().interrupt();
+        //     }
+        //     log.info("Successfully saved vote invite {}/{} for voteId: {}, voter: {}", 
+        //             i + 1, voteInviteDOS.size(), 
+        //             voteInviteDO.getUpk().getVoteID(), 
+        //             voteInviteDO.getUpk().getVotePartitionID());
+        // }
+        
+        // log.info("All {} vote invites saved successfully, now creating vote request", voteInviteDOS.size());
+        
+        // After all VoteInviteDO are saved, create and save VoteRequestDO
+        // createVoteRequest(voteId, initiatorId, voteConfig, voteMsg);
+        
+        // log.info("Vote request created successfully for voteId: {}", voteId);
     }
 
     protected Set<VoteRequestDO.PartyVoteInfo> getPartyVoteInfos(List<String> voters, String initiator) {

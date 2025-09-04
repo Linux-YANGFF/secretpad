@@ -82,6 +82,7 @@ public class FeatureTableDO extends BaseAggregationRoot<FeatureTableDO> {
     @AllArgsConstructor
     @NoArgsConstructor
     @ToString
+    @Embeddable
     public static class UPK implements Serializable {
 
         @Serial

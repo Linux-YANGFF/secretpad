@@ -126,18 +126,6 @@ public class DatatableVO {
     @Schema(description = "Null value defined at data table registration")
     private List<String> nullStrs;
 
-     /**
-     * PSI数据表信息
-     */
-    @Schema(description = "PSI数据表信息")
-    private PsiDatatableVO psiDatatableVO;
-
-    /**
-     * FI数据表信息
-     */
-    @Schema(description = "FI数据表信息")
-    private FiDatatableVO fiDatatableVO;
-
     /**
      * Convert datatable view object from datatable data transfer object and authorized project list
      *

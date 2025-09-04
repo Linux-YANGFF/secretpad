@@ -19,6 +19,7 @@ package org.secretflow.secretpad.service.handler.vote;
 import org.secretflow.secretpad.persistence.entity.VoteRequestDO;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.CertificateService;
+import org.secretflow.secretpad.service.CenterNodeService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.enums.VoteTypeEnum;
 import org.secretflow.secretpad.service.model.approval.AbstractVoteConfig;
@@ -36,8 +37,8 @@ import java.util.List;
  */
 @Component
 public class ProjectNodeAddHandler extends AbstractVoteTypeHandler {
-    public ProjectNodeAddHandler(VoteInviteRepository voteInviteRepository, VoteRequestRepository voteRequestRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, CertificateService certificateService, ProjectRepository projectRepository) {
-        super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, certificateService, projectRepository);
+    public ProjectNodeAddHandler(VoteInviteRepository voteInviteRepository, VoteRequestRepository voteRequestRepository, NodeRepository nodeRepository, InstRepository instRepository, EnvService envService, CertificateService certificateService, CenterNodeService centerNodeService, ProjectRepository projectRepository) {
+        super(voteInviteRepository, voteRequestRepository, nodeRepository, instRepository, envService, certificateService, centerNodeService, projectRepository);
     }
 
     @Override

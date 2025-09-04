@@ -42,7 +42,7 @@ import org.secretflow.secretpad.service.model.datasync.vote.DbSyncRequest;
 import org.secretflow.secretpad.service.model.datasync.vote.TeeNodeDatatableManagementSyncRequest;
 import org.secretflow.secretpad.service.model.datatable.*;
 import org.secretflow.secretpad.service.util.DbSyncUtil;
-import org.secretflow.secretpad.service.CommonDatatableConfigService;
+
 
 import com.google.common.collect.Lists;
 import lombok.extern.slf4j.Slf4j;
@@ -88,8 +88,7 @@ public abstract class AbstractDatatableHandler implements DatatableHandler {
     @Value("${secretpad.platform-type}")
     private String plaformType;
 
-    @Autowired
-    private CommonDatatableConfigService commonDatatableConfigService;
+
 
     protected AbstractDatatableHandler(ProjectRepository projectRepository, ProjectDatatableRepository projectDatatableRepository,
                                        KusciaTeeDataManagerConverter teeJobConverter, TeeNodeDatatableManagementRepository teeNodeDatatableManagementRepository,
@@ -162,12 +161,20 @@ public abstract class AbstractDatatableHandler implements DatatableHandler {
         }
         deleteDatatable(DatatableDTO.NodeDatatableId.from(request.getNodeId(), request.getDatatableId()));
         
-        // 删除通用配置表中的数据
+        // 删除项目数据表配置
         try {
-            commonDatatableConfigService.deleteConfig(request.getDatatableId());
-            log.info("Deleted common datatable config for datatableId: {}", request.getDatatableId());
+            List<ProjectDatatableDO> projectDatatables = projectDatatableRepository
+                    .findByDatableId("DEFAULT_PROJECT", request.getDatatableId());
+            
+            projectDatatables.stream()
+                    .filter(pd -> request.getNodeId().equals(pd.getUpk().getNodeId()))
+                    .forEach(pd -> {
+                        projectDatatableRepository.deleteById(pd.getUpk());
+                        log.info("Deleted project datatable config for datatableId: {}, nodeId: {}", 
+                                request.getDatatableId(), request.getNodeId());
+                    });
         } catch (Exception e) {
-            log.warn("Failed to delete common datatable config for datatableId: {}, error: {}", 
+            log.warn("Failed to delete project datatable config for datatableId: {}, error: {}", 
                 request.getDatatableId(), e.getMessage());
             // 不影响主流程,继续执行
         }

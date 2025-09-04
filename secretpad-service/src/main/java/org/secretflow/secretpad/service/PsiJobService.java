@@ -31,14 +31,6 @@ public interface PsiJobService {
     PsiJobListVO listPsiJobs(PsiJobListRequest request);
 
     /**
-     * 获取PSI授权数据表列表
-     *
-     * @param request 请求
-     * @return PSI授权数据表列表
-     */
-    List<PsiListDatatableVO> listPsiDatatables(PsiJobDatatablesRequest request);
-
-    /**
      * 查询PSI任务状态
      * @param request 包含jobIds的请求
      * @return PSI任务状态信息

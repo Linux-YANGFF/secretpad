@@ -24,9 +24,9 @@ public enum PsiJobErrorCode implements ErrorCode {
      */
     INVALID_DATA_TABLE_CONFIG(202111904),
     /**
-     * PSI任务创建错误
+     * PSI任务创建失败
      */
-    PSI_JOB_CREATE_ERROR(202111905),
+    PSI_JOB_CREATE_ERROR(202011810),
     /**
      * PSI任务不存在
      */
@@ -34,7 +34,15 @@ public enum PsiJobErrorCode implements ErrorCode {
     /**
      * 任务名称已存在
      */
-    DUPLICATE_JOB_NAME(202111907),
+    DUPLICATE_JOB_NAME(202011811),
+    /**
+     * PSI任务状态不支持当前操作
+     */
+    PSI_JOB_STATUS_NOT_SUPPORT(202011812),
+    /**
+     * PSI不支持的部署平台类型
+     */
+    PSI_UNSUPPORTED_PLATFORM(202011813),
 
     ;
     

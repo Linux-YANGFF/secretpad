@@ -33,14 +33,6 @@ public interface FiProjectJobService {
     CreateFiProjectJobVO createJob(CreateFiProjectJobRequest request);
     
     /**
-     * 获取联合预测授权数据表列表
-     *
-     * @param request 含有节点ID的请求
-     * @return 联合预测数据表列表
-     */
-    List<FiListDatatableVO> listFiProjectDatatables(FiProjectJobDatatablesRequest request);
-    
-    /**
      * 获取联合预测任务列表
      *
      * @param request 任务列表请求

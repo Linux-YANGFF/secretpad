@@ -17,13 +17,44 @@
 package org.secretflow.secretpad.common.constant.resource;
 
 /**
- * Api Resource Code Constants
+ * Api Resource Code Constants - Hierarchical Permission System
  *
  * @author beiwei
  * @date 2023/9/11
  */
 public class ApiResourceCodeConstants {
+    // ========== Global Permissions ==========
     public static final String ALL_INTERFACE_RESOURCE = "ALL_INTERFACE_RESOURCE";
+
+    public static final String ALL_INTERFACE_RESOURCE_INSTITUTION = "ALL_INTERFACE_RESOURCE_INSTITUTION";
+
+    // ========== First Level Menu Permissions ==========
+    public static final String MENU_HOME = "MENU_HOME";
+    public static final String MENU_DATA_MANAGEMENT = "MENU_DATA_MANAGEMENT";
+    public static final String MENU_PROJECT_CENTER = "MENU_PROJECT_CENTER";
+    public static final String MENU_COOPERATION_NODE = "MENU_COOPERATION_NODE";
+    public static final String MENU_MESSAGE_CENTER = "MENU_MESSAGE_CENTER";
+    public static final String MENU_USER_MANAGEMENT = "MENU_USER_MANAGEMENT";
+    public static final String MENU_LOG_CENTER = "MENU_LOG_CENTER";
+    public static final String MENU_SYSTEM_MONITOR = "MENU_SYSTEM_MONITOR";
+
+    // ========== Second Level Menu Permissions ==========
+    // Data Management Sub-menus
+    public static final String MENU_MY_DATA = "MENU_MY_DATA";
+    public static final String MENU_EXTERNAL_DATA = "MENU_EXTERNAL_DATA";
+    
+    // Project Center Sub-menus
+    public static final String MENU_FEDERATED_MODELING = "MENU_FEDERATED_MODELING";
+    public static final String MENU_FEDERATED_PREDICTION = "MENU_FEDERATED_PREDICTION";
+    public static final String MENU_PSI = "MENU_PSI";
+
+    // ========== API Permissions ==========
+    // Authentication APIs
+    public static final String AUTH_LOGIN = "AUTH_LOGIN";
+    public static final String AUTH_LOGOUT = "AUTH_LOGOUT";
+    public static final String INDEX = "INDEX";
+    
+    // Node Management APIs
     public static final String NODE_UPDATE = "NODE_UPDATE";
     public static final String NODE_CREATE = "NODE_CREATE";
     public static final String NODE_PAGE = "NODE_PAGE";
@@ -38,8 +69,7 @@ public class ApiResourceCodeConstants {
     public static final String NODE_REGISTER = "NODE_REGISTER";
     public static final String INST_GET = "INST_GET";
 
-    public static final String AUTH_LOGIN = "AUTH_LOGIN";
-    public static final String AUTH_LOGOUT = "AUTH_LOGOUT";
+    // Data Management APIs
     public static final String DATA_CREATE = "DATA_CREATE";
     public static final String DATA_CREATE_DATA = "DATA_CREATE_DATA";
     public static final String DATA_UPLOAD = "DATA_UPLOAD";
@@ -70,7 +100,8 @@ public class ApiResourceCodeConstants {
     public static final String GRAPH_DETAIL = "GRAPH_DETAIL";
     public static final String GRAPH_NODE_OUTPUT = "GRAPH_NODE_OUTPUT";
     public static final String GRAPH_NODE_LOGS = "GRAPH_NODE_LOGS";
-    public static final String INDEX = "INDEX";
+    
+    // Node Route Management APIs
     public static final String NODE_ROUTE_CREATE = "NODE_ROUTE_CREATE";
     public static final String NODE_ROUTE_PAGE = "NODE_ROUTE_PAGE";
     public static final String NODE_ROUTE_GET = "NODE_ROUTE_GET";
@@ -80,6 +111,7 @@ public class ApiResourceCodeConstants {
     public static final String NODE_ROUTE_DELETE = "NODE_ROUTE_DELETE";
     public static final String NODE_USER_RESET_PWD = "NODE_USER_RESET_PWD";
     public static final String NODE_USER_CREATE = "NODE_USER_CREATE";
+    public static final String NODE_USER_DELETE = "NODE_USER_DELETE";
     public static final String NODE_USER_LIST_BY_NODE = "NODE_USER_LIST_BY_NODE";
     public static final String NODE_USER_NODE_LIST = "NODE_USER_NODE_LIST";
     public static final String NODE_USER_REMOTE_NODE_LIST = "NODE_USER_REMOTE_NODE_LIST";
@@ -106,8 +138,9 @@ public class ApiResourceCodeConstants {
     public static final String REMOTE_USER_LIST_BY_NODE = "REMOTE_USER_LIST_BY_NODE";
     public static final String USER_CREATE = "USER_CREATE";
     public static final String USER_GET = "USER_GET";
-    public static final String ENV_GET = "ENV_GET";
-
+    public static final String USER_DELETE = "USER_DELETE";
+    public static final String USER_LIST = "USER_LIST";
+    public static final String USER_UPDATE = "USER_UPDATE";
     public static final String USER_UPDATE_PWD = "USER_UPDATE_PWD";
 
     public static final String MODEL_PAGE = "MODEL_PAGE";
@@ -264,7 +297,61 @@ public class ApiResourceCodeConstants {
      * 系统监控 - 获取历史指标
      */
     public static final String SYSTEM_METRICS_HISTORY = "SYSTEM_METRICS_HISTORY";
+    
+    /**
+     * 审批创建
+     */
+    public static final String APPROVAL_CREATE = "APPROVAL_CREATE";
+    
+    /**
+     * 审批状态查询
+     */
+    public static final String APPROVAL_STATUS = "APPROVAL_STATUS";
+    
+    // ========== Message Center APIs ==========
+    /**
+     * 消息列表查询
+     */
+    public static final String MESSAGE_LIST = "MESSAGE_LIST";
+    
+    /**
+     * 消息详情查询
+     */
+    public static final String MESSAGE_DETAIL = "MESSAGE_DETAIL";
+    
+    /**
+     * 消息回复
+     */
+    public static final String MESSAGE_REPLY = "MESSAGE_REPLY";
+    
+    /**
+     * 待处理消息数量
+     */
+    public static final String MESSAGE_PENDING = "MESSAGE_PENDING";
+    
+    /**
+     * 消息任务详情
+     */
+    public static final String MESSAGE_JOB_DETAIL = "MESSAGE_JOB_DETAIL";
+
+    public static final String MODEL_SERVING_DELETE = "MODEL_SERVING_DELETE";
+
+    public static final String MODEL_SERVING_DETAIL = "MODEL_SERVING_DETAIL";
+
+    /**
+     * 日志相关
+     */
+    public static final String LOG_ADMIN = "LOG_ADMIN";
+
+    public static final String LOG_SYSTEM = "LOG_SYSTEM";
+
+    /**
+     * 隐私计算任务列表
+     */
+    public static final String PRIVACY_COMPUTING_TASK_LIST = "PRIVACY_COMPUTING_TASK_LIST";
+    /**
+     * 隐私计算任务详情
+     */
+    public static final String PRIVACY_COMPUTING_TASK_DETAIL = "PRIVACY_COMPUTING_TASK_DETAIL";
+
 }
-
-
-

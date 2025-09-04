@@ -16,8 +16,7 @@ import org.springframework.stereotype.Component;
 public class JobCleanupHandler extends AbstractJobHandler {
     
     @Override
-    public void doHandler(String jobId, String projectId) {
-        log.debug("清理任务上下文: jobId={}, projectId={}", jobId, projectId);
+    public void doHandler(String jobId) {
         
         try {
             // 只清理上下文，不删除Kuscia任务
@@ -26,7 +25,7 @@ public class JobCleanupHandler extends AbstractJobHandler {
             
             // 继续处理链
             if (next != null) {
-                next.doHandler(jobId, projectId);
+                next.doHandler(jobId);
             }
         } catch (Exception e) {
             log.error("清理任务上下文失败: jobId={}", jobId, e);

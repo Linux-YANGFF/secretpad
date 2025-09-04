@@ -13,6 +13,8 @@ import org.secretflow.secretpad.persistence.repository.NodeRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectModelPackRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectModelServiceRepository;
 import org.secretflow.secretpad.service.EnvService;
+import org.secretflow.secretpad.common.util.DeploymentModeUtils;
+import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
 import org.secretflow.secretpad.service.FiServingService;
 import org.secretflow.secretpad.service.constant.JobConstants;
 import org.secretflow.secretpad.service.model.model.PredictModelServingRequest;
@@ -60,10 +62,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Stream;
 
 /**
- * 联合预测服务实现类
+ * 联合预测服务实现
  * 
  * @author yangfangfan
  * @date 2025/04/28
@@ -73,7 +74,7 @@ import java.util.stream.Stream;
 public class FiServingServiceImpl implements FiServingService, PredictionServiceAdapter {
 
     /**
-     * 服务配置信息类
+     * 服务配置信息
      */
     private static class ServingConfigInfo {
         private final List<Serving.ServingParty> servingParties;
@@ -81,11 +82,10 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
         private final String servingInputConfig;
         private final String initiator;
         
-        public ServingConfigInfo(
-                List<Serving.ServingParty> servingParties, 
-                List<String> servingPartiesStr,
-                String servingInputConfig,
-                String initiator) {
+        public ServingConfigInfo(List<Serving.ServingParty> servingParties, 
+                               List<String> servingPartiesStr,
+                               String servingInputConfig,
+                               String initiator) {
             this.servingParties = servingParties;
             this.servingPartiesStr = servingPartiesStr;
             this.servingInputConfig = servingInputConfig;
@@ -93,37 +93,25 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
         }
     }
     
-    /**
-     * 通信协议常量
-     */
+    // 协议常量
     private static final String PROTOCOL_HTTP = "http";
     
-    /**
-     * URL和HTTP相关常量
-     */
+    // URL常量
     private static final String HTTP_PREFIX = "http://";
-    
     private static final String DEFAULT_PORT = ":80";
-    
     private static final String PREDICTION_API_PATH = "/PredictionService/Predict";
     
+    // HTTP头常量
     private static final String HEADER_HOST = "Host";
-    
     private static final String HEADER_KUSCIA_SOURCE = "Kuscia-Source";
-
     private static final String HEADER_CONTENT_TYPE = "Content-Type";
-    
     private static final String CONTENT_TYPE_JSON = "application/json";
-    /**
-     * 服务状态常量
-     */
-    private static final String SERVICE_STATUS_AVAILABLE = "Available";
     
+    // 服务状态常量
+    private static final String SERVICE_STATUS_AVAILABLE = "Available";
     private static final String SERVICE_ENDPOINT_NAME = "service";
     
-    /**
-     * JSON字段名常量
-     */
+    // JSON字段常量
     private static final String JSON_FIELD_SERVICE_SPEC = "service_spec";
     private static final String JSON_FIELD_ID = "id";
     private static final String JSON_FIELD_FS_PARAMS = "fs_params";
@@ -132,17 +120,12 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
     private static final String JSON_FIELD_SCORES = "scores";
     private static final String JSON_FIELD_VALUE = "value";
     
-    /**
-     * 超时和重试相关常量
-     */
+    // 超时和批处理常量
     private static final int CONNECTION_TIMEOUT_MILLIS = 30 * 1000;
     private static final int READ_TIMEOUT_SECONDS = 30;
+    private static final int WRITE_TIMEOUT_SECONDS = 60;
+    private static final int BATCH_SIZE_DEFAULT = 500;
     
-    private static final int WRITE_TIMEOUT_SECONDS = 30;
-    /**
-     * 批处理相关常量
-     */
-    private static final int BATCH_SIZE_DEFAULT = 1000;
     @Resource
     private KusciaGrpcClientAdapter kusciaGrpcClientAdapter;
     @Resource
@@ -153,6 +136,9 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
     private NodeRepository nodeRepository;
     @Resource
     private EnvService envService;
+    
+    @Value("${secretpad.platform-type:EDGE}")
+    private String platformType;
     
     @Value("${secretpad.gateway}")
     private String kusciaLiteGateway;
@@ -168,97 +154,76 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
     
     @Override
     public String createServing(String projectId, String modelId, String jobId,
-                             List<PredictModelServingRequest.PartyConfig> partyConfigs) {
-        log.info("开始创建联合预测服务: projectId={}, modelId={}", projectId, modelId);
+                               List<PredictModelServingRequest.PartyConfig> partyConfigs) {
+        log.info("创建联合预测服务: projectId={}, modelId={}", projectId, modelId);
         
-        // 获取目标节点
         String targetNode = getTargetNode(partyConfigs.stream()
                 .map(PredictModelServingRequest.PartyConfig::getNodeId)
                 .collect(Collectors.toSet()));
         
-        // 生成服务ID
         String servingId = jobId;
         
         try {
-            // 处理参与方配置
             ServingConfigInfo configInfo = processPartyConfigs(modelId, partyConfigs, targetNode);
-            
-            // 创建Kuscia Serving 
             createKusciaServing(servingId, configInfo);
-            
-            // 保存服务信息到数据库
             saveServingToDatabase(projectId, servingId, configInfo);
             
             return servingId;
             
         } catch (Exception e) {
             log.error("创建联合预测服务失败: ", e);
-            throw SecretpadException.of(ServingErrorCode.CREATE_SERVING_ERROR, "创建联合预测服务失败: " + e.getMessage());
+            throw SecretpadException.of(ServingErrorCode.CREATE_SERVING_ERROR, 
+                    "创建联合预测服务失败: " + e.getMessage());
         }
     }
     
     /**
      * 查询服务状态
-     * 
-     * @param servingId 服务ID
-     * @return 服务状态
      */
     public ServingStatusVO queryServingStatus(String servingId) {
-        // 直接从Kuscia查询最新状态，不使用缓存
-        log.debug("查询服务状态: servingId={}", servingId);
+        log.info("查询联合预测服务状态: servingId={}", servingId);
         
         try {
-            // 从数据库获取服务信息
             Optional<ProjectModelServingDO> servingOpt = projectModelServiceRepository.findById(servingId);
             if (servingOpt.isEmpty()) {
-                throw SecretpadException.of(ServingErrorCode.SERVING_NOT_FOUND, "Serving不存在: " + servingId);
+                throw SecretpadException.of(ServingErrorCode.SERVING_NOT_FOUND, 
+                        "Serving不存在: " + servingId);
             }
             
-            ProjectModelServingDO serving = servingOpt.get();
-            // String initiator = serving.getInitiator();
-            
-            // 查询Kuscia API
             Serving.QueryServingRequest queryRequest = Serving.QueryServingRequest.newBuilder()
                     .setServingId(servingId)
                     .build();
             
-            Serving.QueryServingResponse response;
-            response = kusciaGrpcClientAdapter.queryServing(queryRequest);
-
-            log.info("查询联合预测返回: {}", response);
+            Serving.QueryServingResponse response = kusciaGrpcClientAdapter.queryServing(queryRequest);
             
             if (response.getStatus().getCode() != 0 || !response.hasData()) {
                 throw SecretpadException.of(ServingErrorCode.QUERY_SERVING_ERROR, 
-                    "查询Serving状态失败: " + response.getStatus().getMessage());
+                        "查询Serving状态失败: " + response.getStatus().getMessage());
             }
             
-            // 构建状态对象
-            ServingStatusVO statusVO = buildServingStatusVO(servingId, response.getData());
-            
-            return statusVO;
+            return buildServingStatusVO(servingId, response.getData());
             
         } catch (Exception e) {
-            log.error("查询联合预测服务状态失败: ", e);
-            throw SecretpadException.of(ServingErrorCode.QUERY_SERVING_ERROR, "查询联合预测服务状态失败: " + e.getMessage());
+            log.error("查询联合预测服务状态失败: servingId={}", servingId, e);
+            throw SecretpadException.of(ServingErrorCode.QUERY_SERVING_ERROR, 
+                    "查询联合预测服务状态失败: " + e.getMessage());
         }
     }
     
     @Override
     public Map<String, List<String>> executePrediction(String servingId, String initiatorNodeId, 
-                                                     List<String> queryData, String joinId, String resultName) {
+                                                       List<String> queryData, String joinId, String resultName) {
         log.info("执行联合预测: servingId={}, queryData.size={}", servingId, queryData.size());
         
         Map<String, List<String>> resultMap = new HashMap<>();
         
         try {
-            // 检查服务状态
             ServingStatusVO status = queryServingStatus(servingId);
             if (!status.isAvailable()) {
                 throw SecretpadException.of(ServingErrorCode.SERVING_NOT_AVAILABLE, 
-                    "服务未就绪，当前状态: " + status.getState());
+                        "服务未就绪，当前状态: " + status.getState());
             }
             
-            // 查找发起方的端点
             String endpoint = null;
             for (ServingStatusVO.PartyStatus partyStatus : status.getPartyStatuses()) {
                 if (partyStatus.getNodeId().equals(initiatorNodeId)) {
@@ -269,19 +234,18 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
             
             if (endpoint == null) {
                 throw SecretpadException.of(ServingErrorCode.SERVING_ENDPOINT_NOT_FOUND, 
-                    "未找到服务端点，发起方: " + initiatorNodeId);
+                        "未找到服务端点，发起方: " + initiatorNodeId);
             }
             
-            // 确定参与方节点ID
             List<String> parties = status.getPartyStatuses().stream()
                     .map(ServingStatusVO.PartyStatus::getNodeId)
                     .collect(Collectors.toList());
             String otherNodeId = parties.stream()
                     .filter(nodeId -> !nodeId.equals(initiatorNodeId))
                     .findFirst()
-                    .orElseThrow(() -> SecretpadException.of(ServingErrorCode.PARAM_ERROR, "无法确定参与方节点ID"));
+                    .orElseThrow(() -> SecretpadException.of(ServingErrorCode.PARAM_ERROR, 
+                            "无法确定参与方节点ID"));
             
-            // 创建WebClient
             HttpClient httpClient = HttpClient.create()
                     .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECTION_TIMEOUT_MILLIS)
                     .doOnConnected(conn -> {
@@ -299,8 +263,7 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
                         return Mono.error(new RuntimeException("预测服务调用失败: " + clientResponse.statusCode().value()));
                     }).build();
             
-            // 分批处理数据
-            int batchSize = BATCH_SIZE_DEFAULT; // 默认批次大小
+            int batchSize = BATCH_SIZE_DEFAULT;
             int totalSize = queryData.size();
             List<String> predictionResults = new ArrayList<>();
             
@@ -308,10 +271,9 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
                 int end = Math.min(start + batchSize, totalSize);
                 List<String> batch = queryData.subList(start, end);
                 
-                // 构建请求体
-                Map<String, Object> requestBody = buildPredictionRequestBody(servingId, initiatorNodeId, otherNodeId, batch);
+                Map<String, Object> requestBody = buildPredictionRequestBody(
+                        servingId, initiatorNodeId, otherNodeId, batch);
                 
-                // 执行预测
                 String response = webClient.post()
                         .uri(PREDICTION_API_PATH)
                         .header(HEADER_HOST, endpoint)
@@ -320,9 +282,8 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
                         .bodyValue(requestBody)
                         .retrieve()
                         .bodyToMono(String.class)
-                        .block(); // 阻塞等待结果
+                        .block();
                 
-                // 解析结果
                 JsonNode rootNode = objectMapper.readTree(response);
                 for (JsonNode result : rootNode.path(JSON_FIELD_RESULTS)) {
                     for (JsonNode score : result.path(JSON_FIELD_SCORES)) {
@@ -331,7 +292,6 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
                 }
             }
             
-            // 返回结果
             resultMap.put(joinId, queryData);
             resultMap.put(resultName, predictionResults);
             
@@ -339,7 +299,8 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
             
         } catch (Exception e) {
             log.error("执行联合预测失败: ", e);
-            throw SecretpadException.of(ServingErrorCode.PREDICTION_ERROR, "执行联合预测失败: " + e.getMessage());
+            throw SecretpadException.of(ServingErrorCode.PREDICTION_ERROR, 
+                    "执行联合预测失败: " + e.getMessage());
         }
     }
     
@@ -348,7 +309,6 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
         log.info("删除联合预测服务: {}", servingId);
         
         try {
-            // 查询服务信息
             Optional<ProjectModelServingDO> servingOpt = projectModelServiceRepository.findById(servingId);
             if (servingOpt.isEmpty()) {
                 log.warn("Serving不存在，无需删除: {}", servingId);
@@ -358,7 +318,6 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
             ProjectModelServingDO serving = servingOpt.get();
             String initiator = serving.getInitiator();
             
-            // 删除Serving
             Serving.DeleteServingRequest deleteRequest = Serving.DeleteServingRequest.newBuilder()
                     .setServingId(servingId)
                     .build();
@@ -373,7 +332,8 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
             
         } catch (Exception e) {
             log.error("删除联合预测服务失败: ", e);
-            throw SecretpadException.of(ServingErrorCode.DELETE_SERVING_ERROR, "删除联合预测服务失败: " + e.getMessage());
+            throw SecretpadException.of(ServingErrorCode.DELETE_SERVING_ERROR, 
+                    "删除联合预测服务失败: " + e.getMessage());
         }
     }
     
@@ -430,16 +390,13 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
     }
     
     /**
-     * 流式执行预测并将结果写入文件
+     * 流式执行预测并写入文件
      */
     public void executeStreamPrediction(String servingId, String initiatorNodeId,
-                                       String inputFilePath, String inputColumnName, // 输入文件和列
-                                       String outputFilePath, // 输出文件路径
-                                       String outputJoinIdColumn, // 输出文件中的 joinId 列名
-                                       String outputResultColumn) // 输出文件中的结果列名
-                                       throws SecretpadException { // 明确抛出异常
-
-
+                                       String inputFilePath, String inputColumnName,
+                                       String outputFilePath,
+                                       String outputJoinIdColumn,
+                                       String outputResultColumn) {
         try {
             // 检查服务状态
             ServingStatusVO status = queryServingStatus(servingId);
@@ -448,30 +405,34 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
                         "服务未就绪，当前状态: " + status.getState());
             }
 
-            // 创建数据流
-            // Stream<String> dataStream = CSVUtils.streamColumnData(inputFilePath, inputColumnName);
+            // 配置执行参数
+            int batchSize = BATCH_SIZE_DEFAULT;
+            int concurrency = 2;
+            
+            log.info("开始流式预测: servingId={}, batchSize={}, concurrency={}", 
+                    servingId, batchSize, concurrency);
 
-            // 异步执行预测并写入文件，然后阻塞等待完成或出错
+            // 执行预测并写入文件
             OptimizedPredictionExecutor.executeAsyncPredictionAndWriteToFile(
-                    this, // 使用 this 作为 PredictionServiceAdapter
+                    this,
                     servingId,
                     status,
                     initiatorNodeId,
-                    outputJoinIdColumn,    // 写入文件时使用的 Join ID 列名
-                    outputResultColumn,   // 写入文件时使用的结果列名
+                    outputJoinIdColumn,
+                    outputResultColumn,
                     inputFilePath,
-                    outputFilePath,       // 指定输出文件路径
-                    BATCH_SIZE_DEFAULT,
-                    5,                   // 并发数
+                    outputFilePath,
+                    batchSize,
+                    concurrency,
                     processedCount -> log.info("预测进度: {}", processedCount)
-            ).block(); // block() 会在成功时返回 null，在失败时抛出异常
+            ).block();
 
-            log.info("流式预测并写入文件成功完成: servingId={}, outputFile={}", servingId, outputFilePath);
+            log.info("流式预测完成: servingId={}, outputFile={}", servingId, outputFilePath);
 
         } catch (Exception e) {
-            log.error("执行流式联合预测并写入文件失败: servingId={}, outputFile={}", servingId, outputFilePath, e);
-            // 将 Reactor 或其他运行时异常包装成业务异常抛出
-            throw SecretpadException.of(ServingErrorCode.PREDICTION_ERROR, e, "执行流式联合预测失败: " + e.getMessage());
+            log.error("流式预测失败: servingId={}, outputFile={}", servingId, outputFilePath, e);
+            throw SecretpadException.of(ServingErrorCode.PREDICTION_ERROR, 
+                    "流式预测失败: " + e.getMessage());
         }
     }
     
@@ -512,16 +473,13 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
     private ServingConfigInfo processPartyConfigs(String modelId, 
             List<PredictModelServingRequest.PartyConfig> partyConfigs, String targetNode) {
         
-        // 准备服务配置
         List<Serving.ServingParty> servingParties = new ArrayList<>();
         List<String> servingPartiesStr = new ArrayList<>();
         
-        // 使用AtomicReference保持与原代码一致
         AtomicReference<ServingConfig.KusciaServingConfig> kusciaServingConfig = new AtomicReference<>(
             ServingConfig.KusciaServingConfig.newBuilder().build()
         );
         
-        // 提取每个参与方的输入特征列表（用于后续验证）
         List<String> inputFeaturelist = new ArrayList<>();
         
         // 处理每个参与方的配置
@@ -711,14 +669,19 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
 
     /**
      * 确定发起方
+     * 根据部署模式确定任务发起方：
+     * - P2P模式：当前节点实例中的第一个参与方
+     * - 中心化模式：中心节点作为发起方
+     * - 边缘模式：中心节点作为发起方
      */
     private String determineInitiator(List<Serving.ServingParty> servingParties, 
             List<PredictModelServingRequest.PartyConfig> partyConfigs) {
-        return servingParties.stream()
-                .filter(party -> envService.isNodeInCurrentInst(party.getDomainId()))
-                .findFirst()
-                .map(Serving.ServingParty::getDomainId)
-                .orElse(partyConfigs.get(0).getNodeId());
+        return DeploymentModeUtils.determineServingInitiator(
+                PlatformTypeEnum.valueOf(platformType),
+                servingParties,
+                partyConfigs,
+                envService
+        );
     }
 
     /**
@@ -769,9 +732,9 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
         Serving.ServingStatusDetail status = responseData.getStatus();
         
         // 记录状态详情
-        log.debug("服务状态详情: servingId={}, state={}, message={}, createTime={}, partyStatusesCount={}", 
+        log.info("服务状态详情: servingId={}, state={}, message={}, createTime={}, totalParties={}, availableParties={}, partyStatusesCount={}", 
                 servingId, status.getState(), status.getMessage(), status.getCreateTime(), 
-                status.getPartyStatusesCount());
+                status.getTotalParties(), status.getAvailableParties(), status.getPartyStatusesCount());
         
         // 判断服务是否可用
         boolean available = SERVICE_STATUS_AVAILABLE.equals(status.getState());
@@ -788,15 +751,17 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
             String nodeId = partyStatus.getDomainId();
             String partyState = partyStatus.getState();
             
-            log.debug("参与方状态: servingId={}, nodeId={}, state={}, endpointsCount={}", 
-                    servingId, nodeId, partyState, partyStatus.getEndpointsCount());
+            log.info("参与方状态详情: servingId={}, nodeId={}, state={}, replicas={}, availableReplicas={}, unavailableReplicas={}, updatedReplicas={}, endpointsCount={}", 
+                    servingId, nodeId, partyState, partyStatus.getReplicas(), 
+                    partyStatus.getAvailableReplicas(), partyStatus.getUnavailableReplicas(), 
+                    partyStatus.getUpdatedReplicas(), partyStatus.getEndpointsCount());
             
             // 提取端点信息
             Map<String, String> endpoints = new HashMap<>();
             for (Serving.ServingPartyEndpoint endpoint : partyStatus.getEndpointsList()) {
                 endpoints.put(endpoint.getPortName(), endpoint.getEndpoint());
-                log.debug("服务端点: servingId={}, nodeId={}, portName={}, endpoint={}", 
-                        servingId, nodeId, endpoint.getPortName(), endpoint.getEndpoint());
+                log.info("服务端点详情: servingId={}, nodeId={}, portName={}, scope={}, endpoint={}", 
+                        servingId, nodeId, endpoint.getPortName(), endpoint.getScope(), endpoint.getEndpoint());
             }
             
             // 获取节点名称
@@ -813,13 +778,18 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
             partyStatuses.add(partyStatusVO);
         }
         
-        return ServingStatusVO.builder()
+        ServingStatusVO result = ServingStatusVO.builder()
                 .servingId(servingId)
                 .state(state)
                 .available(available)
                 .createTime(status.getCreateTime())
                 .partyStatuses(partyStatuses)
                 .build();
+                
+        log.info("构建服务状态对象完成: servingId={}, state={}, available={}, partyCount={}", 
+                servingId, state, available, partyStatuses.size());
+                
+        return result;
     }
 
     /**
@@ -887,4 +857,4 @@ public class FiServingServiceImpl implements FiServingService, PredictionService
         }
         return HTTP_PREFIX + gateway;
     }
-} 
+}

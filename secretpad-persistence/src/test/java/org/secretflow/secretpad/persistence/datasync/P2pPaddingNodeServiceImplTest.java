@@ -23,6 +23,7 @@ import org.secretflow.secretpad.persistence.entity.BaseAggregationRoot;
 import org.secretflow.secretpad.persistence.entity.VoteInviteDO;
 import org.secretflow.secretpad.persistence.entity.VoteRequestDO;
 import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
+import org.secretflow.secretpad.persistence.util.JobTypeResolver;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,10 +44,13 @@ public class P2pPaddingNodeServiceImplTest {
     @Mock
     private VoteRequestRepository voteRequestRepository;
 
+    @Mock
+    private JobTypeResolver jobTypeResolver;
+
 
     @Test
     public void testCompensate_NotVoteInviteDO() {
-        P2pPaddingNodeServiceImpl p2pPaddingNodeServiceImpl = new P2pPaddingNodeServiceImpl(null, null, voteRequestRepository, null, null, null, null, null, null, null, null);
+        P2pPaddingNodeServiceImpl p2pPaddingNodeServiceImpl = new P2pPaddingNodeServiceImpl(null, null, voteRequestRepository, null, null, jobTypeResolver);
         VoteInviteDO source = new VoteInviteDO();
         source.setUpk(VoteInviteDO.UPK.builder().voteID("1").votePartitionID("alice").build());
 

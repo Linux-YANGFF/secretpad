@@ -20,6 +20,7 @@ import org.secretflow.secretpad.common.constant.role.RoleCodeConstants;
 import org.secretflow.secretpad.common.enums.PermissionTargetTypeEnum;
 import org.secretflow.secretpad.common.enums.PermissionUserTypeEnum;
 import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
+import org.secretflow.secretpad.common.errorcode.AuthErrorCode;
 import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.persistence.entity.AccountsDO;
@@ -28,9 +29,12 @@ import org.secretflow.secretpad.persistence.entity.SysUserPermissionRelDO;
 import org.secretflow.secretpad.persistence.repository.NodeRepository;
 import org.secretflow.secretpad.persistence.repository.SysUserPermissionRelRepository;
 import org.secretflow.secretpad.persistence.repository.UserAccountsRepository;
+import org.secretflow.secretpad.persistence.repository.UserTokensRepository;
 import org.secretflow.secretpad.service.NodeUserService;
 import org.secretflow.secretpad.service.model.auth.NodeUserCreateRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserDeleteRequest;
 import org.secretflow.secretpad.service.model.auth.NodeUserListByNodeIdRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserUpdateStatusRequest;
 import org.secretflow.secretpad.service.model.auth.ResetNodeUserPwdRequest;
 import org.secretflow.secretpad.service.model.auth.UserVO;
 
@@ -58,6 +62,9 @@ public class NodeUserServiceImpl implements NodeUserService {
     private SysUserPermissionRelRepository permissionRelRepository;
 
     @Autowired
+    private UserTokensRepository userTokensRepository;
+
+    @Autowired
     private NodeRepository nodeRepository;
 
     @Override
@@ -70,19 +77,36 @@ public class NodeUserServiceImpl implements NodeUserService {
             throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, warnStr);
         }
 
-        Optional<AccountsDO> accountsDOOptional = userAccountsRepository.findByName(request.getName());
-        if (accountsDOOptional.isPresent()) {
+        // 首先检查是否存在活跃用户
+        Optional<AccountsDO> activeUserOptional = userAccountsRepository.findByName(request.getName());
+        if (activeUserOptional.isPresent()) {
             String warnStr = String.format("Cancel create node(%s) account. The name(%s) already exists in db.",
                     request.getNodeId(), request.getName());
             log.warn(warnStr);
             throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, warnStr);
         }
-        AccountsDO accountRequest = new AccountsDO();
-        accountRequest.setOwnerType(UserOwnerTypeEnum.EDGE);
-        accountRequest.setOwnerId(request.getNodeId());
-        accountRequest.setName(request.getName());
-        accountRequest.setPasswordHash(request.getPasswordHash());
-        accountRequest.setInstId("");
+        
+        // 检查是否存在软删除的用户
+        Optional<AccountsDO> deletedUserOptional = userAccountsRepository.findByName(request.getName());
+        if (deletedUserOptional.isPresent()) {
+            AccountsDO deletedUser = deletedUserOptional.get();
+            if (deletedUser.getIsDeleted()) {
+                log.info("Found soft deleted user with same name: {}, will update it with new user info", request.getName());
+                // 更新软删除用户的信息为新用户信息
+                updateSoftDeletedNodeUser(deletedUser, request);
+                return;
+            }
+        }
+        // 使用工厂方法创建边缘节点用户
+        AccountsDO accountRequest = AccountsDO.createEdgeNodeUser(
+            request.getName(),
+            request.getPasswordHash(),
+            request.getNodeId(),
+            RoleCodeConstants.MODELING_ENGINEER, // 为建模工程师设置正确的角色
+            request.getDescription(),
+            request.getFullName(),
+            request.getStatus()
+        );
         userAccountsRepository.saveAndFlush(accountRequest);
 
         SysUserPermissionRelDO sysUserPermission = new SysUserPermissionRelDO();
@@ -90,11 +114,93 @@ public class NodeUserServiceImpl implements NodeUserService {
         sysUserPermission.setTargetType(PermissionTargetTypeEnum.ROLE);
         SysUserPermissionRelDO.UPK upk = new SysUserPermissionRelDO.UPK();
         upk.setUserKey(request.getName());
-        upk.setTargetCode(RoleCodeConstants.EDGE_USER);
+        upk.setTargetCode(RoleCodeConstants.MODELING_ENGINEER);
         sysUserPermission.setUpk(upk);
         permissionRelRepository.save(sysUserPermission);
+        
+        log.info("Successfully created modeling engineer user in center: {}", request.getName());
+    }
+    
+    /**
+     * 更新软删除用户的信息为新用户信息
+     *
+     * @param deletedUser 软删除的用户
+     * @param request 新用户创建请求
+     */
+    private void updateSoftDeletedNodeUser(AccountsDO deletedUser, NodeUserCreateRequest request) {
+        log.info("Updating soft deleted node user: {} with new user info", deletedUser.getName());
+        
+        // 使用工厂方法更新边缘节点用户信息
+        deletedUser.updateEdgeNodeUserInfo(
+            request.getPasswordHash(),
+            request.getNodeId(),
+            RoleCodeConstants.MODELING_ENGINEER,
+            request.getDescription(),
+            request.getFullName(),
+            request.getStatus()
+        );
+        
+        userAccountsRepository.saveAndFlush(deletedUser);
+        log.info("Soft deleted node user updated successfully: {}", request.getName());
+        
+        // 更新用户权限关系
+        updateNodeUserPermissionForRestoredUser(request.getName());
+    }
+    
+    /**
+     * 为恢复的节点用户更新权限关系
+     *
+     * @param userName 用户名
+     */
+    private void updateNodeUserPermissionForRestoredUser(String userName) {
+        // 删除旧的权限关系
+        permissionRelRepository.deleteByUpkUserKey(userName);
+        
+        // 创建新的权限关系
+        SysUserPermissionRelDO sysUserPermission = new SysUserPermissionRelDO();
+        sysUserPermission.setUserType(PermissionUserTypeEnum.EDGE_USER);
+        sysUserPermission.setTargetType(PermissionTargetTypeEnum.ROLE);
+        SysUserPermissionRelDO.UPK upk = new SysUserPermissionRelDO.UPK();
+        upk.setUserKey(userName);
+        upk.setTargetCode(RoleCodeConstants.MODELING_ENGINEER);
+        sysUserPermission.setUpk(upk);
+        permissionRelRepository.saveAndFlush(sysUserPermission);
+        log.info("Node user permission relation updated for restored user: {}", userName);
     }
 
+    @Override
+    @Transactional
+    public void delete(NodeUserDeleteRequest request) {
+        NodeDO byNodeId = nodeRepository.findByNodeId(request.getNodeId());
+        if (byNodeId == null) {
+            String warnStr = String.format("Cancel delete user. Invalid nodeId(%s).", request.getNodeId());
+            log.warn(warnStr);
+            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, warnStr);
+        }
+
+        Optional<AccountsDO> accountsDOOptional = userAccountsRepository.findByName(request.getName());
+        if (!accountsDOOptional.isPresent()) {
+            String warnStr = String.format("Cancel delete node(%s) account. The user(%s) does not exist in db.",
+                    request.getNodeId(), request.getName());
+            log.warn(warnStr);
+            throw SecretpadException.of(AuthErrorCode.USER_NOT_FOUND, warnStr);
+        }
+
+        AccountsDO account = accountsDOOptional.get();
+        // 验证用户是否属于指定节点
+        if (!request.getNodeId().equals(account.getOwnerId())) {
+            String warnStr = String.format("Cancel delete user. User(%s) does not belong to node(%s).",
+                    request.getName(), request.getNodeId());
+            log.warn(warnStr);
+            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, warnStr);
+        }
+
+        // 软删除用户账户
+        account.setIsDeleted(true);
+        userAccountsRepository.save(account);
+
+        log.info("Successfully soft deleted modeling engineer user in center: {}", request.getName());
+    }
 
     @Override
     @Transactional
@@ -119,5 +225,37 @@ public class NodeUserServiceImpl implements NodeUserService {
         List<AccountsDO> byOwnerId = userAccountsRepository.findByOwnerId(request.getNodeId());
         return byOwnerId.stream().map(UserVO::fromAccountsDO).collect(Collectors.toList());
 
+    }
+
+    @Override
+    @Transactional
+    public void updateStatus(NodeUserUpdateStatusRequest request) {
+        NodeDO byNodeId = nodeRepository.findByNodeId(request.getNodeId());
+        if (byNodeId == null) {
+            String warnStr = String.format("Cancel update user status. Invalid nodeId(%s).", request.getNodeId());
+            log.warn(warnStr);
+            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, warnStr);
+        }
+
+        Optional<AccountsDO> accountsDOOptional = userAccountsRepository.findByName(request.getName());
+        if (!accountsDOOptional.isPresent()) {
+            String warnStr = String.format("Cancel update user status. User(%s) not found in node(%s).",
+                    request.getName(), request.getNodeId());
+            log.warn(warnStr);
+            throw SecretpadException.of(AuthErrorCode.USER_NOT_FOUND, warnStr);
+        }
+
+        AccountsDO accountsDO = accountsDOOptional.get();
+        // 验证用户是否属于该节点
+        if (!request.getNodeId().equals(accountsDO.getOwnerId())) {
+            String warnStr = String.format("User(%s) does not belong to node(%s).",
+                    request.getName(), request.getNodeId());
+            log.warn(warnStr);
+            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, warnStr);
+        }
+
+        accountsDO.setStatus(request.getStatus());
+        userAccountsRepository.saveAndFlush(accountsDO);
+        log.info("Updated user status: user={}, nodeId={}, status={}", request.getName(), request.getNodeId(), request.getStatus());
     }
 }
