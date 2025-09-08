@@ -50,11 +50,11 @@ public class CreateFiProjectJobRequest {
     private String description;
     
     /**
-     * 参与方配置信息（JSON格式）
+     * 参与方配置信息
      */
-    @NotBlank(message = "参与方配置不能为空")
-    @Schema(description = "参与方配置信息，JSON格式包含节点ID和表ID")
-    private String parties;
+    @NotNull(message = "参与方配置不能为空")
+    @Schema(description = "参与方配置信息，包含节点ID、表ID、角色和键列")
+    private List<Party> parties;
     
     /**
      * 发起方模型
@@ -77,19 +77,19 @@ public class CreateFiProjectJobRequest {
     @Schema(description = "模型ID")
     private String modelId;
     
-    /**
-     * 发起方键列
-     */
-    @NotNull(message = "发起方键列不能为空")
-    @Schema(description = "发起方键列")
-    private List<String> initiatorKeyColumns;
+    // /**
+    //  * 发起方键列
+    //  */
+    // @NotNull(message = "发起方键列不能为空")
+    // @Schema(description = "发起方键列")
+    // private List<String> initiatorKeyColumns;
     
-    /**
-     * 参与方键列
-     */
-    @NotNull(message = "参与方键列不能为空")
-    @Schema(description = "参与方键列")
-    private List<String> partnerKeyColumns;
+    // /**
+    //  * 参与方键列
+    //  */
+    // @NotNull(message = "参与方键列不能为空")
+    // @Schema(description = "参与方键列")
+    // private List<String> partnerKeyColumns;
     
     /**
      * 接收方列表
@@ -116,6 +116,44 @@ public class CreateFiProjectJobRequest {
      */
     @Schema(description = "参与方配置")
     private List<PartyConfig> partyConfigs;
+
+    /**
+     * 参与方信息类
+     */
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Party {
+        /**
+         * 参与方角色
+         */
+        @NotBlank(message = "参与方角色不能为空")
+        @Schema(description = "参与方角色，如initiator或partner")
+        private String role;
+
+        /**
+         * 节点ID
+         */
+        @NotBlank(message = "节点ID不能为空")
+        @Schema(description = "节点ID")
+        private String nodeId;
+
+        /**
+         * 表ID
+         */
+        @NotBlank(message = "表ID不能为空")
+        @Schema(description = "表ID")
+        private String tableId;
+
+        /**
+         * 键列列表
+         */
+        @NotNull(message = "键列不能为空")
+        @Schema(description = "键列列表")
+        private List<String> keyColumns;
+    }
 
     /**
      * 参与方配置类

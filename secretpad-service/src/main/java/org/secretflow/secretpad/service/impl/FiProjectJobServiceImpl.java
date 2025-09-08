@@ -141,32 +141,39 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CreateFiProjectJobVO createJob(CreateFiProjectJobRequest request) {
+        // Convert Party list to JSON string for storage
+        String partiesJson;
+        try {
+            partiesJson = objectMapper.writeValueAsString(request.getParties());
+        } catch (Exception e) {
+            LOGGER.error("Failed to serialize parties to JSON: {}", request.getParties(), e);
+            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Invalid parties format");
+        }
+        
         FiProjectJobDO tempJob = FiProjectJobDO.builder()
-                .parties(request.getParties())
+                .parties(partiesJson)
                 .build();
 
         List<Map<String, Object>> partiesList;
         try {
             partiesList = tempJob.parsePartiesJson();
         } catch (Exception e) {
-            LOGGER.error("Failed to parse parties JSON: {}", request.getParties(), e);
+            LOGGER.error("Failed to parse parties JSON: {}", partiesJson, e);
             throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Invalid parties format");
         }
         
-        if (partiesList.size() < 2) {
+        if (request.getParties().size() < 2) {
             throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Insufficient number of parties");
         }
 
-        List<String> nodeIdsList = tempJob.getNodeIdsFromParties();
-        Set<String> nodeIds = new HashSet<>(nodeIdsList);
-        Map<String, String> partiesMap = new HashMap<>();
-        for (Map<String, Object> party : partiesList) {
-            String nodeId = (String) party.get("nodeId");
-            String tableId = (String) party.get("tableId");
-            if (nodeId != null && tableId != null) {
-                partiesMap.put(nodeId, tableId);
-            }
-        }
+        Set<String> nodeIds = request.getParties().stream()
+                .map(CreateFiProjectJobRequest.Party::getNodeId)
+                .collect(Collectors.toSet());
+        Map<String, String> partiesMap = request.getParties().stream()
+                .collect(Collectors.toMap(
+                    CreateFiProjectJobRequest.Party::getNodeId,
+                    CreateFiProjectJobRequest.Party::getTableId
+                ));
 
         nodeRouteValidationUtils.verifyNodeAndRouteHealthy(nodeIds);
         projectRepository.findById(request.getSourceProjectId())
@@ -183,11 +190,15 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         }
 
         String jobId = UUIDUtils.random(8);
-        if (request.getInitiatorKeyColumns() == null || request.getInitiatorKeyColumns().isEmpty()) {
-            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Initiator key columns cannot be empty");
+        // Validate that all parties have key columns configured
+        if (request.getParties() == null || request.getParties().isEmpty()) {
+            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Parties configuration cannot be empty");
         }
-        if (request.getPartnerKeyColumns() == null || request.getPartnerKeyColumns().isEmpty()) {
-            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Partner key columns cannot be empty");
+        for (CreateFiProjectJobRequest.Party party : request.getParties()) {
+            if (party.getKeyColumns() == null || party.getKeyColumns().isEmpty()) {
+                throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, 
+                    "Key columns cannot be empty for party: " + party.getNodeId());
+            }
         }
         checkDataTable(request.getProjectId(), partiesMap);
 
@@ -233,6 +244,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
      */
     private FiProjectJobDO createAndSaveFiJob(String jobId, CreateFiProjectJobRequest request) {
         try {
+            final String partiesJson = objectMapper.writeValueAsString(request.getParties());
             final String receiverPartiesJson = objectMapper.writeValueAsString(request.getReceiverParties());
             final String resultColumnsJson = objectMapper.writeValueAsString(request.getResultColumns());
             FiProjectJobDO fiJob = FiProjectJobDO.builder()
@@ -240,7 +252,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                     .name(request.getName())
                     .description(request.getDescription())
                     .status(CommonJobStatusEnum.PENDING_APPROVAL.name())
-                    .parties(request.getParties())
+                    .parties(partiesJson)
                     .receiverParties(receiverPartiesJson)
                     .sourceProjectId(request.getSourceProjectId())
                     .modelId(request.getModelId())
@@ -787,8 +799,6 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         String partnerNodeId = job.getPartnerNodeIdFromParties();
         String initiatorTableId = job.getInitiatorTableIdFromParties();
         String partnerTableId = job.getPartnerTableIdFromParties();
-        String initiatorKeyColumns = String.join(",", job.getInitiatorKeyColumnsFromParties());
-        String partnerKeyColumns = String.join(",", job.getPartnerKeyColumnsFromParties());
         
         // 获取数据表名称
         String initiatorDatatableName = datatableNameMap.getOrDefault(
@@ -872,8 +882,6 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                 .sourceProjectName(sourceProjectName)
                 .modelId(job.getModelId())
                 .resultColumns(job.getResultColumns())
-                .initiatorKeyColumns(initiatorKeyColumns)
-                .partnerKeyColumns(partnerKeyColumns)
                 .partyConfig("")
                 .modelName(modelName)
                 .modelStats(modelStats)

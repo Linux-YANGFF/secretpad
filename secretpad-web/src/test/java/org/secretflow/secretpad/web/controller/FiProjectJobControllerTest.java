@@ -9,6 +9,7 @@ import org.secretflow.secretpad.common.util.UserContext;
 import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
 import org.secretflow.secretpad.service.FiProjectJobService;
 import org.secretflow.secretpad.service.model.fi.*;
+import static org.secretflow.secretpad.service.model.fi.CreateFiProjectJobRequest.Party;
 import org.secretflow.secretpad.service.model.serving.ResourceVO;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +92,9 @@ class FiProjectJobControllerTest extends ControllerTest {
                 .build();
     }
 
+    // Helper to create Party list using constants - removed due to compilation issues with inner classes
+    // Will create parties directly in test methods instead
+
     @Test
     void createFiProjectJob() throws Exception {
         assertResponse(() -> {
@@ -98,12 +102,23 @@ class FiProjectJobControllerTest extends ControllerTest {
                     .projectId(TEST_FI_PROJECT_ID)
                     .name(TEST_FI_JOB_NAME)
                     .description("Test FI Job Description")
-                    .parties("{\"" + TEST_FI_INITIATOR_NODE_ID + "\":\"" + TEST_FI_INITIATOR_TABLE_ID + "\",\"" + TEST_FI_PARTNER_NODE_ID + "\":\"" + TEST_FI_PARTNER_TABLE_ID + "\"}")
+                    .parties(List.of(
+                              Party.builder()
+                                      .role("initiator")
+                                      .nodeId(TEST_FI_INITIATOR_NODE_ID)
+                                      .tableId(TEST_FI_INITIATOR_TABLE_ID)
+                                      .keyColumns(List.of(TEST_KEY_COLUMN))
+                                      .build(),
+                              Party.builder()
+                                      .role("partner")
+                                      .nodeId(TEST_FI_PARTNER_NODE_ID)
+                                      .tableId(TEST_FI_PARTNER_TABLE_ID)
+                                      .keyColumns(List.of(TEST_KEY_COLUMN))
+                                      .build()
+                      ))
                     .initiatorModel(TEST_FI_INITIATOR_MODEL_NAME)
                     .sourceProjectId(TEST_FI_SOURCE_PROJECT_ID)
                     .modelId(TEST_FI_MODEL_ID)
-                    .initiatorKeyColumns(List.of(TEST_KEY_COLUMN))
-                    .partnerKeyColumns(List.of(TEST_KEY_COLUMN))
                     .receiverParties(List.of(TEST_FI_INITIATOR_NODE_ID, TEST_FI_PARTNER_NODE_ID))
                     .resultColumns(TEST_RESULT_COLUMN)
                     .partyConfigs(List.of(
@@ -134,12 +149,23 @@ class FiProjectJobControllerTest extends ControllerTest {
             CreateFiProjectJobRequest request = CreateFiProjectJobRequest.builder()
                     .projectId(TEST_FI_PROJECT_ID)
                     // .name(TEST_FI_JOB_NAME) // Missing name
-                    .parties("{\"" + TEST_FI_INITIATOR_NODE_ID + "\":\"" + TEST_FI_INITIATOR_TABLE_ID + "\",\"" + TEST_FI_PARTNER_NODE_ID + "\":\"" + TEST_FI_PARTNER_TABLE_ID + "\"}")
+                    .parties(List.of(
+                              Party.builder()
+                                      .role("initiator")
+                                      .nodeId(TEST_FI_INITIATOR_NODE_ID)
+                                      .tableId(TEST_FI_INITIATOR_TABLE_ID)
+                                      .keyColumns(List.of(TEST_KEY_COLUMN))
+                                      .build(),
+                              Party.builder()
+                                      .role("partner")
+                                      .nodeId(TEST_FI_PARTNER_NODE_ID)
+                                      .tableId(TEST_FI_PARTNER_TABLE_ID)
+                                      .keyColumns(List.of(TEST_KEY_COLUMN))
+                                      .build()
+                      ))
                     .initiatorModel(TEST_FI_INITIATOR_MODEL_NAME)
                     .sourceProjectId(TEST_FI_SOURCE_PROJECT_ID)
                     .modelId(TEST_FI_MODEL_ID)
-                    .initiatorKeyColumns(List.of(TEST_KEY_COLUMN))
-                    .partnerKeyColumns(List.of(TEST_KEY_COLUMN))
                     .receiverParties(List.of(TEST_FI_INITIATOR_NODE_ID, TEST_FI_PARTNER_NODE_ID))
                     .resultColumns(TEST_RESULT_COLUMN)
                     .partyConfigs(List.of(
@@ -161,12 +187,23 @@ class FiProjectJobControllerTest extends ControllerTest {
                     .projectId(TEST_FI_PROJECT_ID)
                     .name(TEST_DUPLICATE_FI_JOB_NAME) // Use the duplicate name constant
                     .description("Test FI Job Description")
-                    .parties("{\"" + TEST_FI_INITIATOR_NODE_ID + "\":\"" + TEST_FI_INITIATOR_TABLE_ID + "\",\"" + TEST_FI_PARTNER_NODE_ID + "\":\"" + TEST_FI_PARTNER_TABLE_ID + "\"}")
+                    .parties(List.of(
+                             Party.builder()
+                                     .role("initiator")
+                                     .nodeId(TEST_FI_INITIATOR_NODE_ID)
+                                     .tableId(TEST_FI_INITIATOR_TABLE_ID)
+                                     .keyColumns(List.of(TEST_KEY_COLUMN))
+                                     .build(),
+                             Party.builder()
+                                     .role("partner")
+                                     .nodeId(TEST_FI_PARTNER_NODE_ID)
+                                     .tableId(TEST_FI_PARTNER_TABLE_ID)
+                                     .keyColumns(List.of(TEST_KEY_COLUMN))
+                                     .build()
+                     ))
                     .initiatorModel(TEST_FI_INITIATOR_MODEL_NAME)
                     .sourceProjectId(TEST_FI_SOURCE_PROJECT_ID)
                     .modelId(TEST_FI_MODEL_ID)
-                    .initiatorKeyColumns(List.of(TEST_KEY_COLUMN))
-                    .partnerKeyColumns(List.of(TEST_KEY_COLUMN))
                     .receiverParties(List.of(TEST_FI_INITIATOR_NODE_ID, TEST_FI_PARTNER_NODE_ID))
                     .resultColumns(TEST_RESULT_COLUMN)
                     .partyConfigs(List.of(

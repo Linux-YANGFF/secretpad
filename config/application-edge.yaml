@@ -103,6 +103,9 @@ edge:
     - /api/v1alpha1/project/datatable/add
     - /api/v1alpha1/project/datatable/delete
     - /api/v1alpha1/project/datatable/get
+    - /api/v1alpha1/privacy-computing/task/detail
+    - /api/v1alpha1/fi/job/logs
+    - /api/v1alpha1/psi/job/logs
     # nodeRoute
     - /api/v1alpha1/nodeRoute/page
     - /api/v1alpha1/nodeRoute/update

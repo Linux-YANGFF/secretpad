@@ -37,6 +37,9 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
 
     @EmbeddedId
     private UPK upk;
+
+    @Column(name = "owner_id", nullable = false)
+    private String ownerId;
     
     @Column(name = "name", nullable = false)
     private String name;
@@ -88,14 +91,21 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime finishedTime;
     
-    @Column(name = "owner_id", nullable = false, length = 64)
-    private String ownerId;
-    
     public boolean isFinished() {
         return CommonJobStatusEnum.SUCCEED.name().equals(this.status) || 
                CommonJobStatusEnum.FAILED.name().equals(this.status) || 
                CommonJobStatusEnum.STOPPED.name().equals(this.status) ||
                CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(this.status);
+    }
+
+    @Override
+    public String getNodeId() {
+        return getInitiatorNodeIdFromParties();
+    }
+
+    @Override
+    public List<String> getNodeIds() {
+        return getNodeIdsFromParties();
     }
     
     /**

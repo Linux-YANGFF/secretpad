@@ -22,9 +22,4 @@ public class GetPsiJobLogsRequest {
     @NotBlank(message = "jobId不能为空")
     private String jobId;
     
-    /**
-     * 操作节点ID
-     */
-    @NotBlank(message = "nodeId不能为空")
-    private String nodeId;
 } 

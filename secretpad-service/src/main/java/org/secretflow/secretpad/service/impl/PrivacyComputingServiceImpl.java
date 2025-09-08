@@ -1073,7 +1073,8 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
     private void processPsiParty(String nodeId, String datatableId, Map<String, String> datatableNameMap,
                                 Map<String, NodeDO> nodeMap, Map<String, InstDO> instMap, 
                                 List<Map<String, Object>> parties) {
-        String datatableName = datatableNameMap.getOrDefault(datatableId, datatableId);
+        String datatableKey = nodeId + ":" + datatableId;
+        String datatableName = datatableNameMap.getOrDefault(datatableKey, datatableId);
         NodeDO node = nodeMap.get(nodeId);
         if (node != null) {
             Map<String, Object> party = createPartyInfo(nodeId, node, datatableId, datatableName, instMap);
@@ -1108,7 +1109,8 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
         for (Map<String, Object> datatable : datatables) {
             if (datatable.containsKey(DATATABLE_ID_FIELD)) {
                 String datatableId = (String) datatable.get(DATATABLE_ID_FIELD);
-                String datatableName = datatableNameMap.getOrDefault(datatableId, datatableId);
+                String datatableKey = nodeId + ":" + datatableId;
+                String datatableName = datatableNameMap.getOrDefault(datatableKey, datatableId);
                 
                 Map<String, Object> party = createPartyInfo(nodeId, node, datatableId, datatableName, instMap);
                 

@@ -204,7 +204,7 @@ public class CommonJobLogService {
                 
                 // 从FiProjectJobDO中获取相关节点
                 String initiatorNodeId = fiJob.getInitiatorNodeIdFromParties();
-                String partnerNodeId = extractPartnerNodeIdFromParties(fiJob.getParties());
+                String partnerNodeId = fiJob.getPartnerNodeIdFromParties();
                 
                 // 添加发起方节点ID
                 addIfNotEmpty(nodeIds, initiatorNodeId);
@@ -222,31 +222,6 @@ public class CommonJobLogService {
         }
         
         return nodeIds;
-    }
-    
-    /**
-     * Extract partner node ID from parties JSON string
-     * @param parties JSON string containing party information
-     * @return partner node ID or null if not found
-     */
-    private String extractPartnerNodeIdFromParties(String parties) {
-        if (parties == null || parties.trim().isEmpty()) {
-            return null;
-        }
-        
-        try {
-            JsonObject partiesJson = com.google.gson.JsonParser.parseString(parties).getAsJsonObject();
-            if (partiesJson.has("partner") && partiesJson.get("partner").isJsonObject()) {
-                JsonObject partner = partiesJson.getAsJsonObject("partner");
-                if (partner.has("nodeId")) {
-                    return partner.get("nodeId").getAsString();
-                }
-            }
-        } catch (Exception e) {
-            log.warn("Failed to extract partner node ID from parties JSON: {}", e.getMessage());
-        }
-        
-        return null;
     }
     
     /**

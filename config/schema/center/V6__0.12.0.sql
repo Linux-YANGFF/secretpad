@@ -14,61 +14,55 @@
  * limitations under the License.
  */
 
--- V6: Add PSI and FI (Federated Inference) related tables
--- 新增PSI（隐私求交）和FI（联合预测）相关表结构
+-- V6: Add PSI and FI (Federated Inference) related tables for edge environment
+-- 新增PSI（隐私求交）和FI（联合预测）相关表结构 - Edge环境
 
 -- PSI 项目任务管理
 CREATE TABLE IF NOT EXISTS `psi_project_job` (
     `id`                INTEGER PRIMARY KEY AUTOINCREMENT,
-    `project_id`        VARCHAR(64) NOT NULL,          -- 固定为"PSI"
+    `project_id`        VARCHAR(64) NOT NULL DEFAULT 'PSI',          -- 固定为"PSI"
     `job_id`            VARCHAR(64) NOT NULL,                        -- Kuscia任务ID
     `name`              VARCHAR(40) NOT NULL,                        -- 任务名称
     `description`       VARCHAR(256) DEFAULT '',                     -- 任务描述
+    `owner_id`          VARCHAR(64) DEFAULT '' NOT NULL,             -- 任务所有者ID
     `status`            VARCHAR(32) NOT NULL,                        -- 任务状态: CREATED, RUNNING, SUCCEEDED, FAILED
     `err_msg`           TEXT,                                        -- 错误信息
     `start_time`        DATETIME DEFAULT NULL,                       -- 开始时间
     `finished_time`     DATETIME DEFAULT NULL,                       -- 完成时间
+    `parties`           TEXT NOT NULL,                               -- 参与方配置（JSON格式，包含节点ID到数据表ID的映射）
+    `code_name`         VARCHAR(64) NOT NULL,                        -- 任务代码名称
+    `node_def`          TEXT DEFAULT '',                             -- 节点定义
+    `sf_datasource_config` TEXT DEFAULT '',                          -- 数据源配置
+    `attr_paths`        TEXT DEFAULT '',                             -- 属性路径
+    `attrs`             TEXT DEFAULT '',                             -- 属性
+    `domain`            VARCHAR(64) NOT NULL,                        -- 域ID
+    `version`           VARCHAR(64) NOT NULL,                        -- 版本
+    `receiver_parties`  TEXT,                                        -- 接收方列表（JSON数组）
+    `sf_input_ids`      TEXT,                                        -- 输入文件配置（JSON）
+    `sf_output_ids`     TEXT,                                        -- 输出文件配置（JSON）
+    `sf_output_uris`    TEXT,                                        -- 输出文件配置（JSON）
+    `deleted_by_nodes`  TEXT DEFAULT '[]' NOT NULL,                  -- 删除节点
     `is_deleted`        TINYINT(1) DEFAULT '0' NOT NULL,             -- 删除标记
     `gmt_create`        DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
     `gmt_modified`      DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL  -- 修改时间
 );
-create unique index if not exists `upk_psi_project_job_id` on psi_project_job (`project_id`, `job_id`);
-
--- PSI 任务配置
-CREATE TABLE IF NOT EXISTS `psi_job_config` (
-    `id`                     INTEGER PRIMARY KEY AUTOINCREMENT,
-    `job_id`                 VARCHAR(64) NOT NULL,                     -- 关联的任务ID
-    `initiator_node_id`      VARCHAR(64) NOT NULL,                     -- 发起方节点ID
-    `partner_node_id`        VARCHAR(64) NOT NULL,                     -- 参与方节点ID
-    `initiator_datatable_id` VARCHAR(64) NOT NULL,                     -- 发起方数据表ID
-    `partner_datatable_id`   VARCHAR(64) NOT NULL,                     -- 参与方数据表ID
-    `code_name`              VARCHAR(64) NOT NULL,                     -- 任务代码名称
-    `node_def`               TEXT DEFAULT '',                          -- 节点定义
-    `sf_datasource_config`   TEXT DEFAULT '',                          -- 数据源配置
-    `attr_paths`             TEXT DEFAULT '',                          -- 属性路径
-    `attrs`                  TEXT DEFAULT '',                          -- 属性
-    `domain`                 VARCHAR(64) NOT NULL,                     -- 域ID
-    `version`                VARCHAR(64) NOT NULL,                     -- 版本
-    `receiver_parties`       TEXT,                                     -- 接收方列表（JSON数组）
-    `sf_input_ids`           TEXT,                                     -- 输入文件配置（JSON）
-    `sf_output_ids`          TEXT,                                     -- 输出文件配置（JSON）
-    `sf_output_uris`         TEXT,                                     -- 输出文件配置（JSON）
-    `deleted_by_nodes`       TEXT DEFAULT '[]' NOT NULL,               -- 删除节点  
-    `is_deleted`             TINYINT(1) DEFAULT '0' NOT NULL,          -- 删除标记
-    `gmt_create`             DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
-    `gmt_modified`           DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL -- 修改时间
-);
-create unique index if not exists `upk_psi_job_config_id` on psi_job_config (`job_id`, `initiator_node_id`, `partner_node_id`);
+create unique index `upk_psi_project_job_id` on psi_project_job (`project_id`, `job_id`);
 
 
 -- FI 项目任务管理
 CREATE TABLE IF NOT EXISTS `fi_project_job` (
     `id`                INTEGER PRIMARY KEY AUTOINCREMENT,
-    `project_id`        VARCHAR(64) NOT NULL,          -- 固定为"FI"
+    `project_id`        VARCHAR(64) NOT NULL,                        -- 项目ID
     `job_id`            VARCHAR(64) NOT NULL,                        -- Kuscia任务ID
     `name`              VARCHAR(40) NOT NULL,                        -- 任务名称
     `description`       VARCHAR(256) DEFAULT '',                     -- 任务描述
+    `owner_id`          VARCHAR(64) DEFAULT '' NOT NULL,             -- 任务所有者ID
     `status`            VARCHAR(32) NOT NULL,                        -- 任务状态: CREATED, RUNNING, SUCCEEDED, FAILED
+    `parties`           TEXT,                                        -- 参与方信息JSON
+    `receiver_parties`  VARCHAR(255),                                -- 接收方
+    `source_project_id` VARCHAR(64),                                 -- 源项目ID
+    `model_id`          VARCHAR(64),                                 -- 模型ID
+    `result_columns`    VARCHAR(255),                                -- 结果列
     `err_msg`           TEXT,                                        -- 错误信息
     `start_time`        DATETIME DEFAULT NULL,                       -- 开始时间
     `finished_time`     DATETIME DEFAULT NULL,                       -- 完成时间
@@ -77,28 +71,7 @@ CREATE TABLE IF NOT EXISTS `fi_project_job` (
     `gmt_create`        DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
     `gmt_modified`      DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL  -- 修改时间
 );
-create unique index if not exists `upk_fi_project_job_id` on fi_project_job (`project_id`, `job_id`);
-
--- FI 任务配置表
-CREATE TABLE IF NOT EXISTS `fi_job_config` (
-    `id`                    INTEGER PRIMARY KEY AUTOINCREMENT,
-    `job_id`                VARCHAR(64) NOT NULL,
-    `initiator_node_id`     VARCHAR(64) NOT NULL,
-    `partner_node_id`       VARCHAR(64) NOT NULL,
-    `source_project_id`     VARCHAR(64) NOT NULL,
-    `model_id`              VARCHAR(64) NOT NULL,
-    `initiator_table_id`    VARCHAR(64) NOT NULL,
-    `partner_table_id`      VARCHAR(64) NOT NULL,
-    `receiver_parties`      VARCHAR(255) NOT NULL,
-    `result_columns`        VARCHAR(255) NOT NULL,
-    `initiator_key_columns` TEXT NOT NULL,
-    `partner_key_columns`   TEXT NOT NULL,
-    `party_config`          TEXT,                          -- 前端传递的参与方配置(JSON)
-    `is_deleted`            TINYINT(1) DEFAULT '0' NOT NULL,             -- 删除标记
-    `gmt_create`            DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    `gmt_modified`          DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
-);
-CREATE UNIQUE INDEX if not exists `upk_fi_job_config_id` ON `fi_job_config` (`job_id`, `initiator_node_id`, `partner_node_id`);
+create unique index `upk_fi_project_job_id` on fi_project_job (`project_id`, `job_id`);
 
 -- FI PSI参数模板表
 CREATE TABLE IF NOT EXISTS `fi_psi_template` (
@@ -113,35 +86,6 @@ CREATE TABLE IF NOT EXISTS `fi_psi_template` (
     `gmt_modified`    DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 CREATE UNIQUE INDEX if not exists `idx_fi_psi_template_name` ON `fi_psi_template` (`name`);
-
--- 通用数据表配置
-CREATE TABLE if not exists `common_datatable_config`
-(
-    id              integer primary key autoincrement,
-    datatable_id    varchar(64)                          not null,
-    node_id         varchar(64)                          not null,
-    table_configs   text                                 not null, -- project datatable config
-    source          varchar(16)                          not null, -- project datatable from: IMPORTED/CREATED
-    is_deleted      tinyint(1) default '0'               not null, -- delete flag
-    gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
-    gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
-);
-CREATE UNIQUE INDEX if not exists `upk_common_datatable_config_id` on common_datatable_config (`datatable_id`, `node_id`);
-
--- 通用特征表配置
-CREATE TABLE if not exists `common_feature_datatable_config`
-(
-    id              integer primary key autoincrement,
-    datatable_id    varchar(64)                          not null,
-    node_id         varchar(64)                          not null,
-    datasource_id   varchar(64)                          not null, -- feature datasource id
-    table_configs   text                                 not null, -- project datatable config
-    source          varchar(16)                          not null, -- project datatable from: IMPORTED/CREATED
-    is_deleted      tinyint(1) default '0'               not null, -- delete flag
-    gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
-    gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
-);
-CREATE UNIQUE INDEX if not exists `upk_common_feature_datatable_config_id` on common_feature_datatable_config (`datatable_id`, `node_id`);
 
 -- 通用项目任务日志
 create table if not exists `common_project_job_task_log`

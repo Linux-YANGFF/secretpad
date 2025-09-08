@@ -182,6 +182,10 @@ public class ProjectServiceImpl implements ProjectService {
     private ProjectScheduleJobRepository projectScheduleJobRepository;
     @Autowired
     private ExternalLogService externalLogService;
+    @Autowired
+    private FiProjectJobRepository fiProjectJobRepository;
+    @Autowired
+    private PsiProjectJobRepository psiProjectJobRepository;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -245,8 +249,24 @@ public class ProjectServiceImpl implements ProjectService {
         return projects.stream().map(projectDO -> {
             final List<ProjectNodeProjection> pnps =
                     projectNodeRepository.findProjectionByProjectId(projectDO.getProjectId());
-            final Integer graphCount = projectGraphDORepository.countByProjectId(projectDO.getProjectId());
-            final Integer jobCount = projectJobRepository.countByProjectId(projectDO.getProjectId());
+            
+            Integer graphCount;
+            Integer jobCount;
+            
+            // 针对PRIVACY_COMPUTING项目类型的特殊处理
+            if (ProjectType.PRIVACY_COMPUTING.equals(projectDO.getProjectTypeEnum())) {
+                // PRIVACY_COMPUTING项目的graphCount固定为0
+                graphCount = 0;
+                // jobCount需要查询fi_project_job和psi_project_job表的任务数量总和
+                Integer fiJobCount = fiProjectJobRepository.countByProjectId(projectDO.getProjectId());
+                Integer psiJobCount = psiProjectJobRepository.countByProjectId(projectDO.getProjectId());
+                jobCount = (fiJobCount != null ? fiJobCount : 0) + (psiJobCount != null ? psiJobCount : 0);
+            } else {
+                // 其他项目类型保持原有逻辑
+                graphCount = projectGraphDORepository.countByProjectId(projectDO.getProjectId());
+                jobCount = projectJobRepository.countByProjectId(projectDO.getProjectId());
+            }
+            
             return ProjectVO.builder().projectId(projectDO.getProjectId()).projectName(projectDO.getName())
                     .description(projectDO.getDescription()).computeMode(projectDO.getComputeMode())
                     .teeNodeId(ObjectUtils.isEmpty(projectDO.getProjectInfo()) ? null : projectDO.getProjectInfo().getTeeDomainId())

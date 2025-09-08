@@ -390,7 +390,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                     if (inviteeNode == null) {
                         throw SecretpadException.of(NodeErrorCode.NODE_NOT_EXIST_ERROR, inviteeId);
                     }
-                    if (envService.isEdge() || centerNodeService.isCenterNode(inviteeId) || StringUtils.equals(inviteeId, kusciaSystemNodeId)) {
+                    if (envService.isEdge() || envService.isCenter()) {
                         invitee.setInstId(inviteeId);
                         invitee.setInstName(inviteeNode.getName());
                         invitee.setInviteeName(inviteeNode.getName());
@@ -463,7 +463,7 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
             throw SecretpadException.of(VoteErrorCode.VOTE_NOT_EXISTS);
         }
         CommonProjectApprovalConfigDO config = configOptional.get();
-        JobTypeResolver.JobType jobType = jobTypeResolver.determineJobType(config.getProjectId());
+        JobTypeResolver.JobType jobType = jobTypeResolver.determineJobType(config.getJobId());
         return CommonJobListMessage.builder()
                 .projectId(config.getProjectId())
                 .jobId(config.getJobId())
@@ -821,9 +821,6 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
                 LOGGER.info("Edge node initiating approval in P2P mode: nodeId={}", nodeId);
                 LOGGER.debug("P2P mode participants: {}", participants);
             }
-            
-            LOGGER.info("Job approval pre-check validation completed successfully: nodeId={}, projectId={}, jobId={}", 
-                    nodeId, projectId, jobId);
                     
         } catch (SecretpadException e) {
             LOGGER.error("Job approval pre-check validation failed: nodeId={}, error={}", nodeId, e.getMessage());

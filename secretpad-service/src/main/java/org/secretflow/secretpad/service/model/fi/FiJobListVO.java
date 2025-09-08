@@ -68,8 +68,6 @@ public class FiJobListVO {
         private String initiatorTableId;             // 发起方预测数据集ID
         private String partnerTableId;               // 参与方预测数据集ID
         private String resultColumns;                // 预测结果列名配置
-        private String initiatorKeyColumns;          // 发起方键列配置
-        private String partnerKeyColumns;            // 参与方键列配置
         private String partyConfig;                  // 参与方配置
         
         // 模型信息
@@ -123,4 +121,4 @@ public class FiJobListVO {
         private String action;
         private String reason;
     }
-} 
+}

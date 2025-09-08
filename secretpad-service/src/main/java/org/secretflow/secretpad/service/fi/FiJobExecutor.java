@@ -82,7 +82,8 @@ public class FiJobExecutor {
         LOGGER.info("Execute FI job: jobId={}, stage={}", jobId, stage);
         
         JobContext context = loadJobContext(jobId);
-        boolean isInitiator = envService.isCurrentNodeEnvironment(context.getJob().getInitiatorNodeIdFromParties());
+        boolean isInitiator = envService.isCurrentNodeEnvironment(context.getJob().getInitiatorNodeIdFromParties())
+                || context.getJob().getOwnerId().equals("kuscia-system");
 
         try {
             switch (stage) {

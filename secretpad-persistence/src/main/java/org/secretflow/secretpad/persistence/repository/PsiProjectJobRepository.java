@@ -48,6 +48,15 @@ public interface PsiProjectJobRepository extends BaseRepository<PsiProjectJobDO,
     boolean existsByUpk_ProjectIdAndName(@Param("projectId") String projectId, @Param("name") String name);
     
     /**
+     * 统计指定项目的PSI任务数量
+     * 
+     * @param projectId 项目ID
+     * @return 任务数量
+     */
+    @Query("select count(*) from PsiProjectJobDO p where p.upk.projectId = :projectId")
+    Integer countByProjectId(@Param("projectId") String projectId);
+    
+    /**
      * 统计指定时间范围内按日期分组的PSI任务数量
      * start_time字段存储的是毫秒时间戳，需要转换为日期进行统计
      * 使用原生SQL查询以支持SQLite的timestamp转换函数
@@ -64,4 +73,4 @@ public interface PsiProjectJobRepository extends BaseRepository<PsiProjectJobDO,
            "order by taskDate", nativeQuery = true)
     List<Object[]> countTasksByDateRange(@Param("startTimeMillis") long startTimeMillis, 
                                         @Param("endTimeMillis") long endTimeMillis);
-} 
+}
