@@ -85,10 +85,11 @@ public enum CommonJobStatusEnum {
     FI_PSI_COMPLETED("FiPsiCompleted", "隐私求交已完成"),
     
     /**
-     * 联合预测推理阶段运行中
-     * 表示联合预测任务的推理阶段正在运行
+     * 联合预测Serving已就绪
+     * 表示Serving服务已创建完成并可用，边缘节点可以开始预测
      */
-    FI_PREDICTION_RUNNING("FiPredictionRunning", "推理运行中");
+    FI_SERVING_READY("FiServingReady", "Serving已就绪");
+    
     
     private final String code;
     private final String displayName;
@@ -125,8 +126,7 @@ public enum CommonJobStatusEnum {
      */
     public static boolean isFinalStatus(CommonJobStatusEnum status) {
         return SUCCEED == status || CANCELED == status || 
-               REJECTED == status || FAILED == status || TIMEOUT == status ||
-               FI_PSI_COMPLETED == status;
+               REJECTED == status || FAILED == status;
     }
     
     /**
@@ -140,4 +140,4 @@ public enum CommonJobStatusEnum {
             return false;
         }
     }
-} 
+}

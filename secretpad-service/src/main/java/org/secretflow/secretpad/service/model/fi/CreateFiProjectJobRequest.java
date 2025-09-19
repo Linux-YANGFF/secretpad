@@ -77,20 +77,6 @@ public class CreateFiProjectJobRequest {
     @Schema(description = "模型ID")
     private String modelId;
     
-    // /**
-    //  * 发起方键列
-    //  */
-    // @NotNull(message = "发起方键列不能为空")
-    // @Schema(description = "发起方键列")
-    // private List<String> initiatorKeyColumns;
-    
-    // /**
-    //  * 参与方键列
-    //  */
-    // @NotNull(message = "参与方键列不能为空")
-    // @Schema(description = "参与方键列")
-    // private List<String> partnerKeyColumns;
-    
     /**
      * 接收方列表
      */

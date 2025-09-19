@@ -112,5 +112,6 @@ public class ManagerConfiguration {
     ) {
         return new DatasourceManager(kusciaGrpcClientAdapter);
     }
+
 }
 

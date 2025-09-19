@@ -79,15 +79,11 @@ public class VoteRequestStatusMonitor {
         List<VoteRequestDO> notExecutedTasks = voteRequestRepository.findByStatusAndExecuteStatus(VoteStatusEnum.APPROVED.getCode(), VoteExecuteEnum.COMMITTED.name());
         LOGGER.debug("notExecutedTasks = {} size = {}", notExecutedTasks, notExecutedTasks.size());
         if (!CollectionUtils.isEmpty(notExecutedTasks)) {
-            LOGGER.debug("notExecutedTasks not empty,start sync");
             notExecutedTasks.forEach(e -> voteTypeHandlerMap.get(VoteTypeEnum.valueOf(e.getType())).doCallBackApproved(e));
-            LOGGER.debug("notExecutedTasks not empty,end sync");
         }
         List<VoteRequestDO> rejectedTasks = voteRequestRepository.findByStatusAndExecuteStatus(VoteStatusEnum.REJECTED.getCode(), VoteExecuteEnum.COMMITTED.name());
         if (!CollectionUtils.isEmpty(rejectedTasks)) {
-            LOGGER.info("rejectedTasks not empty,start sync");
             rejectedTasks.forEach(e -> voteTypeHandlerMap.get(VoteTypeEnum.valueOf(e.getType())).doCallBackRejected(e));
-            LOGGER.info("rejectedTasks not empty,end sync");
         }
 
     }

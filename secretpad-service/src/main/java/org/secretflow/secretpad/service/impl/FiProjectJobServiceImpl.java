@@ -9,6 +9,7 @@ import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
 import org.secretflow.secretpad.common.dto.UserContextDTO;
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
+import org.secretflow.secretpad.persistence.model.ResultKind;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.FiProjectJobService;
 import org.secretflow.secretpad.service.ProjectJobLogService;
@@ -21,6 +22,7 @@ import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
 import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
 import org.secretflow.secretpad.manager.integration.datatable.DatatableManager;
 import org.secretflow.v1alpha1.kusciaapi.Job;
+import org.secretflow.v1alpha1.kusciaapi.Serving;
 import org.secretflow.secretpad.kuscia.v1alpha1.service.impl.KusciaGrpcClientAdapter;
 import org.secretflow.secretpad.service.log.ExternalLogService;
 import jakarta.annotation.Resource;
@@ -29,6 +31,13 @@ import org.secretflow.secretpad.service.JobLogService;
 import org.secretflow.secretpad.service.model.common.JobDetailLogVO;
 import org.secretflow.secretpad.service.model.common.GetJobDetailLogRequest;
 import org.secretflow.secretpad.service.EnvService;
+import org.secretflow.secretpad.service.fi.FiJobExecutor;
+import org.secretflow.secretpad.service.listener.FiPredictionJobListener;
+import org.secretflow.secretpad.service.model.fi.StopFiJobRequest;
+import org.secretflow.secretpad.service.model.fi.RestartFiJobRequest;
+import org.secretflow.secretpad.service.model.serving.ServingStatusVO;
+import org.springframework.context.ApplicationEventPublisher;
+import org.secretflow.secretpad.service.FiServingService;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -42,6 +51,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.stream.Collectors;
@@ -69,6 +80,9 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     
     /** 日期时间格式化器 */
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    
+    /** Idempotency protection for job creation operations */
+    private final ConcurrentHashMap<String, AtomicBoolean> creatingJobs = new ConcurrentHashMap<>();
 
     @Autowired
     private ProjectRepository projectRepository;
@@ -78,6 +92,9 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
 
     @Autowired
     private FiProjectJobRepository fiProjectJobRepository;
+    
+    @Autowired
+    private ProjectResultRepository projectResultRepository;
     
     // FiJobConfigRepository removed - using merged FiProjectJobDO instead
     
@@ -95,6 +112,9 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     
     @Autowired
     private EnvService envService;
+
+    @Autowired
+    private FiJobExecutor fiJobExecutor;
 
     @Autowired
     private KusciaGrpcClientAdapter kusciaGrpcClientAdapter;
@@ -131,6 +151,15 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     @Resource
     private ExternalLogService externalLogService;
 
+    @Autowired
+    private ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    private FiServingService fiServingService;
+
+    @Autowired
+    private FiPredictionJobListener fiPredictionJobListener;
+
     /**
      * 创建FI联合预测任务
      * 
@@ -141,68 +170,28 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CreateFiProjectJobVO createJob(CreateFiProjectJobRequest request) {
-        // Convert Party list to JSON string for storage
-        String partiesJson;
-        try {
-            partiesJson = objectMapper.writeValueAsString(request.getParties());
-        } catch (Exception e) {
-            LOGGER.error("Failed to serialize parties to JSON: {}", request.getParties(), e);
-            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Invalid parties format");
+        // Generate unique key for idempotency protection
+        String idempotencyKey = generateJobIdempotencyKey(request);
+        
+        // Check if job creation is already in progress
+        AtomicBoolean isCreating = creatingJobs.computeIfAbsent(idempotencyKey, k -> new AtomicBoolean(false));
+        if (!isCreating.compareAndSet(false, true)) {
+            LOGGER.warn("Job creation already in progress for key: {}", idempotencyKey);
+            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_CREATE_ERROR, "Job creation already in progress");
         }
         
-        FiProjectJobDO tempJob = FiProjectJobDO.builder()
-                .parties(partiesJson)
-                .build();
-
-        List<Map<String, Object>> partiesList;
         try {
-            partiesList = tempJob.parsePartiesJson();
-        } catch (Exception e) {
-            LOGGER.error("Failed to parse parties JSON: {}", partiesJson, e);
-            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Invalid parties format");
-        }
-        
-        if (request.getParties().size() < 2) {
-            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Insufficient number of parties");
-        }
-
-        Set<String> nodeIds = request.getParties().stream()
-                .map(CreateFiProjectJobRequest.Party::getNodeId)
-                .collect(Collectors.toSet());
-        Map<String, String> partiesMap = request.getParties().stream()
-                .collect(Collectors.toMap(
-                    CreateFiProjectJobRequest.Party::getNodeId,
-                    CreateFiProjectJobRequest.Party::getTableId
-                ));
-
-        nodeRouteValidationUtils.verifyNodeAndRouteHealthy(nodeIds);
-        projectRepository.findById(request.getSourceProjectId())
-                .orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, 
-                        "Source project not found: " + request.getSourceProjectId()));
-
-        projectModelPackRepository.findByModelId(request.getModelId())
-                .orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_MODEL_NOT_EXISTS, 
-                        "Model not found, model ID: " + request.getModelId()));
-
-        if (fiProjectJobRepository.existsByUpk_ProjectIdAndName(request.getProjectId(), request.getName())) {
-            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_NAME_DUPLICATE, 
-                    "FI job with same name already exists: " + request.getName());
-        }
-
-        String jobId = UUIDUtils.random(8);
-        // Validate that all parties have key columns configured
-        if (request.getParties() == null || request.getParties().isEmpty()) {
-            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Parties configuration cannot be empty");
-        }
-        for (CreateFiProjectJobRequest.Party party : request.getParties()) {
-            if (party.getKeyColumns() == null || party.getKeyColumns().isEmpty()) {
-                throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, 
-                    "Key columns cannot be empty for party: " + party.getNodeId());
-            }
-        }
-        checkDataTable(request.getProjectId(), partiesMap);
-
-        try {
+            // Validate job creation requirements
+            validateJobCreationRequirements(request);
+            
+            String jobId = UUIDUtils.random(8);
+            Map<String, String> partiesMap = request.getParties().stream()
+                    .collect(Collectors.toMap(
+                        CreateFiProjectJobRequest.Party::getNodeId,
+                        CreateFiProjectJobRequest.Party::getTableId
+                    ));
+            
+            checkDataTable(request.getProjectId(), partiesMap);
             LOGGER.info("Starting to create FI job: projectId={}, name={}, jobId={}", 
                     request.getProjectId(), request.getName(), jobId);
 
@@ -232,7 +221,65 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         } catch (Exception e) {
             LOGGER.error("Failed to create FI job: ", e);
             throw SecretpadException.of(JobErrorCode.PROJECT_JOB_CREATE_ERROR, "Failed to create FI job: " + e.getMessage());
+        } finally {
+            // Clean up idempotency protection
+            creatingJobs.remove(idempotencyKey);
         }
+    }
+    
+    /**
+     * Validate all job creation requirements in one method
+     */
+    private void validateJobCreationRequirements(CreateFiProjectJobRequest request) {
+        // Check job existence
+        if (fiProjectJobRepository.existsByUpk_ProjectIdAndName(request.getProjectId(), request.getName())) {
+            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_NAME_DUPLICATE, 
+                    "FI job with same name already exists: " + request.getName());
+        }
+        
+        // Validate parties configuration
+        if (request.getParties() == null || request.getParties().isEmpty()) {
+            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Parties configuration cannot be empty");
+        }
+        
+        if (request.getParties().size() < 2) {
+            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Insufficient number of parties");
+        }
+        
+        // Validate key columns for all parties
+        request.getParties().forEach(party -> {
+            if (party.getKeyColumns() == null || party.getKeyColumns().isEmpty()) {
+                throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, 
+                    "Key columns cannot be empty for party: " + party.getNodeId());
+            }
+        });
+        
+        // Validate JSON serialization
+        try {
+            objectMapper.writeValueAsString(request.getParties());
+        } catch (Exception e) {
+            LOGGER.error("Failed to serialize parties to JSON: {}", request.getParties(), e);
+            throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "Invalid parties format");
+        }
+        
+        // Validate nodes, project, and model
+        Set<String> nodeIds = request.getParties().stream()
+                .map(CreateFiProjectJobRequest.Party::getNodeId)
+                .collect(Collectors.toSet());
+        
+        nodeRouteValidationUtils.verifyNodeAndRouteHealthy(nodeIds);
+        
+        projectRepository.findById(request.getSourceProjectId())
+                .orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, 
+                        "Source project not found: " + request.getSourceProjectId()));
+
+        projectModelPackRepository.findByModelId(request.getModelId())
+                .orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_MODEL_NOT_EXISTS, 
+                        "Model not found, model ID: " + request.getModelId()));
+    }
+    
+    private String generateJobIdempotencyKey(CreateFiProjectJobRequest request) {
+        return String.format("%s:%s", request.getProjectId(), request.getName());
     }
     
     /**
@@ -247,12 +294,14 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             final String partiesJson = objectMapper.writeValueAsString(request.getParties());
             final String receiverPartiesJson = objectMapper.writeValueAsString(request.getReceiverParties());
             final String resultColumnsJson = objectMapper.writeValueAsString(request.getResultColumns());
+            final String partyConfigsJson = objectMapper.writeValueAsString(request.getPartyConfigs());
             FiProjectJobDO fiJob = FiProjectJobDO.builder()
                     .upk(new FiProjectJobDO.UPK(jobId, request.getProjectId()))
                     .name(request.getName())
                     .description(request.getDescription())
                     .status(CommonJobStatusEnum.PENDING_APPROVAL.name())
                     .parties(partiesJson)
+                    .partyConfigs(partyConfigsJson)
                     .receiverParties(receiverPartiesJson)
                     .sourceProjectId(request.getSourceProjectId())
                     .modelId(request.getModelId())
@@ -267,7 +316,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             return fiJob;
         } catch (final Exception e) {
             LOGGER.error("Failed to create and save FI job: jobId={}", jobId, e);
-            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_CREATE_ERROR, "Failed to create and save job: " + e.getMessage());
+            throw SecretpadException.of(JobErrorCode.PROJECT_JOB_CREATE_ERROR, e.getMessage());
         }
     }
     
@@ -283,7 +332,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             List<ProjectDatatableDO> tables = projectDatatableRepository.findByDatableId(projectId, tableId);
             if (tables.isEmpty()) {
                 throw SecretpadException.of(DatatableErrorCode.DATATABLE_NOT_AUTHORIZED, 
-                    "数据表未在项目中授权: 项目=" + projectId + ", 节点=" + nodeId + ", 数据表=" + tableId);
+                String.format("数据表未在项目中授权: 项目=%s, 节点=%s, 数据表=%s", projectId, nodeId, tableId));
             }
         }
         
@@ -458,7 +507,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         final FiProjectJobDO jobDO = jobOptional.get();
 
         // 检查是否是发起方
-        final String initiatorNodeId = getInitiatorNodeIdFromParties(jobDO.getParties());
+        final String initiatorNodeId = jobDO.getInitiatorNodeIdFromParties();
         if (!initiatorNodeId.equals(nodeId)) {
             throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "只有任务发起方才能删除任务");
         }
@@ -530,12 +579,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         try {
             // 如需要，取消Kuscia任务
             cancelKusciaJobIfNeeded(job);
-            
-            // 更新任务状态为已取消
             updateJobStatusToCanceled(job);
-            
-            // 根据部署模式处理状态变更的同步
-            handleFiJobStatusSync(job, "取消联合预测任务成功");
             
             final String jobName = job.getName();
             
@@ -555,17 +599,6 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         } catch (final Exception e) {
             handleCancelException(jobId, e);
         }
-    }
-    
-    /**
-     * 根据部署模式处理FI任务状态变更的同步
-     */
-    private void handleFiJobStatusSync(final FiProjectJobDO fiJob, final String operation) {
-        // 任务状态变更同步由JPA框架的EntityChangeListener自动处理
-        // FiProjectJobDO已在data.sync配置中，会自动通过CenterDataSyncProducerTemplate进行同步
-        // 不需要手动调用投票同步机制
-        LOGGER.debug("FI任务状态变更将自动同步: jobId={}, operation={}, platformType={}", 
-                fiJob.getUpk().getJobId(), operation, envService.getPlatformType());
     }
 
     /**
@@ -730,19 +763,283 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     public JobDetailLogVO getJobDetailLog(final GetJobDetailLogRequest request) {
         return jobLogService.getJobDetailLog(request);
     }
+
+    /**
+     * Handle status notification from edge node
+     * 
+     * @param request status notification request from edge node
+     * @return status notification response
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public FiJobStatusNotificationResponse handleStatusNotification(FiJobStatusNotificationRequest request) {
+        String errorMessage = null;
+        FiProjectJobDO job = null;
+        
+        // Main processing block with unified error handling
+        processNotification: {
+            try {
+                LOGGER.info("Received status notification from edge node: jobId={}, nodeId={}, status={}", 
+                        request.getJobId(), request.getNodeId(), request.getStatus());
+                
+                // Validate request parameters
+                if (StringUtils.isBlank(request.getJobId())) {
+                    errorMessage = "Job ID cannot be empty";
+                    break processNotification;
+                }
+                
+                if (StringUtils.isBlank(request.getNodeId())) {
+                    errorMessage = "Node ID cannot be empty";
+                    break processNotification;
+                }
+                
+                if (StringUtils.isBlank(request.getStatus())) {
+                    errorMessage = "Status cannot be empty";
+                    break processNotification;
+                }
+                
+                // Find the job by job ID
+                Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByJobId(request.getJobId());
+                if (!jobOptional.isPresent()) {
+                    LOGGER.warn("Job not found for status notification: jobId={}", request.getJobId());
+                    errorMessage = "Job not found: " + request.getJobId();
+                    break processNotification;
+                }
+                
+                job = jobOptional.get();
+                
+                // Validate that the notification is from a valid node in the job
+                if (!isValidNodeForJob(job, request.getNodeId())) {
+                    LOGGER.warn("Invalid node for job status notification: jobId={}, nodeId={}", 
+                            request.getJobId(), request.getNodeId());
+                    errorMessage = "Invalid node for this job";
+                    break processNotification;
+                }
+                
+                // Update job status based on the notification
+                CommonJobStatusEnum newStatus = parseJobStatus(request.getStatus());
+                if (newStatus == null) {
+                    LOGGER.warn("Invalid status in notification: status={}", request.getStatus());
+                    errorMessage = "Invalid status: " + request.getStatus();
+                    break processNotification;
+                }
+                
+                // Update job status if it's different from current status
+                if (!newStatus.name().equals(job.getStatus())) {
+                    String oldStatus = job.getStatus();
+                    job.setStatus(newStatus.name());
+                    job.setGmtModified(LocalDateTime.now());
+                    
+                    // Add error message if status is FAILED
+                    if (CommonJobStatusEnum.FAILED.equals(newStatus) && StringUtils.isNotBlank(request.getErrorMessage())) {
+                        job.setErrMsg(request.getErrorMessage());
+                    }
+                    
+                    fiProjectJobRepository.save(job);
+                    
+                    LOGGER.info("Job status updated successfully: jobId={}, oldStatus={}, newStatus={}", 
+                            request.getJobId(), oldStatus, newStatus.name());
+                }
+
+                if (CommonJobStatusEnum.SUCCEED.equals(newStatus) && envService.isCenter()) {
+                    String resultFileName = DatatableConstants.generateFiResultFileName(job.getJobId());
+                    String initiatorNodeId = job.getInitiatorNodeIdFromParties();
+
+                    if (initiatorNodeId == null) {
+                        initiatorNodeId = request.getNodeId();
+                    }
+                    
+                    ProjectResultDO projectResult = ProjectResultDO.builder()
+                            .upk(new ProjectResultDO.UPK(job.getProjectId(), ResultKind.FedTable, 
+                                    initiatorNodeId, job.getJobId()))
+                            .jobId(job.getJobId())
+                            .taskId(job.getJobId())
+                            .build();
+                    
+                    projectResultRepository.save(projectResult);
+                    
+                    LOGGER.info("Project result saved successfully for CENTER mode: projectId={}, jobId={}, nodeId={}, fileName={}", 
+                            job.getProjectId(), job.getJobId(), initiatorNodeId, resultFileName);
+                }
+                
+                return FiJobStatusNotificationResponse.success();
+                
+            } catch (Exception e) {
+                LOGGER.error("Failed to handle status notification: jobId={}, nodeId={}, error={}", 
+                        request.getJobId(), request.getNodeId(), e.getMessage(), e);
+                errorMessage = "Failed to process status notification: " + e.getMessage();
+                break processNotification;
+            }
+        }
+        
+        return handleNotificationError(job, request, errorMessage);
+    }
     
     /**
-     * 获取服务信息映射
+     * Handle notification error with unified logic
+     * 
+     * @param job the job object (may be null if job not found)
+     * @param request the original request
+     * @param errorMessage the error message
+     * @return error response
      */
+    private FiJobStatusNotificationResponse handleNotificationError(FiProjectJobDO job, 
+            FiJobStatusNotificationRequest request, String errorMessage) {
+        try {
+            if (job != null) {
+                // Only update status if it's not already FAILED to avoid unnecessary updates
+                String oldStatus = job.getStatus();
+                job.setStatus(CommonJobStatusEnum.FAILED.name());
+                job.setGmtModified(LocalDateTime.now());
+                
+                // Set error message from request or use the processing error message
+                String jobErrorMessage = StringUtils.isNotBlank(request.getErrorMessage()) 
+                        ? request.getErrorMessage() 
+                        : errorMessage;
+                job.setErrMsg(jobErrorMessage);
+                fiProjectJobRepository.save(job);
+                
+                LOGGER.warn("Job status set to FAILED due to notification error: jobId={}, oldStatus={}, errorMessage={}", 
+                        job.getJobId(), oldStatus, errorMessage);
+            }
+        } catch (Exception e) {
+            LOGGER.error("Failed to update job status to FAILED: jobId={}, error={}", 
+                    job != null ? job.getJobId() : "unknown", e.getMessage(), e);
+        }
+        
+        return FiJobStatusNotificationResponse.error(errorMessage);
+    }
+
+    @Override
+    public void executeRemotePrediction(FiExecutePredictionRequest request) {
+        try {
+            LOGGER.info("Received prediction execution request: jobId={}, stage={}", 
+                    request.getJobId(), request.getStage());
+            
+            // Validate request
+            if (!"PREDICTION_EXECUTE".equals(request.getStage())) {
+                throw SecretpadException.of(FiErrorCode.FI_JOB_PARAM_ERROR, 
+                        "Invalid stage: " + request.getStage());
+            }
+            
+            // Find the job
+            Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByJobId(request.getJobId());
+            if (jobOptional.isEmpty()) {
+                throw SecretpadException.of(FiErrorCode.FI_JOB_NOT_FOUND, 
+                        "Job not found: " + request.getJobId());
+            }
+            
+            FiProjectJobDO job = jobOptional.get();
+            
+            // Validate job status
+            if (!CommonJobStatusEnum.RUNNING.name().equals(job.getStatus())) {
+                LOGGER.warn("Job is not in RUNNING status: jobId={}, status={}", 
+                        request.getJobId(), job.getStatus());
+                // Don't throw exception, just log warning as job might be in different stage
+            }
+            
+            // Execute prediction stage directly
+            LOGGER.info("Executing prediction for job: {}", request.getJobId());
+            
+            // Update job status to indicate prediction execution started
+            job.setStatus(CommonJobStatusEnum.RUNNING.name());
+            job.setGmtModified(LocalDateTime.now());
+            fiProjectJobRepository.save(job);
+            
+            // Execute prediction stage directly
+            fiJobExecutor.execute(request.getJobId(), FiJobExecutor.ExecuteStage.PREDICTION_EXECUTE);
+            
+            LOGGER.info("Prediction execution completed successfully: jobId={}", request.getJobId());
+            
+        } catch (SecretpadException e) {
+            LOGGER.error("Failed to execute remote prediction: jobId={}, error={}", 
+                    request.getJobId(), e.getMessage(), e);
+            throw e;
+        } catch (Exception e) {
+            LOGGER.error("Failed to execute remote prediction: jobId={}, error={}", 
+                    request.getJobId(), e.getMessage(), e);
+            throw SecretpadException.of(FiErrorCode.FI_PREDICTION_EXECUTION_FAILED, 
+                    "Failed to execute remote prediction: " + e.getMessage());
+        }
+    }
+    
+    /**
+     * Check if the node is valid for the given job
+     * 
+     * @param job FI project job
+     * @param nodeId node ID to validate
+     * @return true if node is valid for the job
+     */
+    private boolean isValidNodeForJob(FiProjectJobDO job, String nodeId) {
+        try {
+            if (StringUtils.isBlank(job.getParties())) {
+                return false;
+            }
+            
+            // Parse parties as JSON array instead of Map
+            List<Map<String, Object>> parties = objectMapper.readValue(job.getParties(), 
+                    new TypeReference<List<Map<String, Object>>>() {});
+            
+            // Check if nodeId exists in any party
+            for (Map<String, Object> party : parties) {
+                String partyNodeId = (String) party.get("nodeId");
+                if (nodeId.equals(partyNodeId)) {
+                    return true;
+                }
+            }
+            
+            return false;
+        } catch (JsonProcessingException e) {
+            LOGGER.error("Failed to parse parties JSON for job: jobId={}, error={}", 
+                    job.getJobId(), e.getMessage());
+            return false;
+        }
+    }
+    
+    /**
+     * Parse job status string to CommonJobStatusEnum
+     * 
+     * @param statusString status string from notification
+     * @return CommonJobStatusEnum or null if invalid
+     */
+    private CommonJobStatusEnum parseJobStatus(String statusString) {
+        if (StringUtils.isBlank(statusString)) {
+            LOGGER.warn("Invalid job status string: empty or null");
+            return null;
+        }
+        
+        try {
+            // Handle legacy status mapping
+            switch (statusString.toUpperCase()) {
+                case "SUCCESS":
+                    return CommonJobStatusEnum.SUCCEED;
+                case "FAILED":
+                    return CommonJobStatusEnum.FAILED;
+                case "SUCCEED":
+                    return CommonJobStatusEnum.SUCCEED;
+                case "RUNNING":
+                    return CommonJobStatusEnum.RUNNING;
+                case "PENDING":
+                    return CommonJobStatusEnum.PENDING_APPROVAL;
+                default:
+                    // Try direct enum parsing
+                    return CommonJobStatusEnum.valueOf(statusString);
+            }
+        } catch (IllegalArgumentException e) {
+            LOGGER.warn("Invalid job status string: {}", statusString);
+            return null;
+        }
+    }
+    
+
     private Map<String, ProjectModelServingDO> getServingInfoMap(List<FiProjectJobDO> jobs) {
-        // 收集需要查询的服务ID (就是任务ID)
+
         Set<String> servingIdsToFetch = new HashSet<>();
         
         for (FiProjectJobDO job : jobs) {
             servingIdsToFetch.add(job.getUpk().getJobId());
         }
         
-        // 批量获取服务信息
         Map<String, ProjectModelServingDO> servingMap = new HashMap<>();
         if (!servingIdsToFetch.isEmpty()) {
             for (String servingId : servingIdsToFetch) {
@@ -764,24 +1061,16 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         if (StringUtils.isEmpty(jsonStr)) {
             return "";
         }
-        // 去除所有换行符
         String result = jsonStr.replace("\n", "");
-        // 去除多余空格，保留JSON格式必要的空格
         result = result.replaceAll("\\s+(?=([^\"]*\"[^\"]*\")*[^\"]*$)", " ");
-        // 去除冒号后的空格
         result = result.replaceAll(":\\s+", ":");
-        // 去除逗号后的空格
         result = result.replaceAll(",\\s+", ",");
-        // 去除括号两边的空格
         result = result.replaceAll("\\{\\s+", "{").replaceAll("\\s+\\}", "}");
         result = result.replaceAll("\\[\\s+", "[").replaceAll("\\s+\\]", "]");
         
         return result;
     }
 
-    /**
-     * 将任务实体转换为VO
-     */
     private FiJobListVO.FiJobItemVO convertToJobItemVO(
             FiProjectJobDO job, 
             Map<String, String> datatableNameMap,
@@ -794,19 +1083,16 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         
         final String jobId = job.getUpk().getJobId();
         
-        // 使用FiProjectJobDO中的统一方法获取parties相关信息
         String initiatorNodeId = job.getInitiatorNodeIdFromParties();
         String partnerNodeId = job.getPartnerNodeIdFromParties();
         String initiatorTableId = job.getInitiatorTableIdFromParties();
         String partnerTableId = job.getPartnerTableIdFromParties();
         
-        // 获取数据表名称
         String initiatorDatatableName = datatableNameMap.getOrDefault(
                 initiatorNodeId + ":" + initiatorTableId, initiatorTableId);
         String partnerDatatableName = datatableNameMap.getOrDefault(
                 partnerNodeId + ":" + partnerTableId, partnerTableId);
         
-        // 获取模型信息
         String modelName = "";
         Integer modelStats = 0;
         final ProjectModelPackDO modelPack = modelPackMap.get(job.getModelId());
@@ -845,16 +1131,11 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
             LOGGER.error("解析接收方列表失败: {}", e.getMessage());
         }
         
-        // 获取相关节点信息
         List<FiJobListVO.NodeVO> nodes = getNodeVOs(initiatorNodeId, partnerNodeId);
-        
-        // 获取相关机构信息
         List<FiJobListVO.InstVO> insts = getInstVOs(initiatorNodeId, partnerNodeId);
-        
-        // 获取投票信息
+
         Set<FiJobListVO.PartyVoteInfoVO> partyVoteInfos = getVoteInfo(jobId);
-        
-        // 获取源项目名称
+
         final String[] sourceProjectNameArr = {""};
         if (!StringUtils.isEmpty(job.getSourceProjectId())) {
             projectRepository.findById(job.getSourceProjectId())
@@ -863,7 +1144,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         final String sourceProjectName = sourceProjectNameArr[0];
         
         // 构建domainDataId
-        String domainDataId = DatatableConstants.FI_RESULT_TABLE_PREFIX + jobId + DatatableConstants.FI_RESULT_TABLE_SUFFIX;
+        String domainDataId = DatatableConstants.generateFiResultFileName(jobId);
         
         return FiJobListVO.FiJobItemVO.builder()
                 .jobId(jobId)
@@ -1085,7 +1366,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
      * @param job 任务信息
      */
     private void checkCancelPermission(final String requestNodeId, final FiProjectJobDO job) {
-        final String initiatorNodeId = getInitiatorNodeIdFromParties(job.getParties());
+        final String initiatorNodeId = job.getInitiatorNodeIdFromParties();
         
         // 根据部署模式判断权限
         if (!hasJobOperationPermission(requestNodeId, initiatorNodeId)) {
@@ -1103,21 +1384,6 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
      */
     private boolean hasJobOperationPermission(final String requestNodeId, final String initiatorNodeId) {
         return DeploymentModeUtils.hasJobOperationPermission(PlatformTypeEnum.valueOf(platformType), requestNodeId, initiatorNodeId);
-    }
-
-    /**
-     * Extract initiator node ID from parties JSON
-     * @param partiesJson parties JSON string
-     * @return initiator node ID
-     */
-    private String getInitiatorNodeIdFromParties(String partiesJson) {
-        try {
-            Map<String, String> parties = objectMapper.readValue(partiesJson, new TypeReference<Map<String, String>>() {});
-            return parties.entrySet().iterator().next().getKey(); // First entry is initiator
-        } catch (JsonProcessingException e) {
-            LOGGER.error("Failed to parse parties JSON: {}", partiesJson, e);
-            throw new RuntimeException("Failed to parse parties JSON", e);
-        }
     }
 
     /**
@@ -1227,6 +1493,260 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         throw (SecretpadException) e;
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void stopFiJob(StopFiJobRequest request) {
+        String jobId = request.getJobId();
+        String nodeId = request.getNodeId();
+        
+        Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByJobId(jobId);
+        if (!jobOptional.isPresent()) {
+            throw SecretpadException.of(FiErrorCode.FI_JOB_NOT_FOUND, "Job not found: " + jobId);
+        }
+        
+        FiProjectJobDO job = jobOptional.get();
+        
+        // Check node permission
+        checkOperationPermission(nodeId, job);
+        
+        // Check job stop status
+        checkJobStopStatus(job);
+        
+        String currentStatus = job.getStatus();
+        
+        try {
+            switch (currentStatus) {
+                case "RUNNING":
+                    handleRunningJobStop(jobId, job);
+                    break;
+                    
+                case "FI_PSI_COMPLETED":
+                    handlePsiCompletedJobStop(jobId, job);
+                    return;
+                    
+                case "FI_SERVING_READY":
+                    handleServingReadyJobStop(jobId);
+                    return;
+                    
+                default:
+                    // For other allowed statuses, perform general stop operations
+                    handleGeneralJobStop(jobId, job);
+                    break;
+            }
+            
+        } catch (Exception e) {
+            LOGGER.error("Failed to stop job: jobId={}, error={}", jobId, e.getMessage(), e);
+            throw SecretpadException.of(FiErrorCode.FI_TASK_CANCELLED, "Failed to stop job: " + e.getMessage());
+        }
+    }
+    
+    /**
+     * Check if the requesting node has permission to stop the job
+     * 
+     * @param requestNodeId requesting node ID
+     * @param job FI job data object
+     */
+    private void checkOperationPermission(final String requestNodeId, final FiProjectJobDO job) {
+        final String initiatorNodeId = job.getInitiatorNodeIdFromParties();
+        
+        // Check permission based on deployment mode
+        if (!hasJobOperationPermission(requestNodeId, initiatorNodeId) && !requestNodeId.equals("kuscia-system")) {
+            LOGGER.warn("Node [{}] has no permission to stop job [{}], initiator [{}], platform type [{}]", 
+                    requestNodeId, job.getJobId(), initiatorNodeId, platformType);
+            throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "No permission to operate this job");
+        }
+    }
+    
+    /**
+     * Check if the job status allows stopping
+     * Only RUNNING, FI_PSI_COMPLETED, FI_SERVING_READY statuses are allowed
+     * 
+     * @param job FI job data object
+     */
+    private void checkJobStopStatus(final FiProjectJobDO job) {
+        String currentStatus = job.getStatus();
+        
+        // Check if job is in terminal status
+        if (isTerminalStatus(currentStatus)) {
+            LOGGER.info("Job already in terminal state, skip stopping: jobId={}, status={}", 
+                    job.getJobId(), currentStatus);
+            return;
+        }
+        
+        // Check if job status is allowed for stopping
+        if (!isStoppableStatus(currentStatus)) {
+            LOGGER.warn("Job status [{}] is not allowed for stopping: jobId={}", currentStatus, job.getJobId());
+            throw SecretpadException.of(FiErrorCode.FI_JOB_STATUS_NOT_SUPPORT, 
+                    "Job status [" + currentStatus + "] is not allowed for stopping");
+        }
+    }
+    
+    /**
+     * Check if the job status is stoppable
+     * 
+     * @param status job status
+     * @return true if status is stoppable
+     */
+    private boolean isStoppableStatus(String status) {
+        return CommonJobStatusEnum.RUNNING.name().equals(status) ||
+               CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(status) ||
+               CommonJobStatusEnum.FI_SERVING_READY.name().equals(status);
+    }
+    
+    /**
+     * Handle stopping a running job
+     * 
+     * @param jobId job ID
+     * @param job job data object
+     */
+    private void handleRunningJobStop(String jobId, FiProjectJobDO job) {
+        Job.StopJobRequest stopRequest = Job.StopJobRequest.newBuilder()
+                .setJobId(jobId)
+                .build();
+        
+        try {
+            kusciaGrpcClientAdapter.stopJob(stopRequest);
+            LOGGER.info("Kuscia stop job request sent: jobId={}", jobId);
+        } catch (Exception e) {
+            LOGGER.warn("Failed to send kuscia stop request: jobId={}, error={}", jobId, e.getMessage());
+        }
+        
+        handleGeneralJobStop(jobId, job);
+    }
+    
+    /**
+     * Handle stopping a job that completed PSI phase
+     * 
+     * @param jobId job ID
+     * @param job job data object
+     */
+    private void handlePsiCompletedJobStop(String jobId, FiProjectJobDO job) {
+        // PSI phase completed, may be creating serving, need to cleanup serving resources
+        cleanupServingResourcesIfExists(jobId);
+        
+        String oldStatus = job.getStatus();
+        updateJobStatusToStopped(job);
+        
+        FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
+                job, oldStatus, CommonJobStatusEnum.STOPPED.name(), "Job stopped by user request with serving cleanup");
+        eventPublisher.publishEvent(event);
+        
+        LOGGER.info("Job stopped at serving creation stage with cleanup: jobId={}", jobId);
+    }
+    
+    /**
+     * Handle stopping a job in serving ready status
+     * 
+     * @param jobId job ID
+     */
+    private void handleServingReadyJobStop(String jobId) {
+        LOGGER.info("Job in prediction stage, no stop action needed: jobId={}", jobId);
+    }
+    
+    /**
+     * Handle general job stop operations
+     * 
+     * @param jobId job ID
+     * @param job job data object
+     */
+    private void handleGeneralJobStop(String jobId, FiProjectJobDO job) {
+        // Cleanup timer resources
+        fiPredictionJobListener.stopTaskScheduler(jobId);
+        String oldStatus = job.getStatus();
+        updateJobStatusToStopped(job);
+        
+        FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
+                job, oldStatus, CommonJobStatusEnum.STOPPED.name(), "Job stopped by user request");
+        eventPublisher.publishEvent(event);
+        
+        LOGGER.info("Job stopped successfully: jobId={}, fromStatus={}", jobId, oldStatus);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void restartFiJob(RestartFiJobRequest request) {
+        String jobId = request.getJobId();
+        String nodeId = request.getNodeId();
+        
+        Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByJobId(jobId);
+        if (!jobOptional.isPresent()) {
+            throw SecretpadException.of(FiErrorCode.FI_JOB_NOT_FOUND, "Job not found: " + jobId);
+        }
+        
+        FiProjectJobDO job = jobOptional.get();
+        checkOperationPermission(nodeId, job);
+        job.setStatus(CommonJobStatusEnum.RUNNING.name());
+        job.setGmtModified(LocalDateTime.now());
+        fiProjectJobRepository.save(job);
+        fiJobExecutor.execute(job.getJobId(), FiJobExecutor.ExecuteStage.PSI);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void rerunFiJob(CreateFiProjectJobRequest request) {
+        String nodeId = request.getOwnerId();
+        
+        Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByProjectIdAndName(
+                request.getProjectId(), request.getName());
+        if (!jobOptional.isPresent()) {
+            throw SecretpadException.of(FiErrorCode.FI_JOB_NOT_FOUND, 
+                    "Job not found: projectId=" + request.getProjectId() + ", name=" + request.getName());
+        }
+        
+        FiProjectJobDO existingJob = jobOptional.get();
+        checkOperationPermission(nodeId, existingJob);
+        validateRerunParameters(request, existingJob);
+        
+        String jobId = existingJob.getJobId();
+        deleteKusciaJob(jobId);
+        deleteKusciaServingIfExists(jobId);
+        projectJobLogService.deleteJobLogs(jobId);
+        
+        existingJob.setStatus(CommonJobStatusEnum.RUNNING.name());
+        existingJob.setGmtModified(LocalDateTime.now());
+        fiProjectJobRepository.save(existingJob);
+        
+        fiJobExecutor.execute(jobId, FiJobExecutor.ExecuteStage.PSI);
+    }
+
+    private void validateRerunParameters(CreateFiProjectJobRequest request, FiProjectJobDO existingJob) {
+        if (!request.getProjectId().equals(existingJob.getProjectId())) {
+            throw SecretpadException.of(FiErrorCode.FI_JOB_PARAM_ERROR, "ProjectId mismatch");
+        }
+        if (!request.getOwnerId().equals(existingJob.getOwnerId())) {
+            throw SecretpadException.of(FiErrorCode.FI_JOB_PARAM_ERROR, "OwnerId mismatch");
+        }
+        if (!request.getName().equals(existingJob.getName())) {
+            throw SecretpadException.of(FiErrorCode.FI_JOB_PARAM_ERROR, "Job name mismatch");
+        }
+    }
+
+    private void deleteKusciaServingIfExists(String jobId) {
+        try {
+            Optional<ProjectModelServingDO> servingOpt = projectModelServiceRepository.findById(jobId);
+            if (servingOpt.isPresent()) {
+                ProjectModelServingDO serving = servingOpt.get();
+                try {
+                    kusciaGrpcClientAdapter.deleteServing(Serving.DeleteServingRequest.newBuilder()
+                            .setServingId(serving.getServingId())
+                            .build());
+                    projectModelServiceRepository.delete(serving);
+                } catch (Exception e) {
+                    LOGGER.warn("Failed to delete kuscia serving for job {}: {}", jobId, e.getMessage());
+                }
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Error during kuscia serving deletion for job {}: {}", jobId, e.getMessage());
+        }
+    }
+
+    private boolean isTerminalStatus(String status) {
+        return CommonJobStatusEnum.SUCCEED.name().equals(status) ||
+               CommonJobStatusEnum.FAILED.name().equals(status) ||
+               CommonJobStatusEnum.STOPPED.name().equals(status) ||
+               CommonJobStatusEnum.CANCELED.name().equals(status);
+    }
+
     /**
      * 检查相对URI的有效性
      */
@@ -1252,6 +1772,45 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                             relativeUri +
                             " contains invalid character .."
             );
+        }
+    }
+
+
+    /**
+     * Update job status to stopped
+     * @param job job object
+     */
+    private void updateJobStatusToStopped(final FiProjectJobDO job) {
+        job.setStatus(CommonJobStatusEnum.STOPPED.name());
+        job.setGmtModified(LocalDateTime.now());
+        fiProjectJobRepository.save(job);
+    }
+
+    /**
+     * Cleanup serving resources if they exist for the given job
+     * @param jobId job ID
+     */
+    private void cleanupServingResourcesIfExists(String jobId) {
+        try {
+            // Check if serving exists for this job by using servingId (which is the same as jobId)
+            Optional<ProjectModelServingDO> servingOpt = projectModelServiceRepository.findById(jobId);
+            if (servingOpt.isPresent()) {
+                ProjectModelServingDO serving = servingOpt.get();
+                LOGGER.info("Found serving for job {}, attempting cleanup: servingId={}", jobId, serving.getServingId());
+                
+                try {
+                    // Delete serving from database
+                    projectModelServiceRepository.delete(serving);
+                    LOGGER.info("Serving cleanup completed for job {}: servingId={}", jobId, serving.getServingId());
+                } catch (Exception e) {
+                    LOGGER.warn("Failed to cleanup serving for job {}: servingId={}, error={}", 
+                            jobId, serving.getServingId(), e.getMessage());
+                }
+            } else {
+                LOGGER.debug("No serving found for job {}, no cleanup needed", jobId);
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Error during serving cleanup check for job {}: {}", jobId, e.getMessage());
         }
     }
 }

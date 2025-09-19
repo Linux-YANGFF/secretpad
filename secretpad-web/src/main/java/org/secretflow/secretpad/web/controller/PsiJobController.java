@@ -1,9 +1,7 @@
 package org.secretflow.secretpad.web.controller;
 
 import org.secretflow.secretpad.common.annotation.resource.ApiResource;
-import org.secretflow.secretpad.common.annotation.resource.DataResource;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
-import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.PsiJobService;
 import org.secretflow.secretpad.service.model.psi.*;
@@ -126,6 +124,13 @@ public class PsiJobController {
         return SecretPadResponse.success();
     }
 
+    @PostMapping("/rerun")
+    @Operation(summary = "重跑PSI任务")
+    @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_RERUN)
+    public SecretPadResponse<RerunPsiJobVO> rerunPsiJob(@Valid @RequestBody CreatePsiJobRequest request) {
+        return SecretPadResponse.success(psiJobService.rerunPsiJob(request));
+    }
+
     /**
      * 删除PSI任务
      *
@@ -200,4 +205,4 @@ public class PsiJobController {
         return SecretPadResponse.success(psiJobService.getJobDetailLog(request));
     }
 
-} 
+}

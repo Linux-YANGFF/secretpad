@@ -26,6 +26,15 @@ public interface PsiProjectJobRepository extends BaseRepository<PsiProjectJobDO,
      */
     @Query("from PsiProjectJobDO p where p.isDeleted = false")
     List<PsiProjectJobDO> findAllByIsDeletedFalse();
+
+
+    /**
+     * 根据任务名称查询任务
+     * @param name 任务名称
+     * @return 任务实体
+     */
+    @Query("from PsiProjectJobDO p where p.name = :name")
+    PsiProjectJobDO findByName(@Param("name") String name);
     
     /**
      * 根据项目ID查询任务列表（保留原方法向后兼容性）

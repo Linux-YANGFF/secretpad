@@ -104,6 +104,16 @@ public class DatatableConstants {
      * 联合预测结果数据表名后缀
      */
     public static final String FI_RESULT_TABLE_SUFFIX = ".csv";
+
+    /**
+     * 生成联合预测结果文件名
+     *
+     * @param jobId 作业ID
+     * @return 结果文件名
+     */
+    public static String generateFiResultFileName(String jobId) {
+        return FI_RESULT_TABLE_PREFIX + jobId + FI_RESULT_TABLE_SUFFIX;
+    }
     
     /**
      * 联合预测PSI输出URI前缀
@@ -127,4 +137,4 @@ public class DatatableConstants {
     private DatatableConstants() {
         throw new IllegalStateException("Utility class");
     }
-} 
+}

@@ -4,13 +4,14 @@ import org.secretflow.secretpad.common.annotation.resource.ApiResource;
 import org.secretflow.secretpad.common.annotation.resource.DataResource;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
+import org.secretflow.secretpad.common.errorcode.FiErrorCode;
 import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.service.FiProjectJobService;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.data.DownloadInfo;
 import org.secretflow.secretpad.service.model.fi.*;
-import  org.secretflow.secretpad.service.model.common.JobDetailLogVO;
+import org.secretflow.secretpad.service.model.common.JobDetailLogVO;
 import org.secretflow.secretpad.service.model.common.GetJobDetailLogRequest;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -159,6 +160,48 @@ public class FiProjectJobController {
         }
     }
 
+    /**
+     * Stop FI job api
+     *
+     * @param request stop FI job request containing jobId and nodeId
+     * @return successful SecretPadResponse with null data
+     */
+    @ResponseBody
+    @PostMapping(value = "/stop")
+    @ApiResource(code = ApiResourceCodeConstants.FI_JOB_STOP)
+    @Operation(summary = "停止联合预测任务", description = "停止正在执行的联合预测任务")
+    public SecretPadResponse<Void> stopFiJob(@Valid @RequestBody StopFiJobRequest request) {
+        fiProjectJobService.stopFiJob(request);
+        return SecretPadResponse.success();
+    }
+
+    /**
+     * Restart FI job api
+     *
+     * @param request restart FI job request containing jobId and nodeId
+     * @return successful SecretPadResponse with null data
+     */
+    @ResponseBody
+    @PostMapping(value = "/restart")
+    @ApiResource(code = ApiResourceCodeConstants.FI_JOB_RESTART)
+    @Operation(summary = "重启联合预测任务", description = "重启已停止或失败的联合预测任务")
+    public SecretPadResponse<Void> restartFiJob(@Valid @RequestBody RestartFiJobRequest request) {
+        fiProjectJobService.restartFiJob(request);
+        return SecretPadResponse.success();
+    }
+
+    /**
+     * 调参重跑联合预测任务
+     */
+    @ResponseBody
+    @PostMapping(value = "/rerun")
+    @ApiResource(code = ApiResourceCodeConstants.FI_JOB_RERUN)
+    @Operation(summary = "调参重跑联合预测任务", description = "使用新参数重新运行联合预测任务，会删除之前的执行结果并重新开始")
+    public SecretPadResponse<Void> rerunFiJob(@Valid @RequestBody CreateFiProjectJobRequest request) {
+        fiProjectJobService.rerunFiJob(request);
+        return SecretPadResponse.success();
+    }
+
     @Operation(summary = "获取联合预测任务详细日志", description = "获取联合预测任务的详细日志信息，包括分页查询和日志级别筛选功能")
     @PostMapping("/detail-logs")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
@@ -166,4 +209,22 @@ public class FiProjectJobController {
     public SecretPadResponse<JobDetailLogVO> getJobDetailLog(@Valid @RequestBody GetJobDetailLogRequest request) {
         return SecretPadResponse.success(fiProjectJobService.getJobDetailLog(request));
     }
+
+    /**
+     * Receive job status notification from edge node
+     */
+    @Operation(summary = "接收边缘节点状态通知", description = "接收边缘节点发送的联合预测任务状态通知，用于中心节点同步任务状态")
+    @PostMapping("/status/notification")
+    public SecretPadResponse<FiJobStatusNotificationResponse> receiveStatusNotification(
+            @Valid @RequestBody FiJobStatusNotificationRequest request) {
+        try {
+            fiProjectJobService.handleStatusNotification(request);
+            return SecretPadResponse.success(FiJobStatusNotificationResponse.success());
+        } catch (Exception e) {
+            LOGGER.error("Failed to handle status notification: jobId={}, nodeId={}, status={}", 
+                    request.getJobId(), request.getNodeId(), request.getStatus(), e);
+            return SecretPadResponse.success(FiJobStatusNotificationResponse.error(e.getMessage()));
+        }
+    }
+    
 }

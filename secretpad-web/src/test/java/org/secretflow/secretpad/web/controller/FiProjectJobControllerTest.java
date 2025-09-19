@@ -71,7 +71,9 @@ class FiProjectJobControllerTest extends ControllerTest {
                 ApiResourceCodeConstants.FI_JOB_LIST,
                 ApiResourceCodeConstants.FI_JOB_STATUS,
                 ApiResourceCodeConstants.FI_JOB_DELETE,
-                ApiResourceCodeConstants.FI_JOB_CANCEL
+                ApiResourceCodeConstants.FI_JOB_CANCEL,
+                ApiResourceCodeConstants.FI_JOB_STOP,
+                ApiResourceCodeConstants.FI_JOB_RESTART
         ));
     }
 
@@ -400,6 +402,106 @@ class FiProjectJobControllerTest extends ControllerTest {
 
             return MockMvcRequestBuilders
                     .post(getMappingUrl(FiProjectJobController.class, "cancelFiJob", CancelFiJobRequest.class))
+                    .content(JsonUtils.toJSONString(request));
+        }, JobErrorCode.INVALID_JOB_STATUS);
+    }
+
+    @Test
+    void stopFiJob() throws Exception {
+        assertResponseWithEmptyData(() -> {
+            StopFiJobRequest request = StopFiJobRequest.builder()
+                    .jobId(TEST_FI_JOB_ID)
+                    .nodeId(TEST_FI_INITIATOR_NODE_ID)
+                    .build();
+
+            doNothing().when(fiProjectJobService).stopFiJob(any(StopFiJobRequest.class));
+
+            return MockMvcRequestBuilders
+                    .post(getMappingUrl(FiProjectJobController.class, "stopFiJob", StopFiJobRequest.class))
+                    .content(JsonUtils.toJSONString(request));
+        });
+    }
+
+    @Test
+    void stopFiJobWithInvalidId() throws Exception {
+        assertErrorCode(() -> {
+            StopFiJobRequest request = StopFiJobRequest.builder()
+                    .jobId(TEST_INVALID_FI_JOB_ID)
+                    .nodeId(TEST_FI_INITIATOR_NODE_ID)
+                    .build();
+
+            doThrow(SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS))
+                    .when(fiProjectJobService).stopFiJob(any(StopFiJobRequest.class));
+
+            return MockMvcRequestBuilders
+                    .post(getMappingUrl(FiProjectJobController.class, "stopFiJob", StopFiJobRequest.class))
+                    .content(JsonUtils.toJSONString(request));
+        }, JobErrorCode.PROJECT_JOB_NOT_EXISTS);
+    }
+
+    @Test
+    void stopFiJobWithInvalidStatus() throws Exception {
+        assertErrorCode(() -> {
+            StopFiJobRequest request = StopFiJobRequest.builder()
+                    .jobId(TEST_FI_JOB_ID)
+                    .nodeId(TEST_FI_INITIATOR_NODE_ID)
+                    .build();
+
+            doThrow(SecretpadException.of(JobErrorCode.INVALID_JOB_STATUS, "Job is not running"))
+                    .when(fiProjectJobService).stopFiJob(any(StopFiJobRequest.class));
+
+            return MockMvcRequestBuilders
+                    .post(getMappingUrl(FiProjectJobController.class, "stopFiJob", StopFiJobRequest.class))
+                    .content(JsonUtils.toJSONString(request));
+        }, JobErrorCode.INVALID_JOB_STATUS);
+    }
+
+    @Test
+    void restartFiJob() throws Exception {
+        assertResponseWithEmptyData(() -> {
+            RestartFiJobRequest request = RestartFiJobRequest.builder()
+                    .jobId(TEST_FI_JOB_ID)
+                    .nodeId(TEST_FI_INITIATOR_NODE_ID)
+                    .build();
+
+            doNothing().when(fiProjectJobService).restartFiJob(any(RestartFiJobRequest.class));
+
+            return MockMvcRequestBuilders
+                    .post(getMappingUrl(FiProjectJobController.class, "restartFiJob", RestartFiJobRequest.class))
+                    .content(JsonUtils.toJSONString(request));
+        });
+    }
+
+    @Test
+    void restartFiJobWithInvalidId() throws Exception {
+        assertErrorCode(() -> {
+            RestartFiJobRequest request = RestartFiJobRequest.builder()
+                    .jobId(TEST_INVALID_FI_JOB_ID)
+                    .nodeId(TEST_FI_INITIATOR_NODE_ID)
+                    .build();
+
+            doThrow(SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS))
+                    .when(fiProjectJobService).restartFiJob(any(RestartFiJobRequest.class));
+
+            return MockMvcRequestBuilders
+                    .post(getMappingUrl(FiProjectJobController.class, "restartFiJob", RestartFiJobRequest.class))
+                    .content(JsonUtils.toJSONString(request));
+        }, JobErrorCode.PROJECT_JOB_NOT_EXISTS);
+    }
+
+    @Test
+    void restartFiJobWithInvalidStatus() throws Exception {
+        assertErrorCode(() -> {
+            RestartFiJobRequest request = RestartFiJobRequest.builder()
+                    .jobId(TEST_FI_JOB_ID)
+                    .nodeId(TEST_FI_INITIATOR_NODE_ID)
+                    .build();
+
+            doThrow(SecretpadException.of(JobErrorCode.INVALID_JOB_STATUS, "Job cannot be restarted"))
+                    .when(fiProjectJobService).restartFiJob(any(RestartFiJobRequest.class));
+
+            return MockMvcRequestBuilders
+                    .post(getMappingUrl(FiProjectJobController.class, "restartFiJob", RestartFiJobRequest.class))
                     .content(JsonUtils.toJSONString(request));
         }, JobErrorCode.INVALID_JOB_STATUS);
     }

@@ -27,4 +27,10 @@ public class StopPsiJobRequest {
      */
     @NotBlank(message = "nodeId不能为空")
     private String nodeId;
+
+    /**
+     * 项目ID
+     */
+    @NotBlank(message = "projectId不能为空")
+    private String projectId;
 } 

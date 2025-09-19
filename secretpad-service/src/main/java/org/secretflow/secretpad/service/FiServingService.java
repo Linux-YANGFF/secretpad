@@ -25,7 +25,7 @@ public interface FiServingService {
      * @return 服务ID
      */
     String createServing(String projectId, String modelId, String jobId,
-                      List<PredictModelServingRequest.PartyConfig> partyConfigs);
+                               List<PredictModelServingRequest.PartyConfig> partyConfigs);
     
     /**
      * 查询在线推理服务状态
@@ -36,17 +36,11 @@ public interface FiServingService {
     ServingStatusVO queryServingStatus(String servingId);
     
     /**
-     * 执行在线推理
+     * 等待在线推理服务就绪
      * 
      * @param servingId 服务ID
-     * @param initiatorNodeId 发起方节点ID
-     * @param queryData 查询数据
-     * @param joinId 连接ID字段
-     * @param resultName 结果名称
-     * @return 预测结果
      */
-    Map<String, List<String>> executePrediction(String servingId, String initiatorNodeId, 
-                                               List<String> queryData, String joinId, String resultName);
+    boolean waitForServingReady(String servingId);
     
     /**
      * 删除在线推理服务
@@ -56,11 +50,31 @@ public interface FiServingService {
     void deleteServing(String servingId);
 
     /**
-     * 流式执行预测
+     * Execute stream prediction
+     *
+     * @param servingId serving id
+     * @param projectId project id
+     * @param initiatorNodeId initiator node id
+     * @param inputFilePath input file path
+     * @param inputColumnName input column name
+     * @param outputResultColumn output result column name
      */
-    void executeStreamPrediction(String servingId, String initiatorNodeId,
-                                       String inputFilePath, String inputColumnName,
-                                       String outputFilePath,
-                                       String outputJoinIdColumn,
-                                       String outputResultColumn);
-} 
+    void executeStreamPrediction(String servingId, String projectId, String initiatorNodeId,
+                                String inputFilePath, String inputColumnName,
+                                String outputResultColumn);
+    
+    /**
+     * 流式执行预测并提供状态通知
+     * 
+     * @param servingId 服务ID
+     * @param initiatorNodeId 发起方节点ID
+     * @param inputFilePath 输入文件路径
+     * @param inputColumnName 输入列名
+     * @param outputFilePath 输出文件路径
+     * @param outputResultColumn 输出结果列名
+     */
+    void executeStreamPredictionWithStatusNotification(String servingId, String projectId, String initiatorNodeId,
+                                                      String inputFilePath, String inputColumnName,
+                                                      String outputResultColumn);
+
+}

@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS `fi_project_job` (
     `parties`           TEXT,                                        -- 参与方信息JSON
     `receiver_parties`  VARCHAR(255),                                -- 接收方
     `source_project_id` VARCHAR(64),                                 -- 源项目ID
+    `party_config`      TEXT,
     `model_id`          VARCHAR(64),                                 -- 模型ID
     `result_columns`    VARCHAR(255),                                -- 结果列
     `err_msg`           TEXT,                                        -- 错误信息

@@ -428,9 +428,9 @@ public class PsiJobServiceImpl implements PsiJobService {
     public void cancelPsiJob(final CancelPsiJobRequest request) {
         final String jobId = request.getJobId();
         LOGGER.info("取消PSI任务: {}", jobId);
+        final PsiJobInfo jobInfo = getPsiJobInfo(jobId, request.getProjectId());
         
         try {
-            final PsiJobInfo jobInfo = getPsiJobInfo(jobId);
             
             // 权限检查
             checkCancelPermission(request.getNodeId(), jobInfo);
@@ -443,9 +443,6 @@ public class PsiJobServiceImpl implements PsiJobService {
             
             // 更新任务状态为已取消
             updateJobStatusToCanceled(jobInfo.getJob());
-            
-            // 根据部署模式处理状态变更的同步
-            handlePsiJobStatusSync(jobInfo.getJob(), "取消PSI任务成功");
             
             LOGGER.info("PSI任务取消成功: {}", jobId);
             projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, DatatableConstants.PSI_PROJECT_ID, "PSI任务取消成功");
@@ -463,16 +460,15 @@ public class PsiJobServiceImpl implements PsiJobService {
     @Transactional(rollbackFor = Exception.class)
     public void stopPsiJob(final StopPsiJobRequest request) {
         final String jobId = request.getJobId();
-        final String nodeId = request.getNodeId();
 
         // 获取任务及配置信息
-        final PsiJobInfo jobInfo = getPsiJobInfo(jobId);
-        
-        // 检查权限
-        checkInitiatorPermission(nodeId, jobInfo);
+        final PsiJobInfo jobInfo = getPsiJobInfo(jobId, request.getProjectId());
         
         // 检查任务状态是否可停止
         checkJobStopStatus(jobInfo.getJob());
+        if (!jobInfo.getJob().getInitiatorNodeId().equals(request.getNodeId()) && !request.getNodeId().equals("kuscia-system")) {
+            throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "只有任务发起方才能重启任务");
+        }
         
         try {
             // 调用Kuscia API停止任务
@@ -508,28 +504,19 @@ public class PsiJobServiceImpl implements PsiJobService {
     @Transactional(rollbackFor = Exception.class)
     public void restartPsiJob(final RestartPsiJobRequest request) {
         final String jobId = request.getJobId();
-        final String nodeId = request.getNodeId();
-
-        // 获取任务及配置信息
-        final PsiJobInfo jobInfo = getPsiJobInfo(jobId);
-        
-        // 检查权限
-        checkInitiatorPermission(nodeId, jobInfo);
+        final PsiJobInfo jobInfo = getPsiJobInfo(jobId, request.getProjectId());
+        final String jobName = jobInfo.getJob().getName();
         
         // 检查任务状态是否可继续
         checkJobRestartStatus(jobInfo.getJob());
+        if (!jobInfo.getJob().getInitiatorNodeId().equals(request.getNodeId()) && !request.getNodeId().equals("kuscia-system")) {
+            throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "只有任务发起方才能重启任务");
+        }
         
         try {
-            // 调用Kuscia API重启任务
             restartKusciaJob(jobId);
-            
-            // 更新任务状态为运行中
             updateJobStatusToRunning(jobInfo.getJob());
 
-            final PsiProjectJobDO projectJobDO = psiProjectJobRepository.findByJobId(jobId).orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId));
-            final String jobName = projectJobDO.getName();
-            
-            // 记录管理日志
             externalLogService.adminLog(
                 "PSI任务重启",
                 "psi_job.restart", 
@@ -548,12 +535,48 @@ public class PsiJobServiceImpl implements PsiJobService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public RerunPsiJobVO rerunPsiJob(final CreatePsiJobRequest request) {
+
+        final PsiProjectJobDO projectJobDO = psiProjectJobRepository.findByName(request.getName());
+        final String jobId = projectJobDO.getUpk().getJobId();
+        LOGGER.info("Request to rerun PSI job: jobId={}, projectId={}, ownerId={}", jobId, request.getProjectId(), request.getOwnerId());
+        
+        try {
+            validateRerunParameters(request, projectJobDO);
+            deleteKusciaJob(jobId);
+
+            projectJobDO.setDescription(request.getDescription());
+            projectJobDO.setGmtModified(LocalDateTime.now());
+            projectJobDO.setFinishedTime(null);
+            projectJobDO.setErrMsg(null);
+            projectJobDO.setStatus(CommonJobStatusEnum.RUNNING.name());
+            projectJobDO.setGmtModified(LocalDateTime.now());
+            psiProjectJobRepository.save(projectJobDO);
+
+            psiJobChain.proceed(jobId);
+
+            projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, request.getProjectId(), "PSI任务重跑 - 任务已重新启动");
+            LOGGER.info("PSI job rerun successfully started: jobId={}", jobId);
+            
+            return RerunPsiJobVO.builder()
+                .originalJobId(jobId)
+                .newJobId(jobId)
+                .name(request.getName())
+                .description(request.getDescription())
+                .build();
+                
+        } catch (Exception e) {
+            LOGGER.error("Failed to rerun PSI job: jobId={}, error={}", jobId, e.getMessage(), e);
+            throw SecretpadException.of(JobErrorCode.JOB_OPERATION_ERROR, 
+                "PSI任务重跑失败: " + e.getMessage());
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deletePsiJob(final DeletePsiJobRequest request) {
         final String jobId = request.getJobId();
         final String nodeId = request.getNodeId();
-        LOGGER.info("请求删除PSI任务: jobId={}, nodeId={}", jobId, nodeId);
-
-        // 获取任务信息
         final Optional<PsiProjectJobDO> jobOptional = psiProjectJobRepository.findByJobId(jobId);
 
         if (jobOptional.isEmpty()) {
@@ -561,28 +584,19 @@ public class PsiJobServiceImpl implements PsiJobService {
         }
 
         final PsiProjectJobDO jobDO = jobOptional.get();
-
-        // 检查是否是发起方
-        if (!jobDO.getInitiatorNodeId().equals(nodeId)) {
+        if (!hasNodePermission(nodeId, jobDO)) {
             throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "只有任务发起方才能删除任务");
         }
 
         try {
-            // 1. 调用Kuscia API删除任务
             deleteKusciaJob(jobId);
             
-            // 2. 更新任务删除状态
             jobDO.setIsDeleted(true);
             jobDO.setGmtModified(LocalDateTime.now());
             psiProjectJobRepository.save(jobDO);
-            
-            // 4. 删除相关任务日志
             projectJobLogService.deleteJobLogs(jobId);
 
-            final PsiProjectJobDO projectJobDO = psiProjectJobRepository.findByJobId(jobId).orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId));
-            final String jobName = projectJobDO.getName();
-            
-            // 4. 记录管理日志
+            final String jobName = jobDO.getName();
             externalLogService.adminLog(
                 "PSI任务删除",
                 "psi_job.delete", 
@@ -754,6 +768,28 @@ public class PsiJobServiceImpl implements PsiJobService {
         if (tableIds.size() < parties.size()) {
             throw SecretpadException.of(PsiJobErrorCode.INVALID_DATA_TABLE_CONFIG, 
                 "不能使用重复的数据表");
+        }
+    }
+
+    /**
+     * 校验重跑任务的参数
+     */
+    private void validateRerunParameters(final CreatePsiJobRequest request, final PsiProjectJobDO jobDO) {
+
+        if (!Objects.equals(jobDO.getUpk().getProjectId(), request.getProjectId())) {
+            throw SecretpadException.of(JobErrorCode.JOB_OPERATION_ERROR, "项目ID不能修改");
+        }
+        
+        if (!Objects.equals(jobDO.getName(), request.getName())) {
+            throw SecretpadException.of(JobErrorCode.JOB_OPERATION_ERROR, "任务名称不能修改");
+        }
+        
+        // 校验接收方信息
+        final List<String> originalReceiverParties = Arrays.asList(jobDO.getReceiverParties().split(","));
+        final List<String> requestReceiverParties = request.getReceiverParties();
+        
+        if (!Objects.equals(new HashSet<>(originalReceiverParties), new HashSet<>(requestReceiverParties))) {
+            throw SecretpadException.of(JobErrorCode.JOB_OPERATION_ERROR, "接收方信息不能修改");
         }
     }
 
@@ -1006,9 +1042,6 @@ public class PsiJobServiceImpl implements PsiJobService {
         return null;
     }
 
-    /**
-     * 从节点定义中提取连接类型
-     */
     private String extractJoinType(final PsiNodeInfo.NodeDef nodeDef) {
         final int joinTypeIndex = nodeDef.getAttrPaths().indexOf("join_type");
         if (joinTypeIndex >= 0 && joinTypeIndex < nodeDef.getAttrs().size()) {
@@ -1017,12 +1050,9 @@ public class PsiJobServiceImpl implements PsiJobService {
                 return attr.getS();
             }
         }
-        return "inner_join"; // 默认使用内连接
+        return "inner_join"; 
     }
 
-    /**
-     * 从节点定义中提取曲线类型
-     */
     private String extractCurveType(final PsiNodeInfo.NodeDef nodeDef) {
         final int indexPath = nodeDef.getAttrPaths().indexOf("protocol/PROTOCOL_ECDH");
         if (indexPath >= 0 && indexPath < nodeDef.getAttrs().size()) {
@@ -1034,9 +1064,6 @@ public class PsiJobServiceImpl implements PsiJobService {
         return null;
     }
 
-    /**
-     * 从节点定义中提取左侧节点ID
-     */
     private String extractLeftSide(final PsiNodeInfo.NodeDef nodeDef) {
         final int indexPath = nodeDef.getAttrPaths().indexOf("join_type/left_join/left_side");
         if (indexPath >= 0 && indexPath < nodeDef.getAttrs().size()) {
@@ -1048,9 +1075,6 @@ public class PsiJobServiceImpl implements PsiJobService {
         return null;
     }
 
-    /**
-     * 从节点定义中提取接收方列表
-     */
     private List<String> extractReceiverParties(final PsiNodeInfo.NodeDef nodeDef) {
         final int indexPath = nodeDef.getAttrPaths().indexOf("receiver_parties");
         if (indexPath >= 0 && indexPath < nodeDef.getAttrs().size()) {
@@ -1062,13 +1086,9 @@ public class PsiJobServiceImpl implements PsiJobService {
         return null;
     }
 
-    /**
-     * 将PSI任务DO转换为VO
-     */
     private PsiJobListVO.PsiJobItemVO convertToJobItemVO(final PsiProjectJobDO psiJob, final Map<String, String> datatableNameMap) {
         final String jobId = psiJob.getUpk().getJobId();
         
-        // 获取参与节点信息
         final String initiatorNodeId = psiJob.getInitiatorNodeId();
         final String partnerNodeId = psiJob.getPartnerNodeId();
         
@@ -1088,19 +1108,15 @@ public class PsiJobServiceImpl implements PsiJobService {
         
         final List<String> nodeIds = Arrays.asList(initiatorNodeId, partnerNodeId);
 
-        // --- 获取数据表名称 ---
-        String initiatorDtName = "未知";
-        String partnerDtName = "未知";
+        String initiatorDtName = "";
+        String partnerDtName = "";
         final String initiatorKey = localNodeId + ":" + initiatorDatatableId;
         final String partnerKey = localNodeId + ":" + partnerDatatableId;
-        initiatorDtName = datatableNameMap.getOrDefault(initiatorKey, "未找到");
-        partnerDtName = datatableNameMap.getOrDefault(partnerKey, "未找到");
+        initiatorDtName = datatableNameMap.getOrDefault(initiatorKey, "");
+        partnerDtName = datatableNameMap.getOrDefault(partnerKey, "");
         LOGGER.debug("JobId: {}, InitiatorKey: {}, FoundName: {}", jobId, initiatorKey, initiatorDtName);
         
-        // 查询节点信息
         final List<NodeDO> nodes = nodeRepository.findAllById(nodeIds);
-        
-        // 构建节点VO列表
         final List<PsiJobListVO.NodeVO> nodeVOs = nodes.stream()
                     .map(node -> PsiJobListVO.NodeVO.builder()
                             .nodeId(node.getNodeId())
@@ -1110,7 +1126,6 @@ public class PsiJobServiceImpl implements PsiJobService {
                             .build())
                     .collect(Collectors.toList());
 
-            // 获取机构信息
         final List<String> instIds = nodes.stream()
                                         .map(NodeDO::getInstId)
                                         .filter(Objects::nonNull)
@@ -1134,8 +1149,6 @@ public class PsiJobServiceImpl implements PsiJobService {
             final List<InstDO> insts = instRepository.findByInstIdIn(instIds);
             instMap.putAll(insts.stream()
                     .collect(Collectors.toMap(InstDO::getInstId, inst -> inst)));
-            
-            // 构建机构VO列表
             instVOs.addAll(insts.stream()
                             .map(inst -> PsiJobListVO.InstVO.builder()
                                     .instId(inst.getInstId())
@@ -1144,22 +1157,18 @@ public class PsiJobServiceImpl implements PsiJobService {
                             .collect(Collectors.toList()));
         }
         
-        // 获取投票ID和投票信息
         String voteId = null;
         final Set<PsiJobListVO.PartyVoteInfoVO> partyVoteInfos = new HashSet<>();
         
-        // 通过CommonProjectApprovalConfig查询投票ID
         final List<CommonProjectApprovalConfigDO> configList = commonProjectApprovalConfigRepository.findByJobId(jobId);
         if (configList.size() > 0) {
             voteId = configList.get(0).getVoteId();
-            
-            // 获取投票详情
+
             final Optional<VoteRequestDO> voteRequestOpt = voteRequestRepository.findById(voteId);
             if (voteRequestOpt.isPresent()) {
                 final VoteRequestDO voteRequestDO = voteRequestOpt.get();
                 final Set<VoteRequestDO.PartyVoteInfo> partyVoteInfoSet = voteRequestDO.getPartyVoteInfos();
-                
-                // 转换投票信息
+
                 if (partyVoteInfoSet != null) {
                     for (final VoteRequestDO.PartyVoteInfo info : partyVoteInfoSet) {
                         String partyName;
@@ -1182,12 +1191,10 @@ public class PsiJobServiceImpl implements PsiJobService {
                 }
             }
         }
-        
-        // 发起方信息
+
         String initiator = null;
         String initiatorName = null;
-        
-        // 从节点获取对应的机构ID
+
         for (final NodeDO node : nodes) {
             if (node.getNodeId().equals(initiatorNodeId)) {
                 initiator = node.getInstId();
@@ -1204,12 +1211,10 @@ public class PsiJobServiceImpl implements PsiJobService {
                 break;
             }
         }
-        
-        // 获取接收方授权列表
+
         final List<String> receiverParties = Arrays.asList(psiJob.getReceiverParties().split(","));
         final String domainDataID = "psi-" + psiJob.getInitiatorNodeId() + "-" + jobId + "-" + "result-output";
-        
-        // 构建并返回任务VO
+
         return PsiJobListVO.PsiJobItemVO.builder()
                 .jobId(jobId)
                 .jobName(psiJob.getName())
@@ -1233,56 +1238,14 @@ public class PsiJobServiceImpl implements PsiJobService {
                 .build();
     }
 
-    // 从DomainData的属性中获取数据源名称
-    private String getDatasourceName(final Domaindata.DomainData domainData) {
-        final Map<String, String> attributes = domainData.getAttributesMap();
-        if (attributes.containsKey(DatatableConstants.DATASOURCE_NAME_KEY)) {
-            return attributes.get(DatatableConstants.DATASOURCE_NAME_KEY);
-        }
-        return domainData.getDatasourceId(); // 默认返回数据源ID
-    }
-
-    // 从DomainData的属性中获取数据源类型
-    private String getDatasourceType(final Domaindata.DomainData domainData) {
-        final Map<String, String> attributes = domainData.getAttributesMap();
-        if (attributes.containsKey(DatatableConstants.DATASOURCE_TYPE_KEY)) {
-            return attributes.get(DatatableConstants.DATASOURCE_TYPE_KEY);
-        }
-        return DatatableConstants.DEFAULT_DATASOURCE_TYPE; // 默认返回LOCAL类型
-    }
-
-    /**
-     * 构建数据表列结构
-     * @param columns 列定义列表
-     * @return 表列结构列表
-     */
-    private List<DatatableDTO.TableColumnDTO> buildSchemaColumns(final List<Common.DataColumn> columns) {
-        if (CollectionUtils.isEmpty(columns)) {
-            return Collections.emptyList();
-        }
-        
-        final List<DatatableDTO.TableColumnDTO> schema = new ArrayList<>();
-        for (final Common.DataColumn col : columns) {
-            final DatatableDTO.TableColumnDTO columnDTO = DatatableDTO.TableColumnDTO.builder()
-                .colName(col.getName())
-                .colType(col.getType())
-                .colComment(col.getComment())
-                .build();
-            schema.add(columnDTO);
-        }
-        
-        return schema;
-    }
-
     /**
      * 获取PSI任务及配置信息
      * @param jobId 任务ID
      * @return 包含任务和配置的信息对象
      */
-    private PsiJobInfo getPsiJobInfo(final String jobId) {
-        // 获取任务信息（配置已合并到任务中）
+    private PsiJobInfo getPsiJobInfo(final String jobId, final String projectId) {
         final Optional<PsiProjectJobDO> jobOptional = psiProjectJobRepository.findById(
-            new PsiProjectJobDO.UPK(jobId, DatatableConstants.PSI_PROJECT_ID)
+            new PsiProjectJobDO.UPK(jobId, projectId)
         );
         
         if (jobOptional.isEmpty()) {
@@ -1300,9 +1263,7 @@ public class PsiJobServiceImpl implements PsiJobService {
     private void checkCancelPermission(final String requestNodeId, final PsiJobInfo jobInfo) {
         final String initiatorNodeId = jobInfo.getJob().getInitiatorNodeId();
         
-        if (!requestNodeId.equals(initiatorNodeId)) {
-            LOGGER.warn("节点[{}]无权取消任务[{}]，只有发起方[{}]才能取消", 
-                    requestNodeId, jobInfo.getJob().getUpk().getJobId(), initiatorNodeId);
+        if (!!requestNodeId.equals(initiatorNodeId) && !requestNodeId.equals("kuscia-system")) {
             throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "只有任务发起方才能取消任务");
         }
     }
@@ -1387,33 +1348,6 @@ public class PsiJobServiceImpl implements PsiJobService {
         }
         
         throw (SecretpadException) e;
-    }
-
-    /**
-     * 检查发起方权限
-     * @param requestNodeId 请求节点ID
-     * @param jobInfo 任务信息
-     */
-    private void checkInitiatorPermission(final String requestNodeId, final PsiJobInfo jobInfo) {
-        final String initiatorNodeId = jobInfo.getJob().getInitiatorNodeId();
-        
-        // 根据部署模式判断权限
-        if (!hasJobOperationPermission(requestNodeId, initiatorNodeId)) {
-            LOGGER.warn("节点[{}]无权操作任务[{}]，发起方[{}]，平台类型[{}]", 
-                    requestNodeId, jobInfo.getJob().getUpk().getJobId(), initiatorNodeId, envService.getPlatformType());
-            throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "无权操作该任务");
-        }
-    }
-    
-    /**
-     * Check if current node has job operation permission based on deployment mode
-     * @param requestNodeId requesting node ID
-     * @param initiatorNodeId job initiator node ID
-     * @return true if has permission, false otherwise
-     */
-    private boolean hasJobOperationPermission(final String requestNodeId, final String initiatorNodeId) {
-        PlatformTypeEnum platformTypeEnum = PlatformTypeEnum.valueOf(platformType);
-        return DeploymentModeUtils.hasJobOperationPermission(platformTypeEnum, requestNodeId, initiatorNodeId);
     }
 
     /**
@@ -1603,15 +1537,8 @@ public class PsiJobServiceImpl implements PsiJobService {
             );
         }
     }
-    
-    /**
-     * 根据部署模式处理PSI任务状态变更的同步
-     */
-    private void handlePsiJobStatusSync(final PsiProjectJobDO psiJob, final String operation) {
-        // 任务状态变更同步由JPA框架的EntityChangeListener自动处理
-        // PsiProjectJobDO已在data.sync配置中，会自动通过CenterDataSyncProducerTemplate进行同步
-        // 不需要手动调用投票同步机制
-        LOGGER.debug("PSI任务状态变更将自动同步: jobId={}, operation={}, platformType={}", 
-                psiJob.getUpk().getJobId(), operation, envService.getPlatformType());
+
+    private boolean hasNodePermission(final String nodeId, final PsiProjectJobDO job) {
+        return job.getInitiatorNodeId().equals(nodeId) || "kuscia-system".equals(nodeId);
     }
 }

@@ -85,4 +85,40 @@ public interface FiProjectJobService {
      * @return 任务详细日志
      */
     JobDetailLogVO getJobDetailLog(GetJobDetailLogRequest request);
-} 
+
+    /**
+     * Handle job status notification from edge node
+     *
+     * @param request status notification request
+     * @return status notification response
+     */
+    FiJobStatusNotificationResponse handleStatusNotification(FiJobStatusNotificationRequest request);
+
+    /**
+     * Execute remote prediction on edge node (called by center node)
+     *
+     * @param request execute prediction request
+     */
+    void executeRemotePrediction(FiExecutePredictionRequest request);
+
+    /**
+     * Stop FI job
+     *
+     * @param request stop job request
+     */
+    void stopFiJob(StopFiJobRequest request);
+
+    /**
+     * Restart FI job
+     *
+     * @param request restart job request
+     */
+    void restartFiJob(RestartFiJobRequest request);
+
+    /**
+     * Rerun FI job with parameter tuning
+     *
+     * @param request rerun job request with same parameters as create job
+     */
+    void rerunFiJob(CreateFiProjectJobRequest request);
+}

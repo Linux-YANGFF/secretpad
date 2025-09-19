@@ -11,6 +11,7 @@ import org.secretflow.secretpad.persistence.entity.ProjectDO;
 import org.secretflow.secretpad.persistence.entity.ProjectModelPackDO;
 import org.secretflow.secretpad.persistence.entity.PsiProjectJobDO;
 import org.secretflow.secretpad.persistence.entity.VoteRequestDO;
+import org.secretflow.secretpad.persistence.entity.ProjectModelServingDO;
 import org.secretflow.secretpad.persistence.repository.CommonProjectApprovalConfigRepository;
 import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
 import org.secretflow.secretpad.persistence.repository.InstRepository;
@@ -19,6 +20,7 @@ import org.secretflow.secretpad.persistence.repository.ProjectModelPackRepositor
 import org.secretflow.secretpad.persistence.repository.ProjectRepository;
 import org.secretflow.secretpad.persistence.repository.PsiProjectJobRepository;
 import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
+import org.secretflow.secretpad.persistence.repository.ProjectModelServiceRepository;
 import org.secretflow.secretpad.service.PrivacyComputingService;
 import org.secretflow.secretpad.service.model.privacy.PrivacyComputingTaskDetailRequest;
 import org.secretflow.secretpad.service.model.privacy.PrivacyComputingTaskDetailVO;
@@ -51,6 +53,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
@@ -317,6 +320,9 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
     
     @Autowired
     private ProjectModelPackRepository projectModelPackRepository;
+    
+    @Autowired
+    private ProjectModelServiceRepository projectModelServiceRepository;
     
     @Value("${secretpad.node-id:}")
     private String localNodeId;
@@ -672,7 +678,7 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
         String partnerNodeId = psiJob.getPartnerNodeId();
         
         // 使用通用方法构建parties信息
-        PartiesInfo partiesInfo = buildPartiesInfo(psiJob.getParties(), psiJob.getUpk().getJobId(), "PSI");
+        PartiesInfo partiesInfo = buildPartiesInfo(psiJob.getParties(), psiJob.getUpk().getJobId(), PSI_TASK_TYPE);
         
         // 保持向后兼容性 - 根据节点ID分配initiatorDtName和partnerDtName
         String initiatorDtName = EMPTY_STRING;
@@ -911,7 +917,7 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
             partiesInfo.setDatatableNameMap(datatableNameMap);
             
             // Build node and institution mappings
-            List<String> nodeIds = new ArrayList<>(partiesMap.keySet());
+            List<String> nodeIds = new ArrayList<>(partiesMap.keySet()); 
             Map<String, NodeDO> nodeMap = buildNodeMap(nodeIds);
             Map<String, InstDO> instMap = buildInstMap(nodeMap.values());
             
@@ -929,18 +935,41 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
     }
     
     /**
-     * Parse parties JSON string to map
+     * Parse parties JSON string to map, supporting both PSI and FI formats
+     * PSI format: {"nodeId": "datatableId"}
+     * FI format: [{"nodeId": "node1", "tableId": "table1", ...}, ...]
      * 
      * @param partiesJson JSON string to parse
      * @return parsed parties map
      * @throws JsonProcessingException if JSON parsing fails
      */
     private Map<String, Object> parsePartiesJson(String partiesJson) throws JsonProcessingException {
-        return objectMapper.readValue(partiesJson, new TypeReference<Map<String, Object>>() {});
+        JsonNode jsonNode = objectMapper.readTree(partiesJson);
+        
+        if (jsonNode.isArray()) {
+            // FI format: convert array to map
+            Map<String, Object> partiesMap = new HashMap<>();
+            for (JsonNode partyNode : jsonNode) {
+                if (partyNode.has("nodeId") && partyNode.has("tableId")) {
+                    String nodeId = partyNode.get("nodeId").asText();
+                    String tableId = partyNode.get("tableId").asText();
+                    partiesMap.put(nodeId, tableId);
+                }
+            }
+            return partiesMap;
+        } else if (jsonNode.isObject()) {
+            // PSI format: direct map parsing
+            return objectMapper.readValue(partiesJson, new TypeReference<Map<String, Object>>() {});
+        } else {
+            throw new JsonProcessingException("Invalid parties JSON format: expected array or object") {};
+        }
     }
     
     /**
      * Extract node datatable IDs from parties map
+     * Supports both PSI and FI formats:
+     * - PSI format: {"nodeId": "datatableId"}
+     * - FI format: {"nodeId": "tableId"} (converted from array format)
      * 
      * @param partiesMap parties configuration map
      * @return list of node datatable IDs
@@ -953,11 +982,11 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
             Object nodeData = entry.getValue();
             
             if (nodeData instanceof String) {
-                // PSI format: {"nodeId": "datatableId"}
+                // Both PSI and FI formats: {"nodeId": "datatableId/tableId"}
                 String datatableId = (String) nodeData;
                 nodeDatatableIds.add(DatatableDTO.NodeDatatableId.from(nodeId, datatableId));
             } else if (nodeData instanceof Map) {
-                // FI format: {"nodeId": {"datatables": [...]}}
+                // Legacy FI format: {"nodeId": {"datatables": [...]}}
                 extractFiDatatableIds(nodeId, (Map<String, Object>) nodeData, nodeDatatableIds);
             }
         }
@@ -1407,9 +1436,16 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
             FiModelServingInfo modelServingInfo, List<String> receiverParties) {
         // 获取源项目名称
         String sourceProjectName = getSourceProjectName(fiJob.getSourceProjectId());
-        
+
         // 构建domainDataId
         String domainDataId = FI_DOMAIN_DATA_PREFIX + jobId + DOMAIN_DATA_SUFFIX;
+        
+        // 获取 servingInputConfig
+        String servingInputConfig = EMPTY_STRING;
+        Optional<ProjectModelServingDO> servingOpt = projectModelServiceRepository.findById(jobId);
+        if (servingOpt.isPresent()) {
+            servingInputConfig = formatJsonString(servingOpt.get().getServingInputConfig());
+        }
         
         return new TaskDetailBuilder()
                 .jobId(jobId)
@@ -1424,12 +1460,12 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
                 .sourceProjectName(sourceProjectName)
                 .modelId(fiJob.getModelId())
                 .resultColumns(fiJob.getResultColumns())
-                .partyConfig(EMPTY_STRING)
+                .partyConfig(fiJob.getPartyConfigs())
                 .modelName(EMPTY_STRING)
                 .modelStats(0)
                 .servingId(jobId)
-                .servingInputConfig(EMPTY_STRING)
-                .projectId(EMPTY_STRING)
+                .servingInputConfig(servingInputConfig)
+                .projectId(fiJob.getProjectId())
                 .domainDataId(domainDataId)
                 .partyEndpoints(new ArrayList<>())
                 .receiverParties(receiverParties)
@@ -1441,5 +1477,44 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
                 .servingInfo(modelServingInfo.getServingInfoMap())
                 .parties(datatableInfo.getParties())
                 .build();
+    }
+
+    private Map<String, ProjectModelServingDO> getServingInfoMap(List<FiProjectJobDO> jobs) {
+
+        Set<String> servingIdsToFetch = new HashSet<>();
+        
+        for (FiProjectJobDO job : jobs) {
+            servingIdsToFetch.add(job.getUpk().getJobId());
+        }
+        
+        Map<String, ProjectModelServingDO> servingMap = new HashMap<>();
+        if (!servingIdsToFetch.isEmpty()) {
+            for (String servingId : servingIdsToFetch) {
+                projectModelServiceRepository.findById(servingId)
+                    .ifPresent(serving -> servingMap.put(servingId, serving));
+            }
+        }
+        
+        return servingMap;
+    }
+
+    /**
+     * Format JSON string by removing newlines and extra spaces
+     * 
+     * @param jsonStr original JSON string
+     * @return formatted JSON string
+     */
+    private static String formatJsonString(String jsonStr) {
+        if (StringUtils.isEmpty(jsonStr)) {
+            return "";
+        }
+        String result = jsonStr.replace("\n", "");
+        result = result.replaceAll("\\s+(?=([^\"]*\"[^\"]*\")*[^\"]*$)", " ");
+        result = result.replaceAll(":\\s+", ":");
+        result = result.replaceAll(",\\s+", ",");
+        result = result.replaceAll("\\{\\s+", "{").replaceAll("\\s+\\}", "}");
+        result = result.replaceAll("\\[\\s+", "[").replaceAll("\\s+\\]", "]");
+        
+        return result;
     }
 }
