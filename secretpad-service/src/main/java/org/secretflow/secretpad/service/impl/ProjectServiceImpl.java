@@ -17,6 +17,7 @@
 package org.secretflow.secretpad.service.impl;
 
 import org.secretflow.secretpad.common.constant.DatabaseConstants;
+import org.secretflow.secretpad.common.constant.DomainDataConstants;
 import org.secretflow.secretpad.common.constant.DomainDatasourceConstants;
 import org.secretflow.secretpad.common.constant.ProjectConstants;
 import org.secretflow.secretpad.common.enums.DataTableTypeEnum;
@@ -529,12 +530,14 @@ public class ProjectServiceImpl implements ProjectService {
             final ProjectFeatureTableDO projectFeatureTableDO = openProjectFeatureTable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
             final FeatureTableDO featureTableDO = openFeatureTable(request.getNodeId(), request.getDatatableId());
             return new ProjectDatatableVO(projectFeatureTableDO.getUpk().getFeatureTableId(), featureTableDO.getFeatureTableName(),
-                    projectFeatureTableDO.getTableConfig().stream().map(TableColumnConfigVO::from).collect(Collectors.toList()));
+                    projectFeatureTableDO.getTableConfig().stream().map(TableColumnConfigVO::from).collect(Collectors.toList()),
+                    DomainDataConstants.HTTP_DATATABLE_TYPE, projectFeatureTableDO.getUpk().getDatasourceId(), featureTableDO.getDesc(), featureTableDO.getUrl());
         }
         final ProjectDatatableDO projectDatatable = openProjectDatatable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
         final DatatableDTO datatableDto = openDatatable(request.getNodeId(), request.getDatatableId(), request.getProjectId());
         return new ProjectDatatableVO(datatableDto.getDatatableId(), datatableDto.getDatatableName(),
-                projectDatatable.getTableConfig().stream().map(TableColumnConfigVO::from).collect(Collectors.toList()));
+                projectDatatable.getTableConfig().stream().map(TableColumnConfigVO::from).collect(Collectors.toList()),
+                datatableDto.getDatasourceType(), datatableDto.getDatasourceId(), datatableDto.getDatasourceName(), datatableDto.getRelativeUri());
     }
 
     @Override

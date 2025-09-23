@@ -466,18 +466,15 @@ public class PsiJobServiceImpl implements PsiJobService {
         
         // 检查任务状态是否可停止
         checkJobStopStatus(jobInfo.getJob());
-        if (!jobInfo.getJob().getInitiatorNodeId().equals(request.getNodeId()) && !request.getNodeId().equals("kuscia-system")) {
-            throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "只有任务发起方才能重启任务");
-        }
+        checkCancelPermission(request.getNodeId(), jobInfo);
         
         try {
             // 调用Kuscia API停止任务
             stopKusciaJob(jobId);
             
             // 更新任务状态为已停止
-            updateJobStatusToStopped(jobInfo.getJob());
-            final PsiProjectJobDO projectJobDO = psiProjectJobRepository.findByJobId(jobId).orElseThrow(() -> SecretpadException.of(JobErrorCode.PROJECT_JOB_NOT_EXISTS, "任务不存在: " + jobId));
-            final String jobName = projectJobDO.getName();
+            // updateJobStatusToStopped(jobInfo.getJob());
+            final String jobName = jobInfo.getJob().getName();
             
             // 记录管理日志
             externalLogService.adminLog(
@@ -509,9 +506,7 @@ public class PsiJobServiceImpl implements PsiJobService {
         
         // 检查任务状态是否可继续
         checkJobRestartStatus(jobInfo.getJob());
-        if (!jobInfo.getJob().getInitiatorNodeId().equals(request.getNodeId()) && !request.getNodeId().equals("kuscia-system")) {
-            throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "只有任务发起方才能重启任务");
-        }
+        checkCancelPermission(request.getNodeId(), jobInfo);
         
         try {
             restartKusciaJob(jobId);
@@ -785,9 +780,16 @@ public class PsiJobServiceImpl implements PsiJobService {
         }
         
         // 校验接收方信息
-        final List<String> originalReceiverParties = Arrays.asList(jobDO.getReceiverParties().split(","));
-        final List<String> requestReceiverParties = request.getReceiverParties();
+        List<String> originalReceiverParties;
+        try {
+            originalReceiverParties = objectMapper.readValue(jobDO.getReceiverParties(), 
+                    objectMapper.getTypeFactory().constructCollectionType(List.class, String.class));
+        } catch (Exception e) {
+            LOGGER.error("Failed to parse receiver parties JSON from database: {}", jobDO.getReceiverParties(), e);
+            throw SecretpadException.of(JobErrorCode.JOB_OPERATION_ERROR, "接收方信息解析失败");
+        }
         
+        final List<String> requestReceiverParties = request.getReceiverParties();
         if (!Objects.equals(new HashSet<>(originalReceiverParties), new HashSet<>(requestReceiverParties))) {
             throw SecretpadException.of(JobErrorCode.JOB_OPERATION_ERROR, "接收方信息不能修改");
         }

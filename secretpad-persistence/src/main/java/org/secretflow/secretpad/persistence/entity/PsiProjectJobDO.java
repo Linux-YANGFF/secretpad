@@ -103,7 +103,6 @@ public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
     public boolean isFinished() {
         return CommonJobStatusEnum.SUCCEED.name().equals(this.status) || 
                CommonJobStatusEnum.STOPPED.name().equals(this.status) ||
-               CommonJobStatusEnum.FAILED.name().equals(this.status) ||
                CommonJobStatusEnum.CANCELED.name().equals(this.status);
     }
     

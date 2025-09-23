@@ -117,14 +117,6 @@ public class PsiJobSyncProcessor {
         }
         
         final PsiProjectJobDO psiJob = psiJobOptional.get();
-        
-        // 检查任务是否已经处于终态，避免重复处理
-        if (CommonJobStatusEnum.SUCCEED.name().equals(psiJob.getStatus()) 
-                || CommonJobStatusEnum.FAILED.name().equals(psiJob.getStatus())) {
-            log.info("PSI任务已处于终态，跳过更新: jobId={}, currentStatus={}", jobId, psiJob.getStatus());
-            return true;
-        }
-        
         // 根据部署模式检查是否应该处理状态更新
         if (!shouldProcessJobStatusUpdate(nodeId, psiJob.getInitiatorNodeId())) {
             log.debug("当前节点无需处理状态更新: jobId={}, initiator={}, currentNode={}", 
@@ -255,14 +247,12 @@ public class PsiJobSyncProcessor {
      */
     private void handleModifiedPsiEvent(final Job.WatchJobEventResponse response) {
         final Job.JobStatusDetail kusciaJobStatus = response.getObject().getStatus();
-        final String jobId = response.getObject().getJobId();
-        final String kusciaStatus = kusciaJobStatus.getState();
-        final String newStatus = mapKusciaStatusToPsiStatus(kusciaStatus);
+        final String jobId = response.getObject().getJobId();;
+        String newStatus = mapKusciaStatusToPsiStatus(kusciaJobStatus.getState());
         
         log.info("处理PSI任务状态更新: jobId={}, kusciaStatus={}, mappedStatus={}", 
-                jobId, kusciaStatus, newStatus);
+                jobId, kusciaJobStatus.getState(), newStatus);
         
-        // 查询PSI任务信息
         final Optional<PsiProjectJobDO> psiJobOpt = psiProjectJobRepository.findByJobId(jobId);
         if (psiJobOpt.isEmpty()) {
             log.warn("找不到PSI任务记录: jobId={}", jobId);
@@ -271,31 +261,36 @@ public class PsiJobSyncProcessor {
         
         final PsiProjectJobDO psiJob = psiJobOpt.get();
         final String oldStatus = psiJob.getStatus();
-        
-        // 获取任务结束时间
         final boolean hasEndTime = !Strings.isNullOrEmpty(kusciaJobStatus.getEndTime());
         
+        // Check if job is actually stopped when Kuscia returns Failed status
+        if (CommonJobStatusEnum.FAILED.name().equals(newStatus) && isJobStopped(kusciaJobStatus, psiJob.getInitiatorNodeId())) {
+            newStatus = CommonJobStatusEnum.STOPPED.name();
+            log.info("Job status corrected from FAILED to STOPPED based on stage_status_list: jobId={}", jobId);
+        }
+
+        if (oldStatus.equals(newStatus)) {
+            log.info("PSI status not change: jobId={}, oldStatus={}, newStatus={}", jobId, oldStatus, newStatus);
+            return;
+        }
+        
         // 发布状态变更事件 - 仅在有结束时间时发布终态事件
-        if ((CommonJobStatusEnum.SUCCEED.name().equals(newStatus) || 
-            CommonJobStatusEnum.FAILED.name().equals(newStatus)) && 
-            hasEndTime) {
-            // 更新状态
+        if (psiIsFinished(newStatus) && hasEndTime) {
+
             psiJob.setStatus(newStatus);
             psiJob.setFinishedTime(LocalDateTime.now());
-            // 如果任务失败，获取错误信息
+
             String errMsg = "";
             if (CommonJobStatusEnum.FAILED.name().equals(newStatus)) {
                 errMsg = extractTaskErrorMessage(kusciaJobStatus);
                 psiJob.setErrMsg(errMsg);
             }
 
-            // 发布任务状态变更事件
             final PsiProjectJobDO.StatusChangeEvent event = 
                     new PsiProjectJobDO.StatusChangeEvent(psiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
             eventPublisher.publishEvent(event);
             psiProjectJobRepository.save(psiJob);
 
-            // 保存项目结果到数据库 - 仅在成功时保存
             if (CommonJobStatusEnum.SUCCEED.name().equals(newStatus) && 
                 !PlatformTypeEnum.EDGE.equals(PlatformTypeEnum.valueOf(platformType))) {
                 saveProjectResultForPsiJob(psiJob);
@@ -315,7 +310,7 @@ public class PsiJobSyncProcessor {
         final String kusciaStatus = kusciaJobStatus.getState();
         
         // 将Kuscia状态映射为FI PSI状态
-        final String newStatus = mapKusciaStatusToFiPsiStatus(kusciaStatus);
+        String newStatus = mapKusciaStatusToFiPsiStatus(kusciaStatus);
         
         log.info("处理联合预测PSI阶段状态更新: jobId={}, kusciaStatus={}, mappedStatus={}", 
                 jobId, kusciaStatus, newStatus);
@@ -333,10 +328,19 @@ public class PsiJobSyncProcessor {
         // 获取任务结束时间
         final boolean hasEndTime = !Strings.isNullOrEmpty(kusciaJobStatus.getEndTime());
         
+        // Check if job is actually stopped when Kuscia returns Failed status
+        if (CommonJobStatusEnum.FAILED.name().equals(newStatus) && isJobStopped(kusciaJobStatus, fiJob.getInitiatorNodeIdFromParties())) {
+            newStatus = CommonJobStatusEnum.STOPPED.name();
+            log.info("FI PSI job status corrected from FAILED to STOPPED based on stage_status_list: jobId={}", jobId);
+        }
+        
+        if (oldStatus.equals(newStatus)) {
+            log.info("FI PSI status not change: jobId={}, oldStatus={}, newStatus={}", jobId, oldStatus, newStatus);
+            return;
+        }
+        
         // 如果是终态（成功=FI_PSI_COMPLETED或失败）且有结束时间，则更新状态
-        if ((CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(newStatus) || 
-             CommonJobStatusEnum.FAILED.name().equals(newStatus)) || 
-             CommonJobStatusEnum.STOPPED.name().equals(newStatus) && hasEndTime) {
+        if (fiIsFinished(newStatus) && hasEndTime) {
             // 更新状态
             fiJob.setStatus(newStatus);
             fiJob.setFinishedTime(LocalDateTime.now());
@@ -366,6 +370,18 @@ public class PsiJobSyncProcessor {
         }
     }
 
+    private boolean psiIsFinished(final String status) {
+        return CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(status) ||
+               CommonJobStatusEnum.FAILED.name().equals(status) ||
+               CommonJobStatusEnum.STOPPED.name().equals(status);
+    }
+
+    private boolean fiIsFinished(final String status) {
+        return CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(status) ||
+               CommonJobStatusEnum.FAILED.name().equals(status) ||
+               CommonJobStatusEnum.STOPPED.name().equals(status);
+    }
+
     /**
      * 提取任务级别的错误信息 - 用于数据库存储
      */
@@ -380,16 +396,14 @@ public class PsiJobSyncProcessor {
         // 如果没有任务级别错误信息，回退到顶层错误信息
         return status.getErrMsg();
     }
+
     
     /**
      * 提取详细的参与方错误信息 - 用于日志记录
      */
     private String extractDetailedErrorMessage(final Job.JobStatusDetail status) {
-        // 1. 先尝试获取参与方错误信息（本方节点）
         if (status.getTasksCount() > 0) {
             final Job.TaskStatus taskStatus = status.getTasks(0);
-            
-            // 遍历所有参与方，查找有错误信息的参与方
             for (int i = 0; i < taskStatus.getPartiesCount(); i++) {
                 final Job.PartyStatus partyStatus = taskStatus.getParties(i);
                 if (!Strings.isNullOrEmpty(partyStatus.getErrMsg())) {
@@ -397,14 +411,11 @@ public class PsiJobSyncProcessor {
                     return partyStatus.getErrMsg();
                 }
             }
-            
-            // 如果没有找到参与方错误，则使用任务级错误
             if (!Strings.isNullOrEmpty(taskStatus.getErrMsg())) {
                 return taskStatus.getErrMsg();
             }
         }
         
-        // 如果以上都没有错误信息，使用顶层错误
         return status.getErrMsg();
     }
     
@@ -453,6 +464,42 @@ public class PsiJobSyncProcessor {
         }
     }
     
+    /**
+     * Check if the job is actually stopped based on stage_status_list from Kuscia
+     * When Kuscia returns Failed status but stage_status_list shows JobStopStageSucceeded for initiator,
+     * it means the job was stopped rather than failed
+     * 
+     * @param kusciaJobStatus Kuscia job status detail
+     * @param initiatorNodeId initiator node ID
+     * @return true if job is stopped, false otherwise
+     */
+    private boolean isJobStopped(final Job.JobStatusDetail kusciaJobStatus, final String initiatorNodeId) {
+        if (kusciaJobStatus == null || Strings.isNullOrEmpty(initiatorNodeId)) {
+            return false;
+        }
+        
+        // Check if Kuscia status is Failed first
+        if (!"Failed".equals(kusciaJobStatus.getState())) {
+            return false;
+        }
+        
+        // Check stage_status_list for initiator node
+        List<Job.PartyStageStatus> stageStatusList = kusciaJobStatus.getStageStatusListList();
+        if (stageStatusList == null || stageStatusList.isEmpty()) {
+            return false;
+        }
+        
+        // Find initiator node's stage status
+        for (Job.PartyStageStatus partyStageStatus : stageStatusList) {
+            if (initiatorNodeId.equals(partyStageStatus.getDomainId())) {
+                // If initiator's stage status is JobStopStageSucceeded, it means job was stopped
+                return "JobStopStageSucceeded".equals(partyStageStatus.getState());
+            }
+        }
+        
+        return false;
+    }
+
     /**
      * 根据部署模式判断是否应该处理任务状态更新
      * @param currentNodeId 当前节点ID

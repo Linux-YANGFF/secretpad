@@ -297,7 +297,6 @@ public class JobManager extends AbstractJobManager {
         Optional<PsiProjectJobDO> psiProjectJobOpt = psiProjectJobRepository.findByJobId(it.getObject().getJobId());
         if (psiProjectJobOpt.isPresent()) {
             PsiProjectJobDO psiJob = psiProjectJobOpt.get();
-            // 检查任务是否处于终态
             if (psiJob.isFinished()) {
                 LOGGER.info("psi job exist and already finished: jobId={}", it.getObject().getJobId());
                 return;
@@ -307,7 +306,6 @@ public class JobManager extends AbstractJobManager {
         Optional<FiProjectJobDO> fiProjectJobOpt = fiProjectJobRepository.findByJobId(it.getObject().getJobId());
         if (fiProjectJobOpt.isPresent()) {
             FiProjectJobDO fiJob = fiProjectJobOpt.get();
-            // 检查任务是否处于终态
             if (fiJob.isFinished()) {
                 LOGGER.info("fi-psi job exist and already finished: jobId={}", it.getObject().getJobId());
                 return;

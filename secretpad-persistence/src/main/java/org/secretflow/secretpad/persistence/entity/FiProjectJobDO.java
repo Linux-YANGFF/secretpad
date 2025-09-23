@@ -99,11 +99,10 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
     
     public boolean isFinished() {
         return CommonJobStatusEnum.SUCCEED.name().equals(this.status) || 
-               CommonJobStatusEnum.STOPPED.name().equals(this.status) ||
                CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(this.status) ||
                CommonJobStatusEnum.FI_SERVING_READY.name().equals(this.status) ||
-               CommonJobStatusEnum.CANCELED.name().equals(this.status) ||
-               CommonJobStatusEnum.FAILED.name().equals(this.status);
+               CommonJobStatusEnum.STOPPED.name().equals(this.status) ||
+               CommonJobStatusEnum.CANCELED.name().equals(this.status);
     }
 
     @Override
