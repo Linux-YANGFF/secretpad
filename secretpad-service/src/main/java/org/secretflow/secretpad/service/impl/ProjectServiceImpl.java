@@ -17,6 +17,7 @@
 package org.secretflow.secretpad.service.impl;
 
 import org.secretflow.secretpad.common.constant.DatabaseConstants;
+import org.secretflow.secretpad.common.constant.DomainDataConstants;
 import org.secretflow.secretpad.common.constant.DomainDatasourceConstants;
 import org.secretflow.secretpad.common.constant.ProjectConstants;
 import org.secretflow.secretpad.common.enums.DataTableTypeEnum;
@@ -182,6 +183,10 @@ public class ProjectServiceImpl implements ProjectService {
     private ProjectScheduleJobRepository projectScheduleJobRepository;
     @Autowired
     private ExternalLogService externalLogService;
+    @Autowired
+    private FiProjectJobRepository fiProjectJobRepository;
+    @Autowired
+    private PsiProjectJobRepository psiProjectJobRepository;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -245,8 +250,24 @@ public class ProjectServiceImpl implements ProjectService {
         return projects.stream().map(projectDO -> {
             final List<ProjectNodeProjection> pnps =
                     projectNodeRepository.findProjectionByProjectId(projectDO.getProjectId());
-            final Integer graphCount = projectGraphDORepository.countByProjectId(projectDO.getProjectId());
-            final Integer jobCount = projectJobRepository.countByProjectId(projectDO.getProjectId());
+            
+            Integer graphCount;
+            Integer jobCount;
+            
+            // 针对PRIVACY_COMPUTING项目类型的特殊处理
+            if (ProjectType.PRIVACY_COMPUTING.equals(projectDO.getProjectTypeEnum())) {
+                // PRIVACY_COMPUTING项目的graphCount固定为0
+                graphCount = 0;
+                // jobCount需要查询fi_project_job和psi_project_job表的任务数量总和
+                Integer fiJobCount = fiProjectJobRepository.countByProjectId(projectDO.getProjectId());
+                Integer psiJobCount = psiProjectJobRepository.countByProjectId(projectDO.getProjectId());
+                jobCount = (fiJobCount != null ? fiJobCount : 0) + (psiJobCount != null ? psiJobCount : 0);
+            } else {
+                // 其他项目类型保持原有逻辑
+                graphCount = projectGraphDORepository.countByProjectId(projectDO.getProjectId());
+                jobCount = projectJobRepository.countByProjectId(projectDO.getProjectId());
+            }
+            
             return ProjectVO.builder().projectId(projectDO.getProjectId()).projectName(projectDO.getName())
                     .description(projectDO.getDescription()).computeMode(projectDO.getComputeMode())
                     .teeNodeId(ObjectUtils.isEmpty(projectDO.getProjectInfo()) ? null : projectDO.getProjectInfo().getTeeDomainId())
@@ -509,12 +530,14 @@ public class ProjectServiceImpl implements ProjectService {
             final ProjectFeatureTableDO projectFeatureTableDO = openProjectFeatureTable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
             final FeatureTableDO featureTableDO = openFeatureTable(request.getNodeId(), request.getDatatableId());
             return new ProjectDatatableVO(projectFeatureTableDO.getUpk().getFeatureTableId(), featureTableDO.getFeatureTableName(),
-                    projectFeatureTableDO.getTableConfig().stream().map(TableColumnConfigVO::from).collect(Collectors.toList()));
+                    projectFeatureTableDO.getTableConfig().stream().map(TableColumnConfigVO::from).collect(Collectors.toList()),
+                    DomainDataConstants.HTTP_DATATABLE_TYPE, projectFeatureTableDO.getUpk().getDatasourceId(), featureTableDO.getDesc(), featureTableDO.getUrl());
         }
         final ProjectDatatableDO projectDatatable = openProjectDatatable(request.getProjectId(), request.getNodeId(), request.getDatatableId());
         final DatatableDTO datatableDto = openDatatable(request.getNodeId(), request.getDatatableId(), request.getProjectId());
         return new ProjectDatatableVO(datatableDto.getDatatableId(), datatableDto.getDatatableName(),
-                projectDatatable.getTableConfig().stream().map(TableColumnConfigVO::from).collect(Collectors.toList()));
+                projectDatatable.getTableConfig().stream().map(TableColumnConfigVO::from).collect(Collectors.toList()),
+                datatableDto.getDatasourceType(), datatableDto.getDatasourceId(), datatableDto.getDatasourceName(), datatableDto.getRelativeUri());
     }
 
     @Override

@@ -21,7 +21,13 @@ public class RestartPsiJobRequest {
      */
     @NotBlank(message = "jobId不能为空")
     private String jobId;
-    
+
+    /**
+     * 项目ID
+     */
+    @NotBlank(message = "projectId不能为空")
+    private String projectId;
+
     /**
      * 操作节点ID
      */

@@ -49,10 +49,6 @@ public class JobSubmitHandler extends AbstractJobHandler {
     
     @Resource
     private FiProjectJobRepository fiProjectJobRepository;
-    
-
-    
-
 
     @Resource
     private ProjectJobLogService projectJobLogService;

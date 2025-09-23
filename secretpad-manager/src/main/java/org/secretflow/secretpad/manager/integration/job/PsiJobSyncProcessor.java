@@ -3,12 +3,16 @@ package org.secretflow.secretpad.manager.integration.job;
 import org.secretflow.secretpad.common.util.ProtoUtils;
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
 import org.secretflow.secretpad.persistence.entity.PsiProjectJobDO;
+import org.secretflow.secretpad.persistence.entity.ProjectResultDO;
 import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
 import org.secretflow.secretpad.persistence.repository.PsiProjectJobRepository;
+import org.secretflow.secretpad.persistence.repository.ProjectResultRepository;
 import org.secretflow.v1alpha1.kusciaapi.Job;
 import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
+import org.secretflow.secretpad.persistence.model.ResultKind;
 import org.secretflow.secretpad.common.util.DeploymentModeUtils;
 import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
+import org.secretflow.secretpad.common.util.JsonUtils;
 
 import com.google.common.base.Strings;
 import jakarta.annotation.Resource;
@@ -19,6 +23,7 @@ import org.springframework.beans.factory.annotation.Value;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.List;
 
 /**
  * PSI任务状态同步处理器
@@ -34,17 +39,16 @@ public class PsiJobSyncProcessor {
     @Resource
     private PsiProjectJobRepository psiProjectJobRepository;
     
-
+    @Resource
+    private ProjectResultRepository projectResultRepository;
     
     @Resource
     private FiProjectJobRepository fiProjectJobRepository;
     
-
-    
     @Resource
     private ApplicationEventPublisher eventPublisher;
     
-    @Value("${secretpad.platform-type:AUTONOMY}")
+    @Value("${secretpad.platform-type}")
     private String platformType;
     
     @Value("${secretpad.node-id:}")
@@ -113,14 +117,6 @@ public class PsiJobSyncProcessor {
         }
         
         final PsiProjectJobDO psiJob = psiJobOptional.get();
-        
-        // 检查任务是否已经处于终态，避免重复处理
-        if (CommonJobStatusEnum.SUCCEED.name().equals(psiJob.getStatus()) 
-                || CommonJobStatusEnum.FAILED.name().equals(psiJob.getStatus())) {
-            log.info("PSI任务已处于终态，跳过更新: jobId={}, currentStatus={}", jobId, psiJob.getStatus());
-            return true;
-        }
-        
         // 根据部署模式检查是否应该处理状态更新
         if (!shouldProcessJobStatusUpdate(nodeId, psiJob.getInitiatorNodeId())) {
             log.debug("当前节点无需处理状态更新: jobId={}, initiator={}, currentNode={}", 
@@ -156,25 +152,29 @@ public class PsiJobSyncProcessor {
         // 查找联合预测任务
         final Optional<FiProjectJobDO> fiJobOptional = fiProjectJobRepository.findByJobId(jobId);
         if (fiJobOptional.isEmpty()) {
-            log.debug("不是联合预测任务或任务不存在: jobId={}", jobId);
             return false;
         }
         
         final FiProjectJobDO fiJob = fiJobOptional.get();
         
-        // 检查任务是否已经处于终态，避免重复处理
-        // if (CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(fiJob.getStatus()) 
-        //         || CommonJobStatusEnum.FAILED.name().equals(fiJob.getStatus())) {
-        //     log.info("联合预测任务PSI阶段已处于终态，跳过更新: jobId={}, currentStatus={}", jobId, fiJob.getStatus());
-        //     return true;
-        // }
-        
-        // 检查当前节点是否为发起方，只有发起方才处理状态更新
+        // 检查是否应该处理状态更新
+        PlatformTypeEnum platformTypeEnum = PlatformTypeEnum.valueOf(platformType);
         String initiatorNodeId = fiJob.getInitiatorNodeIdFromParties();
-        if (!nodeId.equals(initiatorNodeId)) {
-            log.debug("当前节点不是发起方，跳过状态更新: jobId={}, initiator={}, currentNode={}", 
-                jobId, initiatorNodeId, nodeId);
-            return true;
+        
+        if (DeploymentModeUtils.isCentralized(platformTypeEnum)) {
+            // 中心化模式：中心节点处理所有任务状态更新
+            if (!DeploymentModeUtils.isCenter(platformTypeEnum) && !nodeId.equals(initiatorNodeId)) {
+                log.debug("边缘节点跳过状态更新: jobId={}, initiator={}, currentNode={}", 
+                    jobId, initiatorNodeId, nodeId);
+                return true;
+            }
+        } else {
+            // P2P模式：只有发起方处理状态更新
+            if (!nodeId.equals(initiatorNodeId)) {
+                log.debug("当前节点不是发起方，跳过状态更新: jobId={}, initiator={}, currentNode={}", 
+                    jobId, initiatorNodeId, nodeId);
+                return true;
+            }
         }
         
         log.info("处理联合预测任务PSI阶段状态更新: jobId={}, event={}", jobId, ProtoUtils.toJsonString(response));
@@ -224,7 +224,7 @@ public class PsiJobSyncProcessor {
      */
     private void handleDeletedFiPsiEvent(final FiProjectJobDO fiJob) {
         final String oldStatus = fiJob.getStatus();
-        final String newStatus = CommonJobStatusEnum.STOPPED.name();
+        final String newStatus = CommonJobStatusEnum.DELETED.name();
         
         // 发布状态变更事件
         if (!oldStatus.equals(newStatus)) {
@@ -247,14 +247,12 @@ public class PsiJobSyncProcessor {
      */
     private void handleModifiedPsiEvent(final Job.WatchJobEventResponse response) {
         final Job.JobStatusDetail kusciaJobStatus = response.getObject().getStatus();
-        final String jobId = response.getObject().getJobId();
-        final String kusciaStatus = kusciaJobStatus.getState();
-        final String newStatus = mapKusciaStatusToPsiStatus(kusciaStatus);
+        final String jobId = response.getObject().getJobId();;
+        String newStatus = mapKusciaStatusToPsiStatus(kusciaJobStatus.getState());
         
         log.info("处理PSI任务状态更新: jobId={}, kusciaStatus={}, mappedStatus={}", 
-                jobId, kusciaStatus, newStatus);
+                jobId, kusciaJobStatus.getState(), newStatus);
         
-        // 查询PSI任务信息
         final Optional<PsiProjectJobDO> psiJobOpt = psiProjectJobRepository.findByJobId(jobId);
         if (psiJobOpt.isEmpty()) {
             log.warn("找不到PSI任务记录: jobId={}", jobId);
@@ -263,31 +261,41 @@ public class PsiJobSyncProcessor {
         
         final PsiProjectJobDO psiJob = psiJobOpt.get();
         final String oldStatus = psiJob.getStatus();
-        
-        // 获取任务结束时间
         final boolean hasEndTime = !Strings.isNullOrEmpty(kusciaJobStatus.getEndTime());
         
+        // Check if job is actually stopped when Kuscia returns Failed status
+        if (CommonJobStatusEnum.FAILED.name().equals(newStatus) && isJobStopped(kusciaJobStatus, psiJob.getInitiatorNodeId())) {
+            newStatus = CommonJobStatusEnum.STOPPED.name();
+            log.info("Job status corrected from FAILED to STOPPED based on stage_status_list: jobId={}", jobId);
+        }
+
+        if (oldStatus.equals(newStatus)) {
+            log.info("PSI status not change: jobId={}, oldStatus={}, newStatus={}", jobId, oldStatus, newStatus);
+            return;
+        }
+        
         // 发布状态变更事件 - 仅在有结束时间时发布终态事件
-        if ((CommonJobStatusEnum.SUCCEED.name().equals(newStatus) || 
-            CommonJobStatusEnum.FAILED.name().equals(newStatus)) && 
-            hasEndTime) {
-            // 更新状态
+        if (psiIsFinished(newStatus) && hasEndTime) {
+
             psiJob.setStatus(newStatus);
             psiJob.setFinishedTime(LocalDateTime.now());
-            // 如果任务失败，获取错误信息
+
             String errMsg = "";
             if (CommonJobStatusEnum.FAILED.name().equals(newStatus)) {
                 errMsg = extractTaskErrorMessage(kusciaJobStatus);
                 psiJob.setErrMsg(errMsg);
             }
 
-            // 发布任务状态变更事件
             final PsiProjectJobDO.StatusChangeEvent event = 
                     new PsiProjectJobDO.StatusChangeEvent(psiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
             eventPublisher.publishEvent(event);
-            
             psiProjectJobRepository.save(psiJob);
-            
+
+            if (CommonJobStatusEnum.SUCCEED.name().equals(newStatus) && 
+                !PlatformTypeEnum.EDGE.equals(PlatformTypeEnum.valueOf(platformType))) {
+                saveProjectResultForPsiJob(psiJob);
+            }
+
             log.info("PSI任务状态已更新: jobId={}, fromStatus={}, toStatus={}", 
                 jobId, oldStatus, newStatus);
         } 
@@ -302,7 +310,7 @@ public class PsiJobSyncProcessor {
         final String kusciaStatus = kusciaJobStatus.getState();
         
         // 将Kuscia状态映射为FI PSI状态
-        final String newStatus = mapKusciaStatusToFiPsiStatus(kusciaStatus);
+        String newStatus = mapKusciaStatusToFiPsiStatus(kusciaStatus);
         
         log.info("处理联合预测PSI阶段状态更新: jobId={}, kusciaStatus={}, mappedStatus={}", 
                 jobId, kusciaStatus, newStatus);
@@ -320,9 +328,19 @@ public class PsiJobSyncProcessor {
         // 获取任务结束时间
         final boolean hasEndTime = !Strings.isNullOrEmpty(kusciaJobStatus.getEndTime());
         
+        // Check if job is actually stopped when Kuscia returns Failed status
+        if (CommonJobStatusEnum.FAILED.name().equals(newStatus) && isJobStopped(kusciaJobStatus, fiJob.getInitiatorNodeIdFromParties())) {
+            newStatus = CommonJobStatusEnum.STOPPED.name();
+            log.info("FI PSI job status corrected from FAILED to STOPPED based on stage_status_list: jobId={}", jobId);
+        }
+        
+        if (oldStatus.equals(newStatus)) {
+            log.info("FI PSI status not change: jobId={}, oldStatus={}, newStatus={}", jobId, oldStatus, newStatus);
+            return;
+        }
+        
         // 如果是终态（成功=FI_PSI_COMPLETED或失败）且有结束时间，则更新状态
-        if ((CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(newStatus) || 
-             CommonJobStatusEnum.FAILED.name().equals(newStatus)) && hasEndTime) {
+        if (fiIsFinished(newStatus) && hasEndTime) {
             // 更新状态
             fiJob.setStatus(newStatus);
             fiJob.setFinishedTime(LocalDateTime.now());
@@ -343,7 +361,25 @@ public class PsiJobSyncProcessor {
             final FiProjectJobDO.StatusChangeEvent event = 
             new FiProjectJobDO.StatusChangeEvent(fiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
             eventPublisher.publishEvent(event);
+
+            // 保存项目结果到数据库 - 仅在成功时保存
+            if (CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(newStatus) && 
+                !PlatformTypeEnum.EDGE.equals(PlatformTypeEnum.valueOf(platformType))) {
+                saveProjectResultForFiPsiJob(fiJob);
+            }
         }
+    }
+
+    private boolean psiIsFinished(final String status) {
+        return CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(status) ||
+               CommonJobStatusEnum.FAILED.name().equals(status) ||
+               CommonJobStatusEnum.STOPPED.name().equals(status);
+    }
+
+    private boolean fiIsFinished(final String status) {
+        return CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(status) ||
+               CommonJobStatusEnum.FAILED.name().equals(status) ||
+               CommonJobStatusEnum.STOPPED.name().equals(status);
     }
 
     /**
@@ -360,16 +396,14 @@ public class PsiJobSyncProcessor {
         // 如果没有任务级别错误信息，回退到顶层错误信息
         return status.getErrMsg();
     }
+
     
     /**
      * 提取详细的参与方错误信息 - 用于日志记录
      */
     private String extractDetailedErrorMessage(final Job.JobStatusDetail status) {
-        // 1. 先尝试获取参与方错误信息（本方节点）
         if (status.getTasksCount() > 0) {
             final Job.TaskStatus taskStatus = status.getTasks(0);
-            
-            // 遍历所有参与方，查找有错误信息的参与方
             for (int i = 0; i < taskStatus.getPartiesCount(); i++) {
                 final Job.PartyStatus partyStatus = taskStatus.getParties(i);
                 if (!Strings.isNullOrEmpty(partyStatus.getErrMsg())) {
@@ -377,14 +411,11 @@ public class PsiJobSyncProcessor {
                     return partyStatus.getErrMsg();
                 }
             }
-            
-            // 如果没有找到参与方错误，则使用任务级错误
             if (!Strings.isNullOrEmpty(taskStatus.getErrMsg())) {
                 return taskStatus.getErrMsg();
             }
         }
         
-        // 如果以上都没有错误信息，使用顶层错误
         return status.getErrMsg();
     }
     
@@ -434,6 +465,42 @@ public class PsiJobSyncProcessor {
     }
     
     /**
+     * Check if the job is actually stopped based on stage_status_list from Kuscia
+     * When Kuscia returns Failed status but stage_status_list shows JobStopStageSucceeded for initiator,
+     * it means the job was stopped rather than failed
+     * 
+     * @param kusciaJobStatus Kuscia job status detail
+     * @param initiatorNodeId initiator node ID
+     * @return true if job is stopped, false otherwise
+     */
+    private boolean isJobStopped(final Job.JobStatusDetail kusciaJobStatus, final String initiatorNodeId) {
+        if (kusciaJobStatus == null || Strings.isNullOrEmpty(initiatorNodeId)) {
+            return false;
+        }
+        
+        // Check if Kuscia status is Failed first
+        if (!"Failed".equals(kusciaJobStatus.getState())) {
+            return false;
+        }
+        
+        // Check stage_status_list for initiator node
+        List<Job.PartyStageStatus> stageStatusList = kusciaJobStatus.getStageStatusListList();
+        if (stageStatusList == null || stageStatusList.isEmpty()) {
+            return false;
+        }
+        
+        // Find initiator node's stage status
+        for (Job.PartyStageStatus partyStageStatus : stageStatusList) {
+            if (initiatorNodeId.equals(partyStageStatus.getDomainId())) {
+                // If initiator's stage status is JobStopStageSucceeded, it means job was stopped
+                return "JobStopStageSucceeded".equals(partyStageStatus.getState());
+            }
+        }
+        
+        return false;
+    }
+
+    /**
      * 根据部署模式判断是否应该处理任务状态更新
      * @param currentNodeId 当前节点ID
      * @param initiatorNodeId 发起方节点ID
@@ -442,5 +509,114 @@ public class PsiJobSyncProcessor {
     private boolean shouldProcessJobStatusUpdate(final String currentNodeId, final String initiatorNodeId) {
         PlatformTypeEnum platformTypeEnum = PlatformTypeEnum.valueOf(platformType);
         return DeploymentModeUtils.shouldProcessJobStatusUpdate(platformTypeEnum, currentNodeId, initiatorNodeId);
+    }
+
+    /**
+     * Save project result for PSI job to database
+     * 
+     * @param psiJob PSI project job data object
+     */
+    private void saveProjectResultForPsiJob(PsiProjectJobDO psiJob) {
+        try {
+            // Get first output ID from sfOutputIds
+            String firstOutputId = getFirstOutputIdFromPsiJob(psiJob);
+            if (Strings.isNullOrEmpty(firstOutputId)) {
+                log.warn("No output ID found for PSI job: {}", psiJob.getUpk().getJobId());
+                return;
+            }
+
+            // Get node IDs from PSI job parties
+            List<String> nodeIds = psiJob.getNodeIds();
+            if (nodeIds == null || nodeIds.isEmpty()) {
+                log.warn("No node IDs found for PSI job: {}", psiJob.getUpk().getJobId());
+                return;
+            }
+
+            // Create and save ProjectResultDO for each party
+            for (String nodeId : nodeIds) {
+                ProjectResultDO resultDO = ProjectResultDO.builder()
+                        .upk(new ProjectResultDO.UPK(
+                                psiJob.getUpk().getProjectId(),
+                                ResultKind.FedTable,
+                                nodeId,
+                                firstOutputId))
+                        .taskId(psiJob.getUpk().getJobId())
+                        .jobId(psiJob.getUpk().getJobId())
+                        .build();
+                
+                projectResultRepository.save(resultDO);
+                log.info("Saved PSI project result for node: {}, datatableId: {}", nodeId, firstOutputId);
+            }
+        } catch (Exception e) {
+            log.error("Failed to save PSI project result for job: {}", psiJob.getUpk().getJobId(), e);
+        }
+    }
+
+    /**
+     * Get first output ID from PSI job
+     * 
+     * @param psiJob PSI project job
+     * @return first output ID or null if not found
+     */
+    private String getFirstOutputIdFromPsiJob(PsiProjectJobDO psiJob) {
+        String sfOutputIds = psiJob.getSfOutputIds();
+        if (sfOutputIds == null || sfOutputIds.trim().isEmpty()) {
+            log.warn("PSI job has no output IDs: jobId={}", psiJob.getUpk().getJobId());
+            return null;
+        }
+        
+        try {
+            List<String> outputIds = JsonUtils.toJavaList(sfOutputIds, String.class);
+            return outputIds.isEmpty() ? null : outputIds.get(0);
+        } catch (Exception e) {
+            log.error("Failed to parse PSI job output IDs: jobId={}, sfOutputIds={}", 
+                psiJob.getUpk().getJobId(), sfOutputIds, e);
+            return null;
+        }
+    }
+
+    /**
+     * Save project result for FI-PSI job to database
+     * 
+     * @param fiPsiJob FI-PSI project job data object
+     */
+    private void saveProjectResultForFiPsiJob(FiProjectJobDO fiPsiJob) {
+        try {
+            // Get initiator node ID from FI-PSI job
+            String initiatorNodeId = fiPsiJob.getInitiatorNodeIdFromParties();
+            if (Strings.isNullOrEmpty(initiatorNodeId)) {
+                log.warn("No initiator node ID found for FI-PSI job: {}", fiPsiJob.getUpk().getJobId());
+                return;
+            }
+
+            // Get all node IDs from FI-PSI job parties
+            List<String> nodeIds = fiPsiJob.getNodeIdsFromParties();
+            if (nodeIds == null || nodeIds.isEmpty()) {
+                log.warn("No node IDs found for FI-PSI job: {}", fiPsiJob.getUpk().getJobId());
+                return;
+            }
+
+            // Generate fixed datatableId: fi-psi-${initiatorNodeId}-${jobId}-output
+            String datatableId = String.format("fi-psi-%s-%s-output", 
+                    initiatorNodeId, fiPsiJob.getUpk().getJobId());
+
+            // Create and save ProjectResultDO for each party
+            for (String nodeId : nodeIds) {
+                ProjectResultDO resultDO = ProjectResultDO.builder()
+                        .upk(new ProjectResultDO.UPK(
+                                fiPsiJob.getUpk().getProjectId(),
+                                ResultKind.FedTable,
+                                nodeId,
+                                datatableId))
+                        .taskId(fiPsiJob.getUpk().getJobId())
+                        .jobId(fiPsiJob.getUpk().getJobId())
+                        .build();
+                
+                projectResultRepository.save(resultDO);
+                log.info("Saved FI-PSI project result for node: {}, datatableId: {}", nodeId, datatableId);
+            }
+        } catch (Exception e) {
+            log.error("Failed to save FI-PSI project result for job: {}", fiPsiJob.getUpk().getJobId(), e);
+        }
     }
 }

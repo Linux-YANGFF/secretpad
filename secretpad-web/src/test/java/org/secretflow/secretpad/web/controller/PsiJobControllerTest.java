@@ -356,7 +356,6 @@ class PsiJobControllerTest extends ControllerTest {
         assertResponse(() -> {
             GetPsiJobLogsRequest request = GetPsiJobLogsRequest.builder()
                 .jobId(TEST_JOB_ID)
-                .nodeId(TEST_NODE_ID)
                 .build();
             
             List<PsiJobLogVO> response = new ArrayList<>();
@@ -376,7 +375,6 @@ class PsiJobControllerTest extends ControllerTest {
         assertErrorCode(() -> {
             GetPsiJobLogsRequest request = GetPsiJobLogsRequest.builder()
                     .jobId("invalid-job-id")
-                    .nodeId(TEST_NODE_ID)
                     .build();
 
             Mockito.when(psiJobService.getPsiJobLogs(any(GetPsiJobLogsRequest.class)))

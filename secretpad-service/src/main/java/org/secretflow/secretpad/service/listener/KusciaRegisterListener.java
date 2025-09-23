@@ -31,9 +31,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationListener;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.support.DefaultSingletonBeanRegistry;
 import org.springframework.util.ResourceUtils;
 
 import java.io.File;
@@ -81,21 +84,55 @@ public class KusciaRegisterListener implements ApplicationListener<RegisterKusci
     public void onApplicationEvent(RegisterKusciaEvent event) {
         KusciaGrpcConfig config = event.getConfig();
         log.info("KusciaRegisterListener: {}", config);
-        AbstractJobManager jobManager = applicationContext.getBean("jobManager", AbstractJobManager.class);
-        switch (getPlaformType()) {
-            case CENTER, EDGE:
-                if (config.getDomainId().equals(nodeId)) {
-                    jobManager.startSync(config.getDomainId());
-                }
-                break;
-            case AUTONOMY:
-                P2pDataSyncProducerTemplate.nodeIds.add(config.getDomainId());
-                jobManager.startSync(config.getDomainId());
-                // For newly registered nodes, modify the data source to dp proxy
-                dataProxyService.updateDataSourceUseDataProxyByDomainId(config.getDomainId(), config.getDomainId());
-                break;
+        
+        // Check if the application context is still active
+        if (!isApplicationContextActive()) {
+            log.warn("Application context is shutting down, skipping event processing");
+            return;
         }
+        
+        try {
+            AbstractJobManager jobManager = applicationContext.getBean("jobManager", AbstractJobManager.class);
+            switch (getPlaformType()) {
+                case CENTER, EDGE:
+                    if (config.getDomainId().equals(nodeId)) {
+                        jobManager.startSync(config.getDomainId());
+                    }
+                    break;
+                case AUTONOMY:
+                    P2pDataSyncProducerTemplate.nodeIds.add(config.getDomainId());
+                    jobManager.startSync(config.getDomainId());
+                    // For newly registered nodes, modify the data source to dp proxy
+                    dataProxyService.updateDataSourceUseDataProxyByDomainId(config.getDomainId(), config.getDomainId());
+                    break;
+            }
+        } catch (Exception e) {
+            log.error("Error processing RegisterKusciaEvent: {}", e.getMessage(), e);
+            return;
+        }
+        
         serializableWrite(config);
+    }
+    
+    /**
+     * Check if the application context is still active and not in destruction phase
+     */
+    private boolean isApplicationContextActive() {
+        try {
+            BeanFactory beanFactory = applicationContext.getAutowireCapableBeanFactory();
+            if (beanFactory instanceof DefaultSingletonBeanRegistry) {
+                DefaultSingletonBeanRegistry registry = (DefaultSingletonBeanRegistry) beanFactory;
+                // Check if singletons are in destruction
+                return registry.getSingletonNames().length != 0;
+            }
+            if (applicationContext instanceof ConfigurableApplicationContext) {
+                return ((ConfigurableApplicationContext) applicationContext).isActive();
+            }
+            return true; // Assume active if we can't determine
+        } catch (Exception e) {
+            log.warn("Failed to check application context status: {}", e.getMessage());
+            return false;
+        }
     }
 
 

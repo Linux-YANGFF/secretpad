@@ -56,6 +56,13 @@ public interface PsiJobService {
     void restartPsiJob(RestartPsiJobRequest request);
 
     /**
+     * Rerun PSI job with parameter adjustment
+     * @param request rerun PSI job request containing original jobId and new parameters
+     * @return rerun PSI job response with new job information
+     */
+    RerunPsiJobVO rerunPsiJob(CreatePsiJobRequest request);
+
+    /**
      * 删除PSI任务（仅在当前节点）
      * @param request 包含jobId和nodeId的请求
      */
@@ -84,4 +91,4 @@ public interface PsiJobService {
      * @return 任务详细日志
      */
     JobDetailLogVO getJobDetailLog(GetJobDetailLogRequest request);
-} 
+}

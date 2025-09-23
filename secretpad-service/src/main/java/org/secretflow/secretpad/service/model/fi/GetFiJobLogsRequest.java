@@ -22,11 +22,4 @@ public class GetFiJobLogsRequest {
     @NotBlank(message = "jobId不能为空")
     @Schema(description = "任务ID")
     private String jobId;
-    
-    /**
-     * 操作节点ID
-     */
-    @NotBlank(message = "nodeId不能为空")
-    @Schema(description = "节点ID")
-    private String nodeId;
 }

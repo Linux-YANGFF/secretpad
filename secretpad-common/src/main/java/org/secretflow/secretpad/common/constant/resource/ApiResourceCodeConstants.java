@@ -209,6 +209,11 @@ public class ApiResourceCodeConstants {
     public static final String PSI_JOB_DELETE = "PSI_JOB_DELETE";
 
     /**
+     * PSI任务重跑
+     */
+    public static final String PSI_JOB_RERUN = "PSI_JOB_RERUN";
+
+    /**
      * PSI结果文件下载
      */
     public static final String PSI_DOWNLOAD_RESULT = "PSI_DOWNLOAD_RESULT";
@@ -272,6 +277,21 @@ public class ApiResourceCodeConstants {
      * 联合预测任务取消
      */
     public static final String FI_JOB_CANCEL = "FI_JOB_CANCEL";
+
+    /**
+     * 联合预测任务停止
+     */
+    public static final String FI_JOB_STOP = "FI_JOB_STOP";
+
+    /**
+     * 联合预测任务重启
+     */
+    public static final String FI_JOB_RESTART = "FI_JOB_RESTART";
+
+    /**
+     * FI job rerun permission
+     */
+    public static final String FI_JOB_RERUN = "FI_JOB_RERUN";
 
     /**
      * 联合预测任务日志

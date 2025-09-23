@@ -283,7 +283,7 @@ public class UserServiceImpl implements UserService {
             nodeUserRequest.setStatus(status);
             
             String centerUserNodeUrl = HTTP_PREFIX + gateway + "/api/v1alpha1/user/node/createUser";
-            ImmutableMap<String, String> headers = ImmutableMap.of("Host", centerPlatformService);
+            ImmutableMap<String, String> headers = ImmutableMap.of("Host", "secretpad.hifoxnha.svc");
             
             log.info("Syncing user to center: {}, URL: {}, Headers: {}", name, centerUserNodeUrl, headers);
             SecretPadResponse response = RestTemplateUtil.sendPostJson(centerUserNodeUrl, nodeUserRequest, headers, SecretPadResponse.class);

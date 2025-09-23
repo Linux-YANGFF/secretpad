@@ -37,6 +37,9 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
 
     @EmbeddedId
     private UPK upk;
+
+    @Column(name = "owner_id", nullable = false)
+    private String ownerId;
     
     @Column(name = "name", nullable = false)
     private String name;
@@ -52,6 +55,12 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
      */
     @Column(name = "parties", columnDefinition = "TEXT")
     private String parties;
+    
+    /**
+     * 参与方配置JSON，包含nodeId、features、joinId、resources等信息
+     */
+    @Column(name = "party_configs", columnDefinition = "TEXT")
+    private String partyConfigs;
     
     /**
      * 接收方列表
@@ -88,14 +97,22 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime finishedTime;
     
-    @Column(name = "owner_id", nullable = false, length = 64)
-    private String ownerId;
-    
     public boolean isFinished() {
         return CommonJobStatusEnum.SUCCEED.name().equals(this.status) || 
-               CommonJobStatusEnum.FAILED.name().equals(this.status) || 
+               CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(this.status) ||
+               CommonJobStatusEnum.FI_SERVING_READY.name().equals(this.status) ||
                CommonJobStatusEnum.STOPPED.name().equals(this.status) ||
-               CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(this.status);
+               CommonJobStatusEnum.CANCELED.name().equals(this.status);
+    }
+
+    @Override
+    public String getNodeId() {
+        return getInitiatorNodeIdFromParties();
+    }
+
+    @Override
+    public List<String> getNodeIds() {
+        return getNodeIdsFromParties();
     }
     
     /**
@@ -301,6 +318,34 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
             }
         }
         return new ArrayList<>();
+    }
+    
+    /**
+     * Parse receiverParties JSON to list of strings
+     * @return list of receiver party node IDs or empty list if parsing fails
+     */
+    public List<String> parseReceiverParties() {
+        if (receiverParties != null && !receiverParties.trim().isEmpty()) {
+            try {
+                ObjectMapper mapper = new ObjectMapper();
+                return mapper.readValue(receiverParties, new TypeReference<List<String>>() {});
+            } catch (Exception e) {
+                // Log error and return empty list
+            }
+        }
+        return new ArrayList<>();
+    }
+    
+    /**
+     * Check if a node is in receiver parties
+     * @param nodeId the node ID to check
+     * @return true if the node is in receiver parties, false otherwise
+     */
+    public boolean isNodeInReceiverParties(String nodeId) {
+        if (nodeId == null) {
+            return false;
+        }
+        return parseReceiverParties().contains(nodeId);
     }
 
 

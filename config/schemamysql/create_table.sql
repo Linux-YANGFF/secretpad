@@ -694,69 +694,6 @@ create table if not exists `project_schedule_job`
 create unique index if not exists `upk_project_schedule_job_id` on project_schedule_job (`project_id`, `job_id`);
 create unique index if not exists `upk_schedule_job_id` on project_schedule_job (`job_id`); -- Kuscia，Job unique
 
--- CREATE TABLE `psi_datatable`
--- (
---     id              integer primary key autoincrement,
---     datatable_id    varchar(64)                          not null,
---     node_id         varchar(64)                          not null,
---     grant_node_id   varchar(64)                          not null default '', -- PSI项目授权节点
---     is_deleted      tinyint(1) default '0'               not null, -- delete flag
---     gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
---     gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
--- );
--- CREATE UNIQUE INDEX `upk_psi_datatable_id` on psi_datatable (`datatable_id`, `node_id`, `grant_node_id`);
-
--- CREATE TABLE `psi_feature_datatable`
--- (
---     id              integer primary key autoincrement,
---     node_id         varchar(64)                          not null,
---     feature_table_id varchar(64)                         not null,
---     datasource_id   varchar(64)                          not null, -- feature datasource id
---     grant_node_id  varchar(64)                           not null, -- PSI项目授权节点
---     is_deleted      tinyint(1) default '0'               not null, -- delete flag
---     gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
---     gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
--- );
--- CREATE UNIQUE INDEX `upk_psi_feature_datatable_id` on psi_feature_datatable (`feature_table_id`, `node_id`, `grant_node_id`);
-
--- CREATE TABLE `fi_datatable`
--- (
---     id              integer primary key autoincrement,
---     datatable_id    varchar(64)                          not null,
---     node_id         varchar(64)                          not null,
---     grant_node_id   varchar(64)                          not null, -- 联合预测项目授权节点
---     is_deleted      tinyint(1) default '0'               not null, -- delete flag
---     gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
---     gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
--- );
--- CREATE UNIQUE INDEX `upk_fi_datatable_id` on fi_datatable (`datatable_id`, `node_id`, `grant_node_id`);
-
--- CREATE TABLE `fi_feature_datatable`
--- (
---     id              integer primary key autoincrement,
---     node_id         varchar(64)                          not null,
---     feature_table_id varchar(64)                         not null,
---     datasource_id   varchar(64)                          not null, -- feature datasource id
---     grant_node_id  varchar(64)                           not null, -- 联合预测项目授权节点
---     is_deleted      tinyint(1) default '0'               not null, -- delete flag
---     gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
---     gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
--- );
--- CREATE UNIQUE INDEX `upk_fi_feature_datatable_id` on fi_feature_datatable (`feature_table_id`, `node_id`, `grant_node_id`);
-
--- CREATE TABLE `common_datatable_config`
--- (
---     id              integer primary key autoincrement,
---     datatable_id    varchar(64)                          not null,
---     node_id         varchar(64)                          not null,
---     table_configs   text                                 not null, -- project datatable config
---     source          varchar(16)                          not null, -- project datatable from: IMPORTED/CREATED
---     is_deleted      tinyint(1) default '0'               not null, -- delete flag
---     gmt_create      datetime   default CURRENT_TIMESTAMP not null, -- create time
---     gmt_modified    datetime   default CURRENT_TIMESTAMP not null  -- modified time
--- );
--- CREATE UNIQUE INDEX `upk_common_datatable_config_id` on common_datatable_config (`datatable_id`, `node_id`);
-
 CREATE TABLE `common_feature_datatable_config`
 (
     id              integer primary key autoincrement,
@@ -842,6 +779,7 @@ CREATE TABLE IF NOT EXISTS `fi_project_job` (
     `parties`           TEXT,                                        -- 参与方信息JSON
     `receiver_parties`  VARCHAR(255),                                -- 接收方
     `source_project_id` VARCHAR(64),                                 -- 源项目ID
+    `party_config`      TEXT,
     `model_id`          VARCHAR(64),                                 -- 模型ID
     `result_columns`    VARCHAR(255),                                -- 结果列
     `err_msg`           TEXT,                                        -- 错误信息
@@ -892,11 +830,3 @@ VALUES
   ]
 }', 
 '联合预测PSI默认模板', 1, 0);
-
--- 标记需要删除的表（注释形式，实际删除需要谨慎处理数据迁移）
--- DROP TABLE IF EXISTS psi_datatable;
--- DROP TABLE IF EXISTS fi_datatable;
--- DROP TABLE IF EXISTS common_datatable_config;
--- DROP TABLE IF EXISTS common_feature_datatable;
--- DROP TABLE IF EXISTS psi_feature_datatable;
--- DROP TABLE IF EXISTS fi_feature_datatable;

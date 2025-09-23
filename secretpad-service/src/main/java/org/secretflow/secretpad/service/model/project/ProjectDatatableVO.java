@@ -40,14 +40,54 @@ public class ProjectDatatableVO extends ProjectDatatableBaseVO {
     private List<TableColumnConfigVO> configs;
 
     /**
+     * Datatable name
+     */
+    @Schema(description = "datatable name")
+    private String datatableName;
+
+    /**
+     * Datasource type
+     */
+    @Schema(description = "datasource type")
+    private String datasourceType;
+
+    /**
+     * Datasource id
+     */
+    @Schema(description = "datasource id")
+    private String datasourceId;
+
+    /**
+     * Datasource name
+     */
+    @Schema(description = "datasource name")
+    private String datasourceName;
+
+    /**
+     * Relative uri
+     */
+    @Schema(description = "relative uri")
+    private String relativeUri;
+
+    /**
      * Build project datatable view object via filling datatableId, datatableName and datatable column config list
      *
-     * @param datatableId   target datatableId
-     * @param datatableName target datatableName
-     * @param configs       datatable column config list
+     * @param datatableId     target datatableId
+     * @param datatableName   target datatableName
+     * @param configs         datatable column config list
+     * @param datasourceType  datasource type
+     * @param datasourceId    datasource id
+     * @param datasourceName  datasource name
+     * @param relativeUri     relative uri
      */
-    public ProjectDatatableVO(String datatableId, String datatableName, List<TableColumnConfigVO> configs) {
+    public ProjectDatatableVO(String datatableId, String datatableName, List<TableColumnConfigVO> configs,
+                              String datasourceType, String datasourceId, String datasourceName, String relativeUri) {
         super(datatableId, datatableName, null);
         this.setConfigs(configs);
+        this.datatableName = datatableName;
+        this.datasourceType = datasourceType;
+        this.datasourceId = datasourceId;
+        this.datasourceName = datasourceName;
+        this.relativeUri = relativeUri;
     }
 }

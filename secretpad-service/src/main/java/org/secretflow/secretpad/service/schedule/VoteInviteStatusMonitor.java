@@ -49,6 +49,7 @@ import org.springframework.util.CollectionUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * VoteInviteStatusMonitor.
@@ -63,6 +64,10 @@ public class VoteInviteStatusMonitor {
     private static final Logger LOGGER = LoggerFactory.getLogger(VoteInviteStatusMonitor.class);
     private static final List<String> AUTONOMY_VOTE = Lists.newArrayList(VoteTypeEnum.PROJECT_CREATE.name(), VoteTypeEnum.PROJECT_ARCHIVE.name());
     private static final List<String> CENTER_VOTE = Lists.newArrayList(VoteTypeEnum.TEE_DOWNLOAD.name(), VoteTypeEnum.NODE_ROUTE.name(), VoteTypeEnum.COMMON_JOB_CREATE.name());
+    
+    // Cache to track verified vote participants to avoid repeated verification
+    // Key: voteID + "_" + vote_participant_id, Value: true (indicates already verified)
+    private final ConcurrentHashMap<String, Boolean> verifiedVoteParticipants = new ConcurrentHashMap<>();
     @Resource
     private VoteInviteRepository voteInviteRepository;
     @Resource
@@ -90,7 +95,15 @@ public class VoteInviteStatusMonitor {
                 if (CENTER_VOTE.contains(type)) {
                     boolean teeNodeRoute = (StringUtils.equals(VoteTypeEnum.NODE_ROUTE.name(), type) && executors.contains("tee"));
                     if (!teeNodeRoute) {
-                        verify(voteRequestDO, voteInviteDOS);
+                        if (StringUtils.equals(VoteTypeEnum.COMMON_JOB_CREATE.name(), type)) {
+                            String initiator = voteRequestDO.getInitiator();
+                            // Only verify if initiator matches first participant
+
+                            verifyWithParticipantCache(voteRequestDO, voteInviteDOS);
+                            
+                        } else {
+                            verify(voteRequestDO, voteInviteDOS);
+                        }
                     }
                 } else if (AUTONOMY_VOTE.contains(type)) {
                     String initiator = voteRequestDO.getInitiator();
@@ -106,8 +119,12 @@ public class VoteInviteStatusMonitor {
                 }
                 if (voteInviteDOS.stream().anyMatch(e -> VoteStatusEnum.REJECTED.name().equals(e.getAction()))) {
                     voteRequestDO.setStatus(VoteStatusEnum.REJECTED.getCode());
+                    // Clear cache when vote is completed
+                    clearVoteParticipantCache(voteID);
                 } else if (voteInviteDOS.stream().allMatch(e -> VoteStatusEnum.APPROVED.name().equals(e.getAction()))) {
                     voteRequestDO.setStatus(VoteStatusEnum.APPROVED.getCode());
+                    // Clear cache when vote is completed
+                    clearVoteParticipantCache(voteID);
                 }
                 voteRequestRepository.save(voteRequestDO);
                 LOGGER.debug("{} monitor,voteID = {}", type, voteRequestDO.getVoteID());
@@ -116,6 +133,76 @@ public class VoteInviteStatusMonitor {
 
     }
 
+    /**
+     * Verify vote invites with participant cache to avoid repeated verification
+     * 
+     * @param voteRequestDO vote request data object
+     * @param voteInviteDOS list of vote invite data objects
+     */
+    private void verifyWithParticipantCache(VoteRequestDO voteRequestDO, List<VoteInviteDO> voteInviteDOS) {
+        String voteID = voteRequestDO.getVoteID();
+        
+        for (VoteInviteDO voteInviteDO : voteInviteDOS) {
+            String participantId = voteInviteDO.getUpk().getVotePartitionID();
+            String cacheKey = voteID + "_" + participantId;
+            
+            // Skip if participant is still reviewing or already verified
+            if (VoteStatusEnum.REVIEWING.name().equals(voteInviteDO.getAction()) 
+                || verifiedVoteParticipants.containsKey(cacheKey)) {
+                continue;
+            }
+            
+            // Verify this participant
+            if (!verify(voteInviteDO, voteRequestDO)) {
+                // Verification failed
+                LOGGER.info("Vote verification failed for participant {} in voteID {}", participantId, voteID);
+                String msg = String.format("Vote verification failed for participant %s in voteID %s", participantId, voteID);
+                voteRequestDO.setMsg(msg);
+                voteRequestDO.setStatus(VoteStatusEnum.REJECTED.getCode());
+                
+                voteInviteDO.setReason(String.format("Verification failed for participant %s", participantId));
+                voteInviteDO.setAction(VoteStatusEnum.REJECTED.name());
+                
+                // Update voteRequestDO partyVoteInfos
+                updatePartyVoteInfo(voteRequestDO, voteInviteDO);
+                
+                voteRequestRepository.save(voteRequestDO);
+                voteInviteRepository.save(voteInviteDO);
+                break;
+            } else {
+                // Verification successful, add to cache
+                verifiedVoteParticipants.put(cacheKey, true);
+                LOGGER.debug("Vote verification successful for participant {} in voteID {}", participantId, voteID);
+            }
+        }
+    }
+    
+    /**
+     * Update party vote info in vote request
+     * 
+     * @param voteRequestDO vote request data object
+     * @param voteInviteDO vote invite data object
+     */
+    private void updatePartyVoteInfo(VoteRequestDO voteRequestDO, VoteInviteDO voteInviteDO) {
+        Set<VoteRequestDO.PartyVoteInfo> partyVoteInfos = voteRequestDO.getPartyVoteInfos();
+        VoteRequestDO.PartyVoteInfo partyVoteInfo = VoteRequestDO.PartyVoteInfo.builder()
+                .action(voteInviteDO.getAction())
+                .partyId(voteInviteDO.getUpk().getVotePartitionID())
+                .reason(voteInviteDO.getReason())
+                .build();
+        partyVoteInfos.remove(partyVoteInfo);
+        partyVoteInfos.add(partyVoteInfo);
+    }
+    
+    /**
+     * Clear vote participant cache for completed votes
+     * 
+     * @param voteID vote identifier
+     */
+    private void clearVoteParticipantCache(String voteID) {
+        verifiedVoteParticipants.entrySet().removeIf(entry -> entry.getKey().startsWith(voteID + "_"));
+    }
+    
     private void verify(VoteRequestDO voteRequestDO, List<VoteInviteDO> voteInviteDOS) {
         for (VoteInviteDO voteInviteDO : voteInviteDOS) {
             if (!VoteStatusEnum.REVIEWING.name().equals(voteInviteDO.getAction())

@@ -94,53 +94,89 @@ public class DeploymentModeUtils {
     }
 
     /**
-     * Determine the initiator node for serving based on deployment mode
+     * Determine serving initiator with parties JSON support
      * 
      * @param platformType platform deployment type
-     * @param servingParties serving parties list
-     * @param partyConfigs party configurations
-     * @param envService environment service for additional checks
+     * @param servingParties list of serving parties
+     * @param partiesJson parties JSON string from FiProjectJobDO
+     * @param envService environment service
      * @return initiator node ID
      */
-    public static String determineServingInitiator(PlatformTypeEnum platformType,
-            java.util.List<?> servingParties,
-            java.util.List<?> partyConfigs,
-            Object envService) {
+    public static String determineServingInitiatorWithParties(PlatformTypeEnum platformType,
+                                                             java.util.List<?> servingParties,
+                                                             String partiesJson,
+                                                             Object envService) {
         switch (platformType) {
             case AUTONOMY:
-                // P2P模式：使用当前节点实例中的参与方
-                // 由于类型复杂，这里简化处理，返回第一个配置的节点
+                // P2P mode: use current node as initiator
                 try {
-                    java.lang.reflect.Method getNodeIdMethod = partyConfigs.get(0).getClass().getMethod("getNodeId");
-                    return (String) getNodeIdMethod.invoke(partyConfigs.get(0));
+                    java.lang.reflect.Method getNodeIdMethod = envService.getClass().getMethod("getNodeId");
+                    return (String) getNodeIdMethod.invoke(envService);
                 } catch (Exception e) {
-                    // 兜底逻辑
                     return "default-node";
                 }
             case CENTER:
             case EDGE:
-                // 中心化和边缘模式：使用平台节点作为发起方
-                try {
-                    java.lang.reflect.Method getPlatformNodeIdMethod = envService.getClass().getMethod("getPlatformNodeId");
-                    return (String) getPlatformNodeIdMethod.invoke(envService);
-                } catch (Exception e) {
-                    // 兜底逻辑
-                    try {
-                        java.lang.reflect.Method getNodeIdMethod = partyConfigs.get(0).getClass().getMethod("getNodeId");
-                        return (String) getNodeIdMethod.invoke(partyConfigs.get(0));
-                    } catch (Exception ex) {
-                        return "default-node";
-                    }
+                // Centralized/Edge mode: try to find initiator from parties JSON first
+                String initiatorFromParties = parseInitiatorFromJson(partiesJson);
+                if (initiatorFromParties != null) {
+                    return initiatorFromParties;
                 }
-            default:
-                // 兜底逻辑
+                
+                // Fallback: use first edge node as initiator
                 try {
-                    java.lang.reflect.Method getNodeIdMethod = partyConfigs.get(0).getClass().getMethod("getNodeId");
-                    return (String) getNodeIdMethod.invoke(partyConfigs.get(0));
+                    if (servingParties != null && !servingParties.isEmpty()) {
+                        java.lang.reflect.Method getDomainIdMethod = servingParties.get(0).getClass().getMethod("getDomainId");
+                        return (String) getDomainIdMethod.invoke(servingParties.get(0));
+                    } else {
+                        java.lang.reflect.Method getNodeIdMethod = envService.getClass().getMethod("getNodeId");
+                        return (String) getNodeIdMethod.invoke(envService);
+                    }
                 } catch (Exception e) {
                     return "default-node";
                 }
+            default:
+                throw new IllegalArgumentException("Unsupported platform type: " + platformType);
         }
+    }
+    
+
+    
+    /**
+     * Parse initiator node ID from JSON string
+     * 
+     * @param partiesJson parties JSON string
+     * @return initiator node ID or null if not found
+     */
+    private static String parseInitiatorFromJson(String partiesJson) {
+        if (partiesJson == null || partiesJson.trim().isEmpty()) {
+            return null;
+        }
+        
+        try {
+            // Simple string matching approach for JSON parsing
+            // Look for pattern: {"role":"initiator","nodeId":"xxx"}
+            if (partiesJson.contains("\"role\":\"initiator\"")) {
+                // Find the nodeId associated with initiator role
+                String[] parts = partiesJson.split("\"role\":\"initiator\"");
+                if (parts.length > 1) {
+                    String afterRole = parts[1];
+                    // Look for nodeId pattern
+                    int nodeIdStart = afterRole.indexOf("\"nodeId\":\"");
+                    if (nodeIdStart != -1) {
+                        nodeIdStart += "\"nodeId\":\"".length();
+                        int nodeIdEnd = afterRole.indexOf("\"", nodeIdStart);
+                        if (nodeIdEnd != -1) {
+                            return afterRole.substring(nodeIdStart, nodeIdEnd);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // If parsing fails, return null to use fallback logic
+        }
+        
+        return null;
     }
 
     /**
