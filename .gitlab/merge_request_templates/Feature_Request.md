@@ -2,7 +2,7 @@
 
 ## 合并请求类型  
 - [x] 缺陷修复（Bug Fix）  
-- [ ] 新功能（Feature）  
+- [x] 新功能（Feature）  
 - [ ] 代码优化（Refactor）  
 - [ ] 文档更新（Documentation）  
 
