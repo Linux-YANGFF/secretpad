@@ -72,4 +72,14 @@ public class ListResultParam {
      * Project id for filtering results
      */
     private String projectId;
+
+    /**
+     * Job name filter for PRIVACY_COMPUTING projects
+     */
+    private String jobNameFilter;
+
+    /**
+     * Task type filter for PRIVACY_COMPUTING projects (PSI or FI)
+     */
+    private String taskTypeFilter;
 }

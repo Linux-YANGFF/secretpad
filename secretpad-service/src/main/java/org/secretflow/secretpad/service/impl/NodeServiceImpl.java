@@ -524,7 +524,8 @@ public class NodeServiceImpl implements NodeService {
                 .nodeId(request.getOwnerId()).pageSize(request.getPageSize()).pageNumber(request.getPageNumber())
                 .kindFilters(request.getKindFilters()).dataVendorFilter(request.getDataVendorFilter())
                 .nameFilter(request.getNameFilter()).timeSortingRule(request.getTimeSortingRule())
-                .projectId(request.getProjectId()).build());
+                .projectId(request.getProjectId()).jobNameFilter(request.getJobNameFilter())
+                .taskTypeFilter(request.getTaskTypeFilter()).build());
         // teeNodeId maybe blank
         String teeDomainId = StringUtils.isBlank(request.getTeeNodeId()) ? teeNodeId : request.getTeeNodeId();
         // query push to tee map
@@ -638,6 +639,8 @@ public class NodeServiceImpl implements NodeService {
                 .nameFilter(request.getNameFilter())
                 .timeSortingRule(request.getTimeSortingRule())
                 .projectId(request.getProjectId())
+                .jobNameFilter(request.getJobNameFilter())
+                .taskTypeFilter(request.getTaskTypeFilter())
                 .build();
     }
 

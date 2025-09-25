@@ -71,6 +71,8 @@ public class NodeManager extends AbstractNodeManager {
     private final ProjectJobRepository projectJobRepository;
     private final ProjectNodeRepository projectNodeRepository;
     private final ProjectApprovalConfigRepository projectApprovalConfigRepository;
+    private final PsiProjectJobRepository psiProjectJobRepository;
+    private final FiProjectJobRepository fiProjectJobRepository;
 
     private final KusciaGrpcClientAdapter kusciaGrpcClientAdapter;
 
@@ -490,6 +492,13 @@ public class NodeManager extends AbstractNodeManager {
 
         LOGGER.info("Filter node results with name filter = {}", param.getNameFilter());
         nodeResultDTOS = filterByName(nodeResultDTOS, param.getNameFilter());
+        
+        LOGGER.info("Filter node results with job name filter = {}", param.getJobNameFilter());
+        nodeResultDTOS = filterByJobName(nodeResultDTOS, param.getJobNameFilter());
+        
+        LOGGER.info("Filter node results with task type filter = {}", param.getTaskTypeFilter());
+        nodeResultDTOS = filterByTaskType(nodeResultDTOS, param.getTaskTypeFilter());
+        
         int totalNodeResultNums = nodeResultDTOS.size();
         LOGGER.info("After filter, total node result nums = {}, now try to sort with the time sorting rule = {}", totalNodeResultNums, param.getTimeSortingRule());
         nodeResultDTOS = new ArrayList<>(nodeResultDTOS);
@@ -886,10 +895,58 @@ public class NodeManager extends AbstractNodeManager {
     }
 
     /**
+     * Filter node results by job name for PRIVACY_COMPUTING projects
+     * 
+     * @param nodeResultDTOList list of node results to filter
+     * @param jobNameFilter job name filter string
+     * @return filtered list of node results
+     */
+    private List<NodeResultDTO> filterByJobName(
+            List<NodeResultDTO> nodeResultDTOList,
+            String jobNameFilter
+    ) {
+        if (StringUtils.isBlank(jobNameFilter)) {
+            return nodeResultDTOList;
+        }
+        LOGGER.info("Filtering node results by job name: {}", jobNameFilter);
+        return nodeResultDTOList.stream().filter(
+                nodeResult -> nodeResult.getJobName() != null && 
+                             nodeResult.getJobName().toLowerCase().contains(jobNameFilter.toLowerCase())
+        ).collect(Collectors.toList());
+    }
+
+    /**
+     * Filter node results by task type for PRIVACY_COMPUTING projects
+     * 
+     * @param nodeResultDTOList list of node results to filter
+     * @param taskTypeFilter task type filter (PSI or FI)
+     * @return filtered list of node results
+     */
+    private List<NodeResultDTO> filterByTaskType(
+            List<NodeResultDTO> nodeResultDTOList,
+            String taskTypeFilter
+    ) {
+        if (StringUtils.isBlank(taskTypeFilter)) {
+            return nodeResultDTOList;
+        }
+        LOGGER.info("Filtering node results by task type: {}", taskTypeFilter);
+        return nodeResultDTOList.stream().filter(
+                nodeResult -> nodeResult.getTrainFlow() != null && 
+                             nodeResult.getTrainFlow().equalsIgnoreCase(taskTypeFilter)
+        ).collect(Collectors.toList());
+    }
+
+    /**
      * do not query domain data at beginning ,do it at last
      *
      * @param projectResultDO
      * @return
+     */
+    /**
+     * Merge project result with domain data to create NodeResultDTO
+     * 
+     * @param projectResultDO project result data object
+     * @return node result DTO with job name for PRIVACY_COMPUTING projects
      */
     private NodeResultDTO mergeNodeResult(ProjectResultDO projectResultDO) {
         Optional<ProjectDO> projectDO = projectRepository.findById(projectResultDO.getUpk().getProjectId());
@@ -905,10 +962,14 @@ public class NodeManager extends AbstractNodeManager {
                     .jobId(projectResultDO.getJobId())
                     .build();
         }
+        
+        // Get job name for PRIVACY_COMPUTING projects and task type pointer
+        AtomicReference<Integer> taskTypePointer = new AtomicReference<>(0);
+        String jobName = getJobNameForPrivacyComputing(projectDO.get(), projectResultDO.getJobId(), taskTypePointer);
+        
         // query project graph list from project graph table
         Optional<ProjectJobDO> projectJobDO = projectJobRepository.findByJobId(projectResultDO.getJobId());
         if (projectJobDO.isPresent()) {
-            // Use graph name saved in project_job.name
             return NodeResultDTO.builder()
                     .domainDataId(projectResultDO.getUpk().getRefId())
                     .sourceProjectId(projectDO.get().getProjectId())
@@ -917,19 +978,78 @@ public class NodeManager extends AbstractNodeManager {
                     .gmtCreate(DateTimes.toRfc3339(projectResultDO.getGmtCreate()))
                     .jobId(projectResultDO.getJobId())
                     .computeMode(projectDO.get().getComputeMode())
+                    .jobName(jobName)
                     .build();
         } else {
             LOGGER.warn("Cannot find project job when list node results.");
         }
+        String trainFlow = getTrainFlowFromTaskType(projectDO.get(), taskTypePointer.get(), null);
         return NodeResultDTO.builder()
                 .domainDataId(projectResultDO.getUpk().getRefId())
                 .sourceProjectId(projectDO.get().getProjectId())
                 .sourceProjectName(projectDO.get().getName())
-                .trainFlow(null)
+                .trainFlow(trainFlow)
                 .gmtCreate(DateTimes.toRfc3339(projectResultDO.getGmtCreate()))
                 .jobId(projectResultDO.getJobId())
                 .computeMode(projectDO.get().getComputeMode())
+                .jobName(jobName)
                 .build();
+    }
+
+    /**
+     * Get job name for PRIVACY_COMPUTING projects with task type pointer
+     * 
+     * @param projectDO project data object
+     * @param jobId job ID
+     * @param taskTypePointer output parameter to indicate task type (0: not found, 1: PSI, 2: FI)
+     * @return job name if project type is PRIVACY_COMPUTING, null otherwise
+     */
+    private String getJobNameForPrivacyComputing(ProjectDO projectDO, String jobId, AtomicReference<Integer> taskTypePointer) {
+        // Initialize pointer to 0 (not found)
+        taskTypePointer.set(0);
+        
+        if (!ProjectDO.ProjectType.PRIVACY_COMPUTING.name().equals(projectDO.getProjectType())) {
+            return null;
+        }
+
+        Optional<PsiProjectJobDO> psiJob = psiProjectJobRepository.findByJobId(jobId);
+        if (psiJob.isPresent()) {
+            taskTypePointer.set(1); // PSI task
+            return psiJob.get().getName();
+        }
+
+        Optional<FiProjectJobDO> fiJob = fiProjectJobRepository.findByJobId(jobId);
+        if (fiJob.isPresent()) {
+            taskTypePointer.set(2); // FI task
+            return fiJob.get().getName();
+        }
+
+        return null;
+    }
+
+    /**
+     * Get train flow from task type pointer
+     * 
+     * @param projectDO project data object
+     * @param taskType task type pointer (0: not found, 1: PSI, 2: FI)
+     * @param defaultTrainFlow default train flow value
+     * @return task type string for PRIVACY_COMPUTING projects, default value otherwise
+     */
+    private String getTrainFlowFromTaskType(ProjectDO projectDO, Integer taskType, String defaultTrainFlow) {
+        // Only process PRIVACY_COMPUTING projects
+        if (!ProjectDO.ProjectType.PRIVACY_COMPUTING.name().equals(projectDO.getProjectType())) {
+            return defaultTrainFlow;
+        }
+        
+        // Return task type based on pointer value
+        switch (taskType) {
+            case 1:
+                return "PSI";
+            case 2:
+                return "FI";
+            default:
+                return defaultTrainFlow;
+        }
     }
 
 

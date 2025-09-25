@@ -33,6 +33,9 @@ import org.secretflow.secretpad.persistence.model.ResultKind;
 import org.secretflow.secretpad.service.DataService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.model.data.*;
+import org.secretflow.secretpad.persistence.repository.ProjectResultRepository;
+import org.secretflow.secretpad.persistence.entity.ProjectResultDO;
+import org.secretflow.secretpad.common.errorcode.ProjectErrorCode;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +51,7 @@ import java.io.InputStream;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static org.secretflow.secretpad.common.constant.DomainDatasourceConstants.DEFAULT_DATASOURCE;
 import static org.secretflow.secretpad.common.constant.DomainDatasourceConstants.DEFAULT_DATASOURCE_TYPE;
@@ -74,6 +78,9 @@ public class DataServiceImpl implements DataService {
 
     @Autowired
     private AbstractNodeManager nodeManager;
+
+    @Autowired
+    private ProjectResultRepository projectResultRepository;
 
     @Autowired
     private EnvService envService;
@@ -141,8 +148,9 @@ public class DataServiceImpl implements DataService {
 
     @Override
     public DownloadInfo download(DownloadDataRequest request) {
-        NodeResultDTO nodeResult = nodeManager.getNodeResult(request.getNodeId(), request.getDomainDataId());
-        String relativeUri = nodeResult.getRelativeUri();
+        // NodeResultDTO nodeResult = nodeManager.getNodeResult(request.getNodeId(), request.getDomainDataId());
+        //String relativeUri = nodeResult.getRelativeUri();
+        String relativeUri = request.getDomainDataId();
         relativeUriValidCheck(relativeUri);
         String dirPath = storeDir + request.getNodeId();
         String dir = dirPath + FILE_SEPETATOR;
@@ -177,7 +185,12 @@ public class DataServiceImpl implements DataService {
                 inputStream = new FileInputStream(dir + fileName);
                 fileLength = (int) new File(dir + fileName).length();
             } else {
-                ResultKind kind = ResultKind.fromDatatable(nodeResult.getResultKind());
+                Optional<ProjectResultDO> projectResultDO = projectResultRepository.findByNodeIdAndRefId(request.getNodeId(), request.getDomainDataId());
+                if (projectResultDO.isEmpty()) {
+                    LOGGER.error("Cannot found result in project_result table, but it can be queried with kuscia api.");
+                    throw SecretpadException.of(ProjectErrorCode.PROJECT_RESULT_NOT_FOUND);
+                }
+                ResultKind kind = projectResultDO.get().getUpk().getKind();
                 switch (kind) {
                     case Model:
                     case Rule: {
