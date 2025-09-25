@@ -61,6 +61,7 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
             case "ProjectGraphNodeDO" -> filterProjectGraphNode(event);
             case "ProjectJobDO" -> filterProjectJobDO(event);
             case "ProjectDatatableDO" -> filterProjectDatatableDO(event);
+            case "ProjectResultDO" -> filterProjectResultDO(event);
             case "VoteRequestDO" -> filterVoteRequestDO(event);
             case "VoteInviteDO" -> filterVoteInviteDO(event);
             case "ProjectApprovalConfigDO" -> filterProjectApprovalConfigDO(event);
@@ -315,6 +316,11 @@ public class P2pDataSyncProducerTemplate extends AbstractDataSyncProducerTemplat
         nodeId = jobTypeResolver.getJobNodeId(source.getJobId());
         
         return !nodeIds.contains(nodeId);
+    }
+
+    private boolean filterProjectResultDO(EntityChangeListener.DbChangeEvent<BaseAggregationRoot> event) {
+        ProjectResultDO source = (ProjectResultDO) event.getSource();
+        return nodeIds.contains(source.getUpk().getNodeId());
     }
     
 }

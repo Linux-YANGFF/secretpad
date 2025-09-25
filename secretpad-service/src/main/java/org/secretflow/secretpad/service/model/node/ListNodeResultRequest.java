@@ -39,6 +39,13 @@ public class ListNodeResultRequest {
      */
     @Schema(description = "node id")
     String ownerId;
+
+    /**
+     * Project id for filtering results
+     */
+    @Schema(description = "project id")
+    String projectId;
+    
     /**
      * How many pieces of data are in each page
      */
@@ -83,5 +90,4 @@ public class ListNodeResultRequest {
      */
     @Schema(description = "tee node id")
     private String teeNodeId;
-
 }

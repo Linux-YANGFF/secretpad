@@ -469,7 +469,19 @@ public class NodeManager extends AbstractNodeManager {
     public NodeResultListDTO listResult(ListResultParam param) {
         // find all node results from project result table first
         LOGGER.info("Try select all project results in project_result table with node id = {}", param.getNodeId());
-        List<ProjectResultDO> allProjectResults = projectResultRepository.findByNodeId(param.getNodeId());
+        List<ProjectResultDO> allProjectResults;
+        if (StringUtils.isNotBlank(param.getProjectId())) {
+            // filter by specific project id
+            LOGGER.info("Filter project results by project id = {}", param.getProjectId());
+            allProjectResults = projectResultRepository.findByNodeIdAndProjectId(param.getNodeId(), param.getProjectId());
+        } else {
+            // when projectId is empty, return empty data directly
+            LOGGER.info("ProjectId is empty, return empty result list directly");
+            return NodeResultListDTO.builder()
+                    .nodeResultDTOList(Collections.emptyList())
+                    .totalResultNums(0)
+                    .build();
+        }
         LOGGER.info("Filter project result with kind filter = {}", param.getKindFilters());
         allProjectResults = filterByKind(allProjectResults, param.getKindFilters());
         LOGGER.info("Querying the domain data map with every ref_id in all project results.");
