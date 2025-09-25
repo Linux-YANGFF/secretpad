@@ -90,4 +90,16 @@ public class ListNodeResultRequest {
      */
     @Schema(description = "tee node id")
     private String teeNodeId;
+
+    /**
+     * Job name filter for PRIVACY_COMPUTING projects
+     */
+    @Schema(description = "job name filter for privacy computing projects")
+    String jobNameFilter;
+
+    /**
+     * Task type filter for PRIVACY_COMPUTING projects (PSI or FI)
+     */
+    @Schema(description = "task type filter for privacy computing projects (PSI or FI)")
+    String taskTypeFilter;
 }

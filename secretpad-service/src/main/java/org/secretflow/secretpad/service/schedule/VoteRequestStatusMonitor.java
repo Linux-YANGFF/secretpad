@@ -32,11 +32,11 @@ import org.secretflow.secretpad.service.handler.vote.VoteTypeHandler;
 import org.secretflow.secretpad.service.model.approval.VoteRequestMessage;
 import org.secretflow.secretpad.service.model.datasync.vote.DbSyncRequest;
 import org.secretflow.secretpad.service.util.DbSyncUtil;
+import org.secretflow.v1alpha1.kusciaapi.Certificate;
 
 import com.google.common.collect.Lists;
 import jakarta.annotation.Resource;
 import org.apache.commons.lang3.StringUtils;
-import org.secretflow.v1alpha1.kusciaapi.Certificate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -46,6 +46,7 @@ import org.springframework.util.CollectionUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -57,6 +58,13 @@ import java.util.stream.Collectors;
 @Component
 public class VoteRequestStatusMonitor {
     private static final Logger LOGGER = LoggerFactory.getLogger(VoteRequestStatusMonitor.class);
+
+    /**
+     * 缓存已处理的投票回调，防止重复执行
+     * key: voteId + "_" + status (APPROVED/REJECTED)
+     * value: true表示已处理
+     */
+    private final ConcurrentHashMap<String, Boolean> processedVoteCallbacks = new ConcurrentHashMap<>();
 
     @Resource
     private VoteRequestRepository voteRequestRepository;
@@ -79,13 +87,44 @@ public class VoteRequestStatusMonitor {
         List<VoteRequestDO> notExecutedTasks = voteRequestRepository.findByStatusAndExecuteStatus(VoteStatusEnum.APPROVED.getCode(), VoteExecuteEnum.COMMITTED.name());
         LOGGER.debug("notExecutedTasks = {} size = {}", notExecutedTasks, notExecutedTasks.size());
         if (!CollectionUtils.isEmpty(notExecutedTasks)) {
-            notExecutedTasks.forEach(e -> voteTypeHandlerMap.get(VoteTypeEnum.valueOf(e.getType())).doCallBackApproved(e));
+            notExecutedTasks.forEach(e -> processApprovedCallback(e));
         }
         List<VoteRequestDO> rejectedTasks = voteRequestRepository.findByStatusAndExecuteStatus(VoteStatusEnum.REJECTED.getCode(), VoteExecuteEnum.COMMITTED.name());
         if (!CollectionUtils.isEmpty(rejectedTasks)) {
-            rejectedTasks.forEach(e -> voteTypeHandlerMap.get(VoteTypeEnum.valueOf(e.getType())).doCallBackRejected(e));
+            rejectedTasks.forEach(e -> processRejectedCallback(e));
         }
+    }
 
+    private void processApprovedCallback(VoteRequestDO voteRequestDO) {
+        String cacheKey = voteRequestDO.getVoteID() + "_APPROVED";
+        if (processedVoteCallbacks.containsKey(cacheKey)) {
+            LOGGER.debug("Vote approved callback already processed, skipping: voteId={}", voteRequestDO.getVoteID());
+            return;
+        }
+        
+        try {
+            voteTypeHandlerMap.get(VoteTypeEnum.valueOf(voteRequestDO.getType())).doCallBackApproved(voteRequestDO);
+            processedVoteCallbacks.put(cacheKey, true);
+            LOGGER.debug("Vote approved callback processed and cached: voteId={}", voteRequestDO.getVoteID());
+        } catch (Exception e) {
+            LOGGER.error("Failed to process approved callback for voteId={}: {}", voteRequestDO.getVoteID(), e.getMessage(), e);
+        }
+    }
+
+    private void processRejectedCallback(VoteRequestDO voteRequestDO) {
+        String cacheKey = voteRequestDO.getVoteID() + "_REJECTED";
+        if (processedVoteCallbacks.containsKey(cacheKey)) {
+            LOGGER.debug("Vote rejected callback already processed, skipping: voteId={}", voteRequestDO.getVoteID());
+            return;
+        }
+        
+        try {
+            voteTypeHandlerMap.get(VoteTypeEnum.valueOf(voteRequestDO.getType())).doCallBackRejected(voteRequestDO);
+            processedVoteCallbacks.put(cacheKey, true);
+            LOGGER.debug("Vote rejected callback processed and cached: voteId={}", voteRequestDO.getVoteID());
+        } catch (Exception e) {
+            LOGGER.error("Failed to process rejected callback for voteId={}: {}", voteRequestDO.getVoteID(), e.getMessage(), e);
+        }
     }
 
     //center  alice

@@ -91,4 +91,9 @@ public class NodeResultDTO {
      */
     private String computeMode;
 
+    /**
+     * Job name for PRIVACY_COMPUTING projects
+     */
+    private String jobName;
+
 }

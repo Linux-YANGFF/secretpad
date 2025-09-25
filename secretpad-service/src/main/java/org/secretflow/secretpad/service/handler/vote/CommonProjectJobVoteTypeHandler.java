@@ -501,8 +501,6 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
             } else {
                 // 边缘节点不处理任何回调，统一由中心节点处理
                 shouldHandleCallback = false;
-                LOGGER.info("edge node skip vote approved callback, handle by center node: initiator={}, currentNodeId={}", 
-                           initiator, envService.getPlatformNodeId());
             }
         }
         

@@ -121,6 +121,12 @@ public class NodeResultsVO {
     private String computeMode;
 
     /**
+     * Job name for PRIVACY_COMPUTING projects
+     */
+    @Schema(description = "job name")
+    private String jobName;
+
+    /**
      * Build node results view object from node result data transfer object
      *
      * @param nodeResultDTO node result data transfer object
@@ -142,6 +148,7 @@ public class NodeResultsVO {
                 .pullFromTeeErrMsg(null == managementDO ? "" : managementDO.getErrMsg())
                 .gmtCreate(nodeResultDTO.getGmtCreate())
                 .computeMode(nodeResultDTO.getComputeMode())
+                .jobName(nodeResultDTO.getJobName())
                 .build();
     }
 
