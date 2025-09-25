@@ -67,4 +67,9 @@ public class ListResultParam {
      * 3. No sort order: other or null
      */
     private String timeSortingRule;
+
+    /**
+     * Project id for filtering results
+     */
+    private String projectId;
 }

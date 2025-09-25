@@ -20,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -371,7 +372,7 @@ public class PsiJobSyncProcessor {
     }
 
     private boolean psiIsFinished(final String status) {
-        return CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(status) ||
+        return CommonJobStatusEnum.SUCCEED.name().equals(status) ||
                CommonJobStatusEnum.FAILED.name().equals(status) ||
                CommonJobStatusEnum.STOPPED.name().equals(status);
     }
@@ -516,6 +517,7 @@ public class PsiJobSyncProcessor {
      * 
      * @param psiJob PSI project job data object
      */
+    @Transactional(rollbackFor = Exception.class)
     private void saveProjectResultForPsiJob(PsiProjectJobDO psiJob) {
         try {
             // Get first output ID from sfOutputIds
@@ -580,6 +582,7 @@ public class PsiJobSyncProcessor {
      * 
      * @param fiPsiJob FI-PSI project job data object
      */
+    @Transactional(rollbackFor = Exception.class)
     private void saveProjectResultForFiPsiJob(FiProjectJobDO fiPsiJob) {
         try {
             // Get initiator node ID from FI-PSI job

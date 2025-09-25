@@ -43,6 +43,8 @@ import org.secretflow.secretpad.service.model.node.*;
 import org.secretflow.secretpad.service.model.node.p2p.P2pCreateNodeRequest;
 import org.secretflow.secretpad.service.model.noderoute.CreateNodeRouterRequest;
 import org.secretflow.secretpad.service.model.project.ProjectJobVO;
+import org.secretflow.secretpad.service.model.project.ProjectResultVO;
+import org.secretflow.secretpad.service.model.project.ProjectResultPageRequest;
 import org.secretflow.secretpad.service.log.ExternalLogService;
 import org.secretflow.secretpad.service.log.AdminLogParams;
 
@@ -57,6 +59,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -88,6 +91,8 @@ public class NodeServiceImpl implements NodeService {
     private AbstractDatatableManager datatableManager;
     @Autowired
     private ProjectResultRepository resultRepository;
+    @Autowired
+    private ProjectResultCustomRepository projectResultCustomRepository;
     @Autowired
     private NodeUserService nodeUserService;
     @Autowired
@@ -518,7 +523,8 @@ public class NodeServiceImpl implements NodeService {
         NodeResultListDTO nodeResultDTOList = nodeManager.listResult(ListResultParam.builder()
                 .nodeId(request.getOwnerId()).pageSize(request.getPageSize()).pageNumber(request.getPageNumber())
                 .kindFilters(request.getKindFilters()).dataVendorFilter(request.getDataVendorFilter())
-                .nameFilter(request.getNameFilter()).timeSortingRule(request.getTimeSortingRule()).build());
+                .nameFilter(request.getNameFilter()).timeSortingRule(request.getTimeSortingRule())
+                .projectId(request.getProjectId()).build());
         // teeNodeId maybe blank
         String teeDomainId = StringUtils.isBlank(request.getTeeNodeId()) ? teeNodeId : request.getTeeNodeId();
         // query push to tee map
@@ -631,6 +637,7 @@ public class NodeServiceImpl implements NodeService {
                 .dataVendorFilter(request.getDataVendorFilter())
                 .nameFilter(request.getNameFilter())
                 .timeSortingRule(request.getTimeSortingRule())
+                .projectId(request.getProjectId())
                 .build();
     }
 
@@ -643,6 +650,23 @@ public class NodeServiceImpl implements NodeService {
     public List<String> findInstIdsForNodes(List<String> nodeIds) {
         return nodeRepository.findInstIdsByNodeIds(nodeIds);
     }
+
+    @Override
+    public SecretPadPageResponse<ProjectResultVO> queryProjectResults(ProjectResultPageRequest request) {
+        // Use custom repository for real-time pagination
+        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getSize());
+        List<ProjectDO> projects = projectResultCustomRepository.findProjectsWithResults(
+                masterNodeId, request.getProjectName(), request.getProjectType(), pageable);
+        Long totalCount = projectResultCustomRepository.countProjectsWithResults(
+                masterNodeId, request.getProjectName(), request.getProjectType());
+
+        List<ProjectResultVO> resultVOs = projects.stream()
+                .map(project -> {
+                    Long resultCount = resultRepository.countByProjectIdAndNodeId(project.getProjectId(), masterNodeId);
+                    return ProjectResultVO.fromProjectDO(project, resultCount);
+                })
+                .toList();
+        
+        return new SecretPadPageResponse<>(resultVOs, totalCount);
+    }
 }
-
-

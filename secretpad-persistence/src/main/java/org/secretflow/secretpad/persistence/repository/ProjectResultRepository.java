@@ -132,4 +132,33 @@ public interface ProjectResultRepository extends BaseRepository<ProjectResultDO,
     @Transactional
     @Query(nativeQuery = true, value = "delete from project_result where job_id=:jobId and project_id=:projectId")
     void deleteByJobId(@Param("projectId") String projectId, @Param("jobId") String jobId);
+
+    /**
+     * Find distinct project IDs that have results for a specific node
+     *
+     * @param nodeId target node ID
+     * @return list of project IDs that have results
+     */
+    @Query("select distinct pr.upk.projectId from ProjectResultDO pr where pr.upk.nodeId = :nodeId")
+    List<String> findDistinctProjectIdsByNodeId(@Param("nodeId") String nodeId);
+
+    /**
+     * Count results by project ID and node ID
+     *
+     * @param projectId target project ID
+     * @param nodeId target node ID
+     * @return count of results
+     */
+    @Query("select count(*) from ProjectResultDO pr where pr.upk.projectId = :projectId and pr.upk.nodeId = :nodeId")
+    Long countByProjectIdAndNodeId(@Param("projectId") String projectId, @Param("nodeId") String nodeId);
+
+    /**
+     * Query project result results by nodeId and projectId
+     *
+     * @param nodeId target nodeId
+     * @param projectId target projectId
+     * @return project result results
+     */
+    @Query("from ProjectResultDO d where d.upk.nodeId=:nodeId and d.upk.projectId=:projectId")
+    List<ProjectResultDO> findByNodeIdAndProjectId(@Param("nodeId") String nodeId, @Param("projectId") String projectId);
 }

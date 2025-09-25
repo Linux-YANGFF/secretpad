@@ -24,9 +24,13 @@ import org.secretflow.secretpad.service.NodeService;
 import org.secretflow.secretpad.service.model.common.SecretPadPageResponse;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.node.*;
+import org.secretflow.secretpad.service.model.project.ProjectResultVO;
+import org.secretflow.secretpad.service.model.project.ProjectResultPageRequest;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -188,4 +192,17 @@ public class NodeController {
         return SecretPadResponse.success(nodeService.getNodeResultDetail(request));
     }
 
+    /**
+     * Query project results with pagination
+     * 
+     * @param request pagination request with project name and type filters
+     * @return paginated project results containing only projects with results for current node
+     */
+    @PostMapping(value = "/project/results", consumes = "application/json")
+    @Operation(summary = "分页查询项目结果", description = "分页查询当前节点存在结果的项目信息，支持按项目名称和类型过滤")
+    @ApiResource(code = ApiResourceCodeConstants.PRJ_LIST)
+    public SecretPadResponse<SecretPadPageResponse<ProjectResultVO>> queryProjectResults(
+            @Valid @RequestBody ProjectResultPageRequest request) {
+        return SecretPadResponse.success(nodeService.queryProjectResults(request));
+    }
 }

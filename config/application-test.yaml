@@ -33,6 +33,7 @@ data:
     - org.secretflow.secretpad.persistence.entity.ProjectJobDO
     - org.secretflow.secretpad.persistence.entity.ProjectTaskDO
     - org.secretflow.secretpad.persistence.entity.ProjectDatatableDO
+    - org.secretflow.secretpad.persistence.entity.ProjectResultDO
     - org.secretflow.secretpad.persistence.entity.VoteRequestDO
     - org.secretflow.secretpad.persistence.entity.VoteInviteDO
     - org.secretflow.secretpad.persistence.entity.ProjectApprovalConfigDO

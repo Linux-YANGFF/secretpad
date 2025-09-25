@@ -851,7 +851,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                     
                     ProjectResultDO projectResult = ProjectResultDO.builder()
                             .upk(new ProjectResultDO.UPK(job.getProjectId(), ResultKind.FedTable, 
-                                    initiatorNodeId, job.getJobId()))
+                                    initiatorNodeId, DatatableConstants.generateFiResultFileName(job.getJobId())))
                             .jobId(job.getJobId())
                             .taskId(job.getJobId())
                             .build();

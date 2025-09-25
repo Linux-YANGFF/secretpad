@@ -19,6 +19,8 @@ package org.secretflow.secretpad.service;
 import org.secretflow.secretpad.service.model.common.SecretPadPageResponse;
 import org.secretflow.secretpad.service.model.node.*;
 import org.secretflow.secretpad.service.model.node.p2p.P2pCreateNodeRequest;
+import org.secretflow.secretpad.service.model.project.ProjectResultVO;
+import org.secretflow.secretpad.service.model.project.ProjectResultPageRequest;
 import org.springframework.data.domain.Pageable;
 
 import java.util.List;
@@ -167,4 +169,13 @@ public interface NodeService {
     void updateNodeMasterNodeId(String nodeId);
 
     List<String> findInstIdsForNodes(List<String> nodeIds);
+
+    /**
+     * Query project results with pagination
+     * Only returns projects that have results for the current node
+     *
+     * @param request pagination request with filters
+     * @return paginated project result list
+     */
+    SecretPadPageResponse<ProjectResultVO> queryProjectResults(ProjectResultPageRequest request);
 }
