@@ -148,9 +148,22 @@ public class DataServiceImpl implements DataService {
 
     @Override
     public DownloadInfo download(DownloadDataRequest request) {
-        // NodeResultDTO nodeResult = nodeManager.getNodeResult(request.getNodeId(), request.getDomainDataId());
-        //String relativeUri = nodeResult.getRelativeUri();
-        String relativeUri = request.getDomainDataId();
+        String relativeUri = "";
+        ResultKind kind = null;
+        if (request.isFiResult()) {
+            request.getDomainDataId();
+            Optional<ProjectResultDO> projectResultDO = projectResultRepository.findByNodeIdAndRefId(request.getNodeId(), request.getDomainDataId());
+            if (projectResultDO.isEmpty()) {
+                LOGGER.error("Cannot found result in project_result table, but it can be queried with kuscia api.");
+                throw SecretpadException.of(ProjectErrorCode.PROJECT_RESULT_NOT_FOUND);
+            }
+            kind = projectResultDO.get().getUpk().getKind();
+        } else {
+            NodeResultDTO nodeResult = nodeManager.getNodeResult(request.getNodeId(), request.getDomainDataId());
+            relativeUri = nodeResult.getRelativeUri();
+            kind = ResultKind.fromDatatable(nodeResult.getResultKind());
+        }
+        
         relativeUriValidCheck(relativeUri);
         String dirPath = storeDir + request.getNodeId();
         String dir = dirPath + FILE_SEPETATOR;
@@ -185,12 +198,6 @@ public class DataServiceImpl implements DataService {
                 inputStream = new FileInputStream(dir + fileName);
                 fileLength = (int) new File(dir + fileName).length();
             } else {
-                Optional<ProjectResultDO> projectResultDO = projectResultRepository.findByNodeIdAndRefId(request.getNodeId(), request.getDomainDataId());
-                if (projectResultDO.isEmpty()) {
-                    LOGGER.error("Cannot found result in project_result table, but it can be queried with kuscia api.");
-                    throw SecretpadException.of(ProjectErrorCode.PROJECT_RESULT_NOT_FOUND);
-                }
-                ResultKind kind = projectResultDO.get().getUpk().getKind();
                 switch (kind) {
                     case Model:
                     case Rule: {

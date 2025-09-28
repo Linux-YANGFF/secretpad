@@ -44,4 +44,11 @@ public class DownloadDataRequest {
     @Schema(description = "domain data id")
     private String domainDataId;
 
+    /**
+     * Is fi result
+     */
+    @Schema(description = "is fi result")
+    @Builder.Default
+    private boolean isFiResult = false;
+
 }
