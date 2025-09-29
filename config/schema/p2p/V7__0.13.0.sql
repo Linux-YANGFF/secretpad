@@ -12,6 +12,10 @@ ALTER TABLE user_accounts ADD COLUMN description text DEFAULT NULL; -- 用户描
 ALTER TABLE user_accounts ADD COLUMN status TINYINT(1) DEFAULT '1'; -- 用户状态：1-启用，0-禁用
 ALTER TABLE user_accounts ADD COLUMN full_name VARCHAR(64) DEFAULT NULL; -- 用户全名称
 ALTER TABLE project ADD COLUMN project_type varchar(64) default 'MODELING' not null;
+ALTER TABLE node_route ADD COLUMN is_transit boolean default false not null;
+ALTER TABLE node_route ADD COLUMN transit_node_id VARCHAR(256) DEFAULT NULL;
+ALTER TABLE node_route_approval_config ADD COLUMN is_transit boolean default false not null;
+ALTER TABLE node_route_approval_config ADD COLUMN transit_node_id VARCHAR(256) DEFAULT NULL;
 
 -- Insert API permissions
 INSERT OR IGNORE INTO sys_resource VALUES(80,'API','PSI_JOB_CREATE','PSI_JOB_CREATE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');

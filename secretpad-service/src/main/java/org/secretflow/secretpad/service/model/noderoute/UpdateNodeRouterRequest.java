@@ -55,4 +55,16 @@ public class UpdateNodeRouterRequest {
     @Pattern(regexp = Constants.IP_PREFIX_REG, message = "needs to start with http or https")
     @Pattern(regexp = Constants.IP_PORT_PATTERN, message = "address not support rule")
     private String dstNetAddress;
+
+    /**
+     * isTransit - whether to enable transit routing
+     */
+    @Schema(description = "isTransit - whether to enable transit routing")
+    private Boolean isTransit;
+
+    /**
+     * transitNodeId - transit node ID for routing
+     */
+    @Schema(description = "transitNodeId - transit node ID for routing")
+    private String transitNodeId;
 }

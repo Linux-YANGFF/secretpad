@@ -44,6 +44,7 @@ import org.secretflow.secretpad.service.model.noderoute.NodeRouterVO;
 import org.secretflow.secretpad.service.model.noderoute.PageNodeRouteRequest;
 import org.secretflow.secretpad.service.model.noderoute.UpdateNodeRouterRequest;
 import org.secretflow.secretpad.service.util.DbSyncUtil;
+import org.secretflow.secretpad.service.util.NodeRouteTransitValidationUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -81,6 +82,8 @@ public class NodeRouterServiceImpl implements NodeRouterService {
     private final EnvService envService;
 
     private final InstService instService;
+    
+    private final NodeRouteTransitValidationUtils transitValidationUtils;
 
     @Value("${secretpad.gateway}")
     private String kusciaLiteGateway;
@@ -91,12 +94,26 @@ public class NodeRouterServiceImpl implements NodeRouterService {
 
     @Override
     public void createNodeRouter(CreateNodeRouterRequest request) {
+        log.info("Creating node router: srcNodeId={}, dstNodeId={}, isTransit={}, transitNodeId={}", 
+                request.getSrcNodeId(), request.getDstNodeId(), request.getIsTransit(), request.getTransitNodeId());
+        
+        // Validate transit configuration
+        if (request.getIsTransit() == null || !request.getIsTransit()) {
+            request.setIsTransit(false);
+            request.setTransitNodeId(null);
+        } else {
+            validateTransitRouting(request.getIsTransit(), request.getTransitNodeId(), 
+                request.getSrcNodeId(), request.getDstNodeId());
+        }
+        
         CreateNodeRouteParam param = CreateNodeRouteParam.builder()
                 .srcNodeId(request.getSrcNodeId())
                 .dstNodeId(request.getDstNodeId())
                 .routeType(request.getRouteType())
                 .srcNetAddress(request.getSrcNetAddress())
                 .dstNetAddress(request.getDstNetAddress())
+                .isTransit(request.getIsTransit())
+                .transitNodeId(request.getTransitNodeId())
                 .build();
         NodeDO srcNode = nodeRepository.findByNodeId(param.getSrcNodeId());
         NodeDO dstNode = nodeRepository.findByNodeId(param.getDstNodeId());
@@ -113,19 +130,56 @@ public class NodeRouterServiceImpl implements NodeRouterService {
         if (envService.getPlatformType().equals(PlatformTypeEnum.AUTONOMY)) {
             createNodeRouteInDB(dstNode, srcNode);
         } else {
-            createNodeRouteInDB(srcNode, dstNode);
+            createNodeRouteInDB(srcNode, dstNode, param.getIsTransit(), param.getTransitNodeId());
         }
     }
 
+    /**
+     * Validate transit routing configuration
+     * 
+     * @param isTransit whether this route is a transit route
+     * @param transitNodeId transit node ID
+     * @param srcNodeId source node ID
+     * @param dstNodeId destination node ID
+     */
+    private void validateTransitRouting(Boolean isTransit, String transitNodeId, String srcNodeId, String dstNodeId) {
+        transitValidationUtils.validateTransitConfiguration(isTransit, transitNodeId, srcNodeId, dstNodeId);
+    }
+
     public Long createNodeRouteInDB(NodeDO srcNode, NodeDO dstNode) {
+        return createNodeRouteInDB(srcNode, dstNode, null, null);
+    }
+
+    /**
+     * Create node route in database with transit configuration
+     * 
+     * @param srcNode source node
+     * @param dstNode destination node
+     * @param isTransit whether to enable transit routing
+     * @param transitNodeId transit node ID
+     * @return node route ID
+     */
+    public Long createNodeRouteInDB(NodeDO srcNode, NodeDO dstNode, Boolean isTransit, String transitNodeId) {
         Optional<NodeRouteDO> optionalNodeRouteDO =
                 nodeRouteRepository.findBySrcNodeIdAndDstNodeId(srcNode.getNodeId(), dstNode.getNodeId());
         NodeRouteDO nodeRouteDO;
         if (optionalNodeRouteDO.isEmpty()) {
-            nodeRouteDO = NodeRouteDO.builder().srcNodeId(srcNode.getNodeId()).dstNodeId(dstNode.getNodeId()).routeId(srcNode.getNodeId() + "__" + dstNode.getNodeId()).build();
+            nodeRouteDO = NodeRouteDO.builder()
+                    .srcNodeId(srcNode.getNodeId())
+                    .dstNodeId(dstNode.getNodeId())
+                    .routeId(srcNode.getNodeId() + "__" + dstNode.getNodeId())
+                    .isTransit(isTransit)
+                    .transitNodeId(transitNodeId)
+                    .build();
         } else {
             nodeRouteDO = optionalNodeRouteDO.get();
             nodeRouteDO.setGmtModified(DateTimes.utcFromRfc3339(DateTimes.nowRfc3339()));
+            if (isTransit != null) {
+                nodeRouteDO.setIsTransit(isTransit);
+            }
+            if (transitNodeId != null) {
+                nodeRouteDO.setTransitNodeId(transitNodeId);
+            }
         }
         nodeRouteDO.setSrcNetAddress(srcNode.getNetAddress());
         nodeRouteDO.setDstNetAddress(dstNode.getNetAddress());
@@ -194,16 +248,31 @@ public class NodeRouterServiceImpl implements NodeRouterService {
 
     @Override
     public void updateNodeRouter(UpdateNodeRouterRequest request) {
+        log.info("Updating node router: routerId={}, isTransit={}, transitNodeId={}", 
+                request.getRouterId(), request.getIsTransit(), request.getTransitNodeId());
+        if (request.getIsTransit() == null) {
+            request.setIsTransit(false);
+            request.setTransitNodeId(null);
+        }
         UpdateNodeRouteParam param = UpdateNodeRouteParam.builder()
                 .nodeRouteId(request.getRouterId())
                 .srcNetAddress(request.getSrcNetAddress())
                 .dstNetAddress(request.getDstNetAddress())
+                .isTransit(request.getIsTransit())
+                .transitNodeId(request.getTransitNodeId())
                 .build();
         NodeRouteDO nodeRouteDO = nodeRouteRepository.findByRouteId(param.getNodeRouteId());
         if (org.apache.commons.lang3.ObjectUtils.isEmpty(nodeRouteDO)) {
             throw SecretpadException.of(NodeRouteErrorCode.NODE_ROUTE_NOT_EXIST_ERROR,
                     "route not exist " + param.getNodeRouteId());
         }
+        
+        // Validate transit configuration if provided
+        if (request.getIsTransit() != null || request.getTransitNodeId() != null) {
+            validateTransitRouting(request.getIsTransit(), request.getTransitNodeId(), 
+                    nodeRouteDO.getSrcNodeId(), nodeRouteDO.getDstNodeId());
+        }
+        
         NodeDO srcNode = nodeRepository.findByNodeId(nodeRouteDO.getSrcNodeId());
         NodeDO dstNode = nodeRepository.findByNodeId(nodeRouteDO.getDstNodeId());
         validateNoRunningJobs(srcNode, dstNode);
@@ -223,8 +292,9 @@ public class NodeRouterServiceImpl implements NodeRouterService {
         } else {
             nodeRouteManager.updateNodeRoute(nodeRouteDO, srcNode, dstNode);
         }
-        log.info("updateNodeRouter {} {}", srcNode, dstNode);
-        createNodeRouteInDB(srcNode, dstNode);
+        log.info("updateNodeRouter {} {} with transit config: isTransit={}, transitNodeId={}", 
+                srcNode, dstNode, param.getIsTransit(), param.getTransitNodeId());
+        createNodeRouteInDB(srcNode, dstNode, param.getIsTransit(), param.getTransitNodeId());
     }
 
     @Override
