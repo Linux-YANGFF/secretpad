@@ -150,13 +150,13 @@ public class DataServiceImpl implements DataService {
     public DownloadInfo download(DownloadDataRequest request) {
         String relativeUri = "";
         ResultKind kind = null;
-        if (request.isFiResult()) {
-            request.getDomainDataId();
+        if (request.getFiResult()) {
             Optional<ProjectResultDO> projectResultDO = projectResultRepository.findByNodeIdAndRefId(request.getNodeId(), request.getDomainDataId());
             if (projectResultDO.isEmpty()) {
                 LOGGER.error("Cannot found result in project_result table, but it can be queried with kuscia api.");
                 throw SecretpadException.of(ProjectErrorCode.PROJECT_RESULT_NOT_FOUND);
             }
+            relativeUri = projectResultDO.get().getUpk().getRefId();
             kind = projectResultDO.get().getUpk().getKind();
         } else {
             NodeResultDTO nodeResult = nodeManager.getNodeResult(request.getNodeId(), request.getDomainDataId());
