@@ -42,4 +42,14 @@ public class NodeRoteMessageDetail extends MessageDetailVO {
     private Boolean isSingle = false;
 
     private String reason;
+
+    /**
+     * Whether to enable transit routing configuration
+     */
+    private Boolean isTransit;
+
+    /**
+     * Transit node ID for routing forwarding
+     */
+    private String transitNodeId;
 }

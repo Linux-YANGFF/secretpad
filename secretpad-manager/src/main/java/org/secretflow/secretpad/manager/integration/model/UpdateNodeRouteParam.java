@@ -30,4 +30,14 @@ public class UpdateNodeRouteParam {
     private String srcNetAddress;
     private String dstNetAddress;
     private String routeType;
+    
+    /**
+     * Whether to enable transit routing configuration
+     */
+    private Boolean isTransit;
+    
+    /**
+     * Transit node ID for routing forwarding
+     */
+    private String transitNodeId;
 }

@@ -76,25 +76,65 @@ public class NodeRouteManager extends AbstractNodeRouteManager {
     }
 
 
-    private void createNodeRouteNotInDb(NodeDO srcNode, NodeDO dstNode, String channelNodeId) {
+    /**
+     * Create node route in Kuscia without saving to database
+     * 
+     * @param param route creation parameters including transit configuration
+     * @param srcNode source node information
+     * @param dstNode destination node information
+     * @param channelNodeId channel node ID for routing
+     */
+    private void createNodeRouteNotInDb(CreateNodeRouteParam param, NodeDO srcNode, NodeDO dstNode, String channelNodeId) {
         if (checkDomainRouterExistsInKuscia(srcNode.getNodeId(), dstNode.getNodeId(), channelNodeId)) {
             deleteDomainRouter(srcNode.getNodeId(), dstNode.getNodeId(), channelNodeId);
         }
         DomainRoute.TokenConfig tokenConfig = buildTokenConfig();
         DomainRoute.RouteEndpoint routeEndpoint = buildRouteEndpoint(dstNode);
-        DomainRoute.CreateDomainRouteRequest createDomainRouteRequest =
-                DomainRoute.CreateDomainRouteRequest.newBuilder().setAuthenticationType("Token").setTokenConfig(tokenConfig)
-                        .setDestination(dstNode.getNodeId()).setEndpoint(routeEndpoint).setSource(srcNode.getNodeId()).build();
+        
+        // Build CreateDomainRouteRequest with transit configuration
+        DomainRoute.CreateDomainRouteRequest.Builder requestBuilder = 
+                DomainRoute.CreateDomainRouteRequest.newBuilder()
+                        .setAuthenticationType("Token")
+                        .setTokenConfig(tokenConfig)
+                        .setDestination(dstNode.getNodeId())
+                        .setEndpoint(routeEndpoint)
+                        .setSource(srcNode.getNodeId());
+        
+        // Add transit configuration if enabled
+        if (param != null && Boolean.TRUE.equals(param.getIsTransit()) && StringUtils.isNotBlank(param.getTransitNodeId())) {
+            DomainRoute.Transit.Builder transitBuilder = DomainRoute.Transit.newBuilder()
+                    .setTransitMethod("THIRD-DOMAIN");
+            
+            DomainRoute.Transit.Domain domain = DomainRoute.Transit.Domain.newBuilder()
+                    .setDomainId(param.getTransitNodeId())
+                    .build();
+            transitBuilder.setDomain(domain);
+            
+            requestBuilder.setTransit(transitBuilder.build());
+            
+            // Add body encryption for transit routes
+            DomainRoute.BodyEncryption bodyEncryption = DomainRoute.BodyEncryption.newBuilder()
+                    .setAlgorithm("AES")
+                    .build();
+            requestBuilder.setBodyEncryption(bodyEncryption);
+            
+            log.info("Transit routing enabled: transitNodeId={}", param.getTransitNodeId());
+        }
+        
+        DomainRoute.CreateDomainRouteRequest createDomainRouteRequest = requestBuilder.build();
+        
         log.info("start create domain route!");
-        log.info("create domain route request dst: {},source {},sourceNodeId {}", createDomainRouteRequest.getDestination(), createDomainRouteRequest.getSource(), channelNodeId);
+        log.info("create domain route request dst: {},source {},sourceNodeId {}, transit: {}", 
+                createDomainRouteRequest.getDestination(), createDomainRouteRequest.getSource(), 
+                channelNodeId, createDomainRouteRequest.hasTransit() ? createDomainRouteRequest.getTransit().getDomain().getDomainId() : "none");
 
         DomainRoute.CreateDomainRouteResponse createDomainRouteResponse;
         if (StringUtils.isNotBlank(channelNodeId)) {
             createDomainRouteResponse =
-                    kusciaGrpcClientAdapter.createDomainRoute(createDomainRouteRequest, channelNodeId);
+                kusciaGrpcClientAdapter.createDomainRoute(createDomainRouteRequest, channelNodeId);
         } else {
             createDomainRouteResponse =
-                    kusciaGrpcClientAdapter.createDomainRoute(createDomainRouteRequest);
+                kusciaGrpcClientAdapter.createDomainRoute(createDomainRouteRequest);
         }
         log.info("end create domain route!");
         if (createDomainRouteResponse.getStatus().getCode() != 0) {
@@ -108,7 +148,7 @@ public class NodeRouteManager extends AbstractNodeRouteManager {
 
     @Override
     public void createNodeRoute(CreateNodeRouteParam param, NodeDO srcNode, NodeDO dstNode, String channelNodeId) {
-        createNodeRouteNotInDb(srcNode, dstNode, channelNodeId);
+        createNodeRouteNotInDb(param, srcNode, dstNode, channelNodeId);
     }
 
     @Override
@@ -153,8 +193,11 @@ public class NodeRouteManager extends AbstractNodeRouteManager {
         checkRouteNotExistInDB(nodeRouteDO.getSrcNodeId(), nodeRouteDO.getDstNodeId());
         createNodeRouteInKuscia(
                 CreateNodeRouteParam.builder().srcNodeId(nodeRouteDO.getSrcNodeId()).dstNodeId(nodeRouteDO.getDstNodeId())
-                        .srcNetAddress(nodeRouteDO.getSrcNetAddress()).dstNetAddress(nodeRouteDO.getDstNetAddress()).
-                        routeType(DomainRouterConstants.DomainRouterTypeEnum.HalfDuplex.name()).build(), srcNode, dstNode,
+                        .srcNetAddress(nodeRouteDO.getSrcNetAddress()).dstNetAddress(nodeRouteDO.getDstNetAddress())
+                        .routeType(DomainRouterConstants.DomainRouterTypeEnum.HalfDuplex.name())
+                        .isTransit(nodeRouteDO.getIsTransit())
+                        .transitNodeId(nodeRouteDO.getTransitNodeId())
+                        .build(), srcNode, dstNode,
                 false);
     }
 

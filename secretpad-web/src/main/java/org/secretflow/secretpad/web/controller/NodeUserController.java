@@ -23,6 +23,7 @@ import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.service.NodeUserService;
 import org.secretflow.secretpad.service.model.auth.NodeUserCreateRequest;
 import org.secretflow.secretpad.service.model.auth.NodeUserDeleteRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserUpdateRequest;
 import org.secretflow.secretpad.service.model.auth.NodeUserUpdateStatusRequest;
 import org.secretflow.secretpad.service.model.auth.ResetNodeUserPwdRequest;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
@@ -103,6 +104,20 @@ public class NodeUserController implements NodeUserControllerInterface {
     @PostMapping(value = "/updateStatus", consumes = "application/json")
     public SecretPadResponse<String> updateStatus(@Valid @RequestBody NodeUserUpdateStatusRequest userRequest) {
         nodeUserService.updateStatus(userRequest);
+        return SecretPadResponse.success("ok");
+    }
+
+    /**
+     * update user info
+     *
+     * @param request update user info request
+     * @return response
+     */
+    @PostMapping(value = "/update", consumes = "application/json")
+    @ResponseBody
+    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    public SecretPadResponse<String> updateUser(@RequestBody @Valid NodeUserUpdateRequest request) {
+        nodeUserService.update(request);
         return SecretPadResponse.success("ok");
     }
 }

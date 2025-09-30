@@ -46,4 +46,14 @@ public class NodeRouteVoteConfig extends AbstractVoteConfig {
     @NotBlank
     @Pattern(regexp = Constants.IP_PREFIX_REG, message = "address needs to start with http or https")
     private String desNodeAddr;
+
+    /**
+     * Whether to enable transit routing configuration
+     */
+    private Boolean isTransit = false;
+
+    /**
+     * Transit node ID for routing forwarding
+     */
+    private String transitNodeId;
 }

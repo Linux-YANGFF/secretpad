@@ -71,5 +71,17 @@ public class CreateNodeRouterRequest {
     @NotBlank
     @Schema(description = "routeType")
     private String routeType;
+    
+    /**
+     * Whether to enable transit routing configuration
+     */
+    @Schema(description = "isTransit")
+    private Boolean isTransit;
+    
+    /**
+     * Transit node ID for routing forwarding
+     */
+    @Schema(description = "transitNodeId")
+    private String transitNodeId;
 
 }

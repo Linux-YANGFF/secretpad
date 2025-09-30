@@ -29,11 +29,11 @@ import org.secretflow.secretpad.persistence.entity.SysUserPermissionRelDO;
 import org.secretflow.secretpad.persistence.repository.NodeRepository;
 import org.secretflow.secretpad.persistence.repository.SysUserPermissionRelRepository;
 import org.secretflow.secretpad.persistence.repository.UserAccountsRepository;
-import org.secretflow.secretpad.persistence.repository.UserTokensRepository;
 import org.secretflow.secretpad.service.NodeUserService;
 import org.secretflow.secretpad.service.model.auth.NodeUserCreateRequest;
 import org.secretflow.secretpad.service.model.auth.NodeUserDeleteRequest;
 import org.secretflow.secretpad.service.model.auth.NodeUserListByNodeIdRequest;
+import org.secretflow.secretpad.service.model.auth.NodeUserUpdateRequest;
 import org.secretflow.secretpad.service.model.auth.NodeUserUpdateStatusRequest;
 import org.secretflow.secretpad.service.model.auth.ResetNodeUserPwdRequest;
 import org.secretflow.secretpad.service.model.auth.UserVO;
@@ -60,9 +60,6 @@ public class NodeUserServiceImpl implements NodeUserService {
 
     @Autowired
     private SysUserPermissionRelRepository permissionRelRepository;
-
-    @Autowired
-    private UserTokensRepository userTokensRepository;
 
     @Autowired
     private NodeRepository nodeRepository;
@@ -97,12 +94,12 @@ public class NodeUserServiceImpl implements NodeUserService {
                 return;
             }
         }
-        // 使用工厂方法创建边缘节点用户
+
         AccountsDO accountRequest = AccountsDO.createEdgeNodeUser(
             request.getName(),
             request.getPasswordHash(),
             request.getNodeId(),
-            RoleCodeConstants.MODELING_ENGINEER, // 为建模工程师设置正确的角色
+            RoleCodeConstants.MODELING_ENGINEER,
             request.getDescription(),
             request.getFullName(),
             request.getStatus()
@@ -257,5 +254,52 @@ public class NodeUserServiceImpl implements NodeUserService {
         accountsDO.setStatus(request.getStatus());
         userAccountsRepository.saveAndFlush(accountsDO);
         log.info("Updated user status: user={}, nodeId={}, status={}", request.getName(), request.getNodeId(), request.getStatus());
+    }
+
+    @Override
+    @Transactional
+    public void update(NodeUserUpdateRequest request) {
+        log.info("Updating complete user information: {}", request.getName());
+        
+        Optional<AccountsDO> accountsDOOptional = userAccountsRepository.findByName(request.getName());
+        if (!accountsDOOptional.isPresent()) {
+            String warnStr = String.format("Cancel update user. User(%s) not found.", request.getName());
+            log.warn(warnStr);
+            throw SecretpadException.of(AuthErrorCode.USER_NOT_FOUND, warnStr);
+        }
+
+        AccountsDO accountsDO = accountsDOOptional.get();
+        boolean userUpdated = false;
+        
+        // Update password hash if provided
+        if (request.getPasswordHash() != null) {
+            accountsDO.setPasswordHash(request.getPasswordHash());
+            userUpdated = true;
+        }
+        
+        // Update description if provided
+        if (request.getDescription() != null) {
+            accountsDO.setDescription(request.getDescription());
+            userUpdated = true;
+        }
+        
+        // Update role code if provided
+        if (request.getRoleCode() != null) {
+            accountsDO.setRoleCode(request.getRoleCode());
+            userUpdated = true;
+        }
+        
+        // Update status if provided
+        if (request.getStatus() != null) {
+            accountsDO.setStatus(request.getStatus());
+            userUpdated = true;
+        }
+        
+        if (userUpdated) {
+            userAccountsRepository.saveAndFlush(accountsDO);
+            log.info("User information updated successfully: {}", request.getName());
+        } else {
+            log.info("No changes detected for user: {}", request.getName());
+        }
     }
 }
