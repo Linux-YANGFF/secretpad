@@ -26,6 +26,10 @@ import org.secretflow.secretpad.service.model.auth.UserUpdatePwdRequest;
 import org.secretflow.secretpad.service.model.auth.UserUpdateRequest;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.user.UserListVO;
+import org.secretflow.secretpad.service.model.user.PageCenterAccountRequest;
+import org.secretflow.secretpad.service.model.user.PageInstitutionDeveloperRequest;
+import org.secretflow.secretpad.service.model.user.PageNodeUserRequest;
+import org.secretflow.secretpad.service.model.common.SecretPadPageResponse;
 import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
 import org.secretflow.secretpad.common.dto.UserContextDTO;
 import org.secretflow.secretpad.common.util.UserContext;
@@ -135,26 +139,29 @@ public class UserController {
 
 
     @PostMapping(value = "/centerAccountList")
-    @Operation(summary = "获取中心账户列表", description = "获取中心模式下的账户列表")
+    @Operation(summary = "获取中心账户列表", description = "获取中心模式下的账户列表，支持分页和过滤")
     @ApiResource(code = ApiResourceCodeConstants.USER_LIST)
-    public SecretPadResponse<List<UserListVO>> getCenterAccountList() {
-        List<UserListVO> centerAccounts = userService.getCenterAccountList();
+    public SecretPadResponse<SecretPadPageResponse<UserListVO>> getCenterAccountList(
+            @Valid @RequestBody PageCenterAccountRequest request) {
+        SecretPadPageResponse<UserListVO> centerAccounts = userService.getCenterAccountList(request);
         return SecretPadResponse.success(centerAccounts);
     }
 
     @PostMapping(value = "/institutionDeveloperList")
-    @Operation(summary = "获取机构开发者列表", description = "获取机构开发者用户列表")
+    @Operation(summary = "获取机构开发者列表", description = "获取机构开发者用户列表，支持分页和过滤")
     @ApiResource(code = ApiResourceCodeConstants.USER_LIST)
-    public SecretPadResponse<List<UserListVO>> getInstitutionDeveloperList() {
-        List<UserListVO> institutionDevelopers = userService.getInstitutionDeveloperList();
+    public SecretPadResponse<SecretPadPageResponse<UserListVO>> getInstitutionDeveloperList(
+            @Valid @RequestBody PageInstitutionDeveloperRequest request) {
+        SecretPadPageResponse<UserListVO> institutionDevelopers = userService.getInstitutionDeveloperList(request);
         return SecretPadResponse.success(institutionDevelopers);
     }
 
     @PostMapping(value = "/nodeUserList")
-    @Operation(summary = "获取节点用户列表", description = "获取节点用户列表")
+    @Operation(summary = "获取节点用户列表", description = "获取节点用户列表，支持分页和过滤")
     @ApiResource(code = ApiResourceCodeConstants.USER_LIST)
-    public SecretPadResponse<List<UserListVO>> getNodeUserList() {
-        List<UserListVO> nodeUsers = userService.getNodeUserList();
+    public SecretPadResponse<SecretPadPageResponse<UserListVO>> getNodeUserList(
+            @Valid @RequestBody PageNodeUserRequest request) {
+        SecretPadPageResponse<UserListVO> nodeUsers = userService.getNodeUserList(request);
         return SecretPadResponse.success(nodeUsers);
     }
 
