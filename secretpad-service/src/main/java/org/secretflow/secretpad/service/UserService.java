@@ -21,6 +21,10 @@ import org.secretflow.secretpad.service.model.auth.UserCreateRequest;
 import org.secretflow.secretpad.service.model.auth.UserUpdatePwdRequest;
 import org.secretflow.secretpad.service.model.auth.UserUpdateRequest;
 import org.secretflow.secretpad.service.model.user.UserListVO;
+import org.secretflow.secretpad.service.model.user.PageNodeUserRequest;
+import org.secretflow.secretpad.service.model.user.PageCenterAccountRequest;
+import org.secretflow.secretpad.service.model.user.PageInstitutionDeveloperRequest;
+import org.secretflow.secretpad.service.model.common.SecretPadPageResponse;
 
 import java.util.List;
 import java.util.Set;
@@ -99,25 +103,28 @@ public interface UserService {
     AccountsDO findLockedUser();
 
     /**
-     * Get center account list (owner_type = CENTER)
+     * Get center account list with pagination and filtering (owner_type = CENTER)
      *
-     * @return List of center accounts
+     * @param request pagination and filtering request
+     * @return paginated response of center accounts
      */
-    List<UserListVO> getCenterAccountList();
+    SecretPadPageResponse<UserListVO> getCenterAccountList(PageCenterAccountRequest request);
 
     /**
-     * Get institution developer list (owner_type = EDGE and role_code = MODELING_ENGINEER)
+     * Get institution developer list with pagination and filtering (owner_type = EDGE and role_code = MODELING_ENGINEER)
      *
-     * @return List of institution developers
+     * @param request pagination and filtering request
+     * @return paginated response of institution developers
      */
-    List<UserListVO> getInstitutionDeveloperList();
+    SecretPadPageResponse<UserListVO> getInstitutionDeveloperList(PageInstitutionDeveloperRequest request);
 
     /**
-     * Get node user list (all users created on current node)
+     * Get node user list with pagination and filtering
      *
-     * @return List of node users
+     * @param request pagination and filtering request
+     * @return paginated list of node users
      */
-    List<UserListVO> getNodeUserList();
+    SecretPadPageResponse<UserListVO> getNodeUserList(PageNodeUserRequest request);
 
     /**
      * Get user roles by username

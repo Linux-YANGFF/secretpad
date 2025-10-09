@@ -33,4 +33,14 @@ public class CreateNodeRouteParam {
     private String srcNetAddress;
     private String dstNetAddress;
     private String routeType = DomainRouterTypeEnum.FullDuplex.name();
+    
+    /**
+     * Whether to enable transit routing configuration
+     */
+    private Boolean isTransit;
+    
+    /**
+     * Transit node ID for routing forwarding
+     */
+    private String transitNodeId;
 }

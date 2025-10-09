@@ -140,6 +140,8 @@ public class NodeRouteMessageHandler extends AbstractVoteTypeHandler {
                 .initiatorNodeID(initiatorNodeID)
                 .initiatorNodeName(initiatorNodeName)
                 .reason(reason)
+                .isTransit(nodeRouteApprovalConfigDO.getIsTransit())
+                .transitNodeId(nodeRouteApprovalConfigDO.getTransitNodeID())
                 .build();
         messageDetail.setMessageName(messageName);
         messageDetail.setStatus(status);
@@ -179,11 +181,25 @@ public class NodeRouteMessageHandler extends AbstractVoteTypeHandler {
         if (StringUtils.equals(srcNodeID, desNodeID)) {
             throw SecretpadException.of(NodeRouteErrorCode.SRC_NODE_AND_DEST_NODE_SAME, srcNodeID);
         }
+        
+        // Set default values for isTransit and transitNodeId
+        Boolean isTransit = nodeRouteVoteConfig.getIsTransit();
+        if (isTransit == null) {
+            isTransit = false;
+        }
+        
+        String transitNodeId = nodeRouteVoteConfig.getTransitNodeId();
+        if (StringUtils.isBlank(transitNodeId)) {
+            transitNodeId = null;
+        }
+        
         NodeRouteApprovalConfigDO nodeRouteApprovalConfigDO = NodeRouteApprovalConfigDO.builder()
                 .desNodeID(desNodeID)
                 .srcNodeID(srcNodeID)
                 .desNodeAddr(nodeRouteVoteConfig.getDesNodeAddr())
                 .srcNodeAddr(nodeRouteVoteConfig.getSrcNodeAddr())
+                .isTransit(isTransit)
+                .transitNodeID(transitNodeId)
                 .isSingle(false)
                 .voteID(voteID)
                 .allParticipants(Lists.newArrayList(nodeID, nodeRouteVoteConfig.getDesNodeId()))
@@ -301,6 +317,8 @@ public class NodeRouteMessageHandler extends AbstractVoteTypeHandler {
                             .srcNetAddress(nodeRouteApprovalConfigDO.getDesNodeAddr())
                             .dstNetAddress(nodeRouteApprovalConfigDO.getSrcNodeAddr())
                             .routeType(DomainRouterConstants.DomainRouterTypeEnum.HalfDuplex.name())
+                            .isTransit(nodeRouteApprovalConfigDO.getIsTransit())
+                            .transitNodeId(nodeRouteApprovalConfigDO.getTransitNodeID())
                             .build();
 
                 } else {
@@ -311,6 +329,8 @@ public class NodeRouteMessageHandler extends AbstractVoteTypeHandler {
                             .srcNetAddress(nodeRouteApprovalConfigDO.getSrcNodeAddr())
                             .dstNetAddress(nodeRouteApprovalConfigDO.getDesNodeAddr())
                             .routeType(DomainRouterConstants.DomainRouterTypeEnum.HalfDuplex.name())
+                            .isTransit(nodeRouteApprovalConfigDO.getIsTransit())
+                            .transitNodeId(nodeRouteApprovalConfigDO.getTransitNodeID())
                             .build();
                 }
                 LOGGER.info("this is {}!", envService.getPlatformType().name());

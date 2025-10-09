@@ -127,6 +127,12 @@ public class NodeResultsVO {
     private String jobName;
 
     /**
+     * Whether this result is from a federated inference (FI) task
+     */
+    @Schema(description = "whether this result is from a federated inference task")
+    private Boolean isFiResult;
+
+    /**
      * Build node results view object from node result data transfer object
      *
      * @param nodeResultDTO node result data transfer object
@@ -149,6 +155,7 @@ public class NodeResultsVO {
                 .gmtCreate(nodeResultDTO.getGmtCreate())
                 .computeMode(nodeResultDTO.getComputeMode())
                 .jobName(nodeResultDTO.getJobName())
+                .isFiResult(nodeResultDTO.getIsFiResult())
                 .build();
     }
 

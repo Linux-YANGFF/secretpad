@@ -19,8 +19,13 @@ package org.secretflow.secretpad.service.impl;
 import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
 import org.secretflow.secretpad.persistence.entity.AccountsDO;
 import org.secretflow.secretpad.persistence.repository.UserAccountsRepository;
+import org.secretflow.secretpad.persistence.repository.UserAccountsCustomRepository;
 import org.secretflow.secretpad.persistence.repository.SysUserPermissionRelRepository;
+import org.secretflow.secretpad.service.model.user.PageCenterAccountRequest;
+import org.secretflow.secretpad.service.model.user.PageInstitutionDeveloperRequest;
+import org.secretflow.secretpad.service.model.user.PageNodeUserRequest;
 import org.secretflow.secretpad.service.model.user.UserListVO;
+import org.secretflow.secretpad.service.model.common.SecretPadPageResponse;
 import org.secretflow.secretpad.service.log.ExternalLogService;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.common.constant.role.RoleCodeConstants;
@@ -50,6 +55,9 @@ public class UserServiceNodeListTest {
 
     @Mock
     private UserAccountsRepository userAccountsRepository;
+
+    @Mock
+    private UserAccountsCustomRepository userAccountsCustomRepository;
 
     @Mock
     private SysUserPermissionRelRepository sysUserPermissionRelRepository;
@@ -103,50 +111,74 @@ public class UserServiceNodeListTest {
     @Test
     void testGetCenterAccountList() {
         // Given
-        when(userAccountsRepository.findByOwnerType(UserOwnerTypeEnum.CENTER))
+        PageCenterAccountRequest request = new PageCenterAccountRequest();
+        request.setPage(1);
+        request.setSize(10);
+        
+        when(userAccountsCustomRepository.pageQueryCenterAccounts(
+                eq(null), eq(null), eq(null), eq(null), eq(request.of())))
                 .thenReturn(Arrays.asList(centerAccount));
+        when(userAccountsCustomRepository.countCenterAccounts(
+                eq(null), eq(null), eq(null), eq(null)))
+                .thenReturn(1L);
         when(sysUserPermissionRelRepository.findByName("center_user"))
                 .thenReturn(Collections.emptyList());
 
         // When
-        List<UserListVO> result = userService.getCenterAccountList();
+        SecretPadPageResponse<UserListVO> result = userService.getCenterAccountList(request);
 
         // Then
         assertNotNull(result);
-        assertEquals(1, result.size());
-        UserListVO userVO = result.get(0);
+        assertNotNull(result.getList());
+        assertEquals(1, result.getList().size());
+        assertEquals(1L, result.getTotal());
+        UserListVO userVO = result.getList().get(0);
         assertEquals("center_user", userVO.getUserName());
         assertEquals("CENTER", userVO.getOwnerType());
         assertEquals("Center user", userVO.getDescription());
         assertTrue(userVO.getStatus());
 
-        verify(userAccountsRepository).findByOwnerType(UserOwnerTypeEnum.CENTER);
+        verify(userAccountsCustomRepository).pageQueryCenterAccounts(
+                eq(null), eq(null), eq(null), eq(null), eq(request.of()));
+        verify(userAccountsCustomRepository).countCenterAccounts(
+                eq(null), eq(null), eq(null), eq(null));
     }
 
     @Test
     void testGetInstitutionDeveloperList() {
         // Given
-        when(userAccountsRepository.findByOwnerTypeAndRoleCode(
-                UserOwnerTypeEnum.EDGE, RoleCodeConstants.MODELING_ENGINEER))
+        PageInstitutionDeveloperRequest request = new PageInstitutionDeveloperRequest();
+        request.setPage(1);
+        request.setSize(10);
+        
+        when(userAccountsCustomRepository.pageQueryInstitutionDevelopers(
+                eq(null), eq(null), eq(null), eq(null), eq(request.of())))
                 .thenReturn(Arrays.asList(institutionAccount));
+        when(userAccountsCustomRepository.countInstitutionDevelopers(
+                eq(null), eq(null), eq(null), eq(null)))
+                .thenReturn(1L);
         when(sysUserPermissionRelRepository.findByName("institution_dev"))
                 .thenReturn(Collections.emptyList());
 
         // When
-        List<UserListVO> result = userService.getInstitutionDeveloperList();
+        SecretPadPageResponse<UserListVO> result = userService.getInstitutionDeveloperList(request);
 
         // Then
         assertNotNull(result);
-        assertEquals(1, result.size());
-        UserListVO userVO = result.get(0);
+        assertNotNull(result.getList());
+        assertEquals(1, result.getList().size());
+        assertEquals(1L, result.getTotal());
+        UserListVO userVO = result.getList().get(0);
         assertEquals("institution_dev", userVO.getUserName());
         assertEquals(UserOwnerTypeEnum.EDGE.name(), userVO.getOwnerType());
         assertEquals(RoleCodeConstants.MODELING_ENGINEER, userVO.getRoleCode());
         assertEquals("Institution developer", userVO.getDescription());
         assertTrue(userVO.getStatus());
 
-        verify(userAccountsRepository).findByOwnerTypeAndRoleCode(
-                UserOwnerTypeEnum.EDGE, RoleCodeConstants.MODELING_ENGINEER);
+        verify(userAccountsCustomRepository).pageQueryInstitutionDevelopers(
+                eq(null), eq(null), eq(null), eq(null), eq(request.of()));
+        verify(userAccountsCustomRepository).countInstitutionDevelopers(
+                eq(null), eq(null), eq(null), eq(null));
     }
 
     @Test
@@ -159,12 +191,13 @@ public class UserServiceNodeListTest {
                 .thenReturn(Collections.emptyList());
 
         // When
-        List<UserListVO> result = userService.getNodeUserList();
+        SecretPadPageResponse<UserListVO> result = userService.getNodeUserList(new PageNodeUserRequest());
 
         // Then
         assertNotNull(result);
-        assertEquals(1, result.size());
-        UserListVO userVO = result.get(0);
+        assertNotNull(result.getList());
+        assertEquals(1, result.getList().size());
+        UserListVO userVO = result.getList().get(0);
         assertEquals("node_user", userVO.getUserName());
         assertEquals(UserOwnerTypeEnum.EDGE.name(), userVO.getOwnerType());
         assertEquals("Node user", userVO.getDescription());
@@ -177,30 +210,49 @@ public class UserServiceNodeListTest {
     @Test
     void testGetCenterAccountListEmpty() {
         // Given
-        when(userAccountsRepository.findByOwnerType(UserOwnerTypeEnum.CENTER))
+        PageCenterAccountRequest request = new PageCenterAccountRequest();
+        request.setPage(1);
+        request.setSize(10);
+        
+        when(userAccountsCustomRepository.pageQueryCenterAccounts(
+                eq(null), eq(null), eq(null), eq(null), eq(request.of())))
                 .thenReturn(Collections.emptyList());
+        when(userAccountsCustomRepository.countCenterAccounts(
+                eq(null), eq(null), eq(null), eq(null)))
+                .thenReturn(0L);
 
         // When
-        List<UserListVO> result = userService.getCenterAccountList();
+        SecretPadPageResponse<UserListVO> result = userService.getCenterAccountList(request);
 
         // Then
         assertNotNull(result);
-        assertTrue(result.isEmpty());
+        assertNotNull(result.getList());
+        assertTrue(result.getList().isEmpty());
+        assertEquals(0L, result.getTotal());
     }
 
     @Test
     void testGetInstitutionDeveloperListEmpty() {
         // Given
-        when(userAccountsRepository.findByOwnerTypeAndRoleCode(
-                UserOwnerTypeEnum.EDGE, RoleCodeConstants.MODELING_ENGINEER))
+        PageInstitutionDeveloperRequest request = new PageInstitutionDeveloperRequest();
+        request.setPage(1);
+        request.setSize(10);
+        
+        when(userAccountsCustomRepository.pageQueryInstitutionDevelopers(
+                eq(null), eq(null), eq(null), eq(null), eq(request.of())))
                 .thenReturn(Collections.emptyList());
+        when(userAccountsCustomRepository.countInstitutionDevelopers(
+                eq(null), eq(null), eq(null), eq(null)))
+                .thenReturn(0L);
 
         // When
-        List<UserListVO> result = userService.getInstitutionDeveloperList();
+        SecretPadPageResponse<UserListVO> result = userService.getInstitutionDeveloperList(request);
 
         // Then
         assertNotNull(result);
-        assertTrue(result.isEmpty());
+        assertNotNull(result.getList());
+        assertTrue(result.getList().isEmpty());
+        assertEquals(0L, result.getTotal());
     }
 
     @Test
@@ -211,10 +263,11 @@ public class UserServiceNodeListTest {
                 .thenReturn(Collections.emptyList());
 
         // When
-        List<UserListVO> result = userService.getNodeUserList();
+        SecretPadPageResponse<UserListVO> result = userService.getNodeUserList(new PageNodeUserRequest());
 
         // Then
         assertNotNull(result);
-        assertTrue(result.isEmpty());
+        assertNotNull(result.getList());
+        assertTrue(result.getList().isEmpty());
     }
 }

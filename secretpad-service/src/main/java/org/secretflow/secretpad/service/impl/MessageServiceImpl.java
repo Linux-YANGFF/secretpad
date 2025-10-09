@@ -615,11 +615,6 @@ public class MessageServiceImpl implements MessageService {
             .build();
     }
 
-
-
-    /**
-     * 构建机构VO列表
-     */
     private List<MessageJobDetailVO.InstVO> buildInstVOs(List<InstDO> insts) {
         if (CollectionUtils.isEmpty(insts)) {
             return null;
@@ -632,9 +627,6 @@ public class MessageServiceImpl implements MessageService {
             .collect(Collectors.toList());
     }
 
-    /**
-     * 构建节点VO列表
-     */
     private List<MessageJobDetailVO.NodeVO> buildNodeVOs(List<NodeDO> nodes) {
         if (CollectionUtils.isEmpty(nodes)) {
             return null;
@@ -673,7 +665,7 @@ public class MessageServiceImpl implements MessageService {
             } else {
                 NodeDO nodeDO = nodeRepository.findByNodeId(initiator);
                 if (nodeDO == null) {
-                    LOGGER.warn("Cannot find node by nodeId: {}, using nodeId as name", initiator);
+                    LOGGER.debug("Cannot find node by nodeId: {}, using nodeId as name", initiator);
                     initiatorNodeName = initiator;
                 } else {
                     initiatorNodeName = nodeDO.getName();
@@ -810,12 +802,4 @@ public class MessageServiceImpl implements MessageService {
         
         return name;
     }
-    
-    /**
-     * Parse parties JSON string to extract node ID to table ID mapping
-     * 
-     * @param partiesJson JSON string containing parties configuration
-     * @return Map of node ID to table ID
-     * @throws Exception if JSON parsing fails
-     */
 }

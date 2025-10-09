@@ -960,12 +960,17 @@ public class NodeManager extends AbstractNodeManager {
                     .trainFlow(null)
                     .gmtCreate(DateTimes.toRfc3339(projectResultDO.getGmtCreate()))
                     .jobId(projectResultDO.getJobId())
+                    .isFiResult(false)
                     .build();
         }
         
         // Get job name for PRIVACY_COMPUTING projects and task type pointer
         AtomicReference<Integer> taskTypePointer = new AtomicReference<>(0);
         String jobName = getJobNameForPrivacyComputing(projectDO.get(), projectResultDO.getJobId(), taskTypePointer);
+        
+        // Determine if this is a FI (Federated Inference) result based on task type
+        // Task type 2 indicates FI task, others are not FI tasks
+        boolean isFiResult = taskTypePointer.get() == 2;
         
         // query project graph list from project graph table
         Optional<ProjectJobDO> projectJobDO = projectJobRepository.findByJobId(projectResultDO.getJobId());
@@ -979,6 +984,7 @@ public class NodeManager extends AbstractNodeManager {
                     .jobId(projectResultDO.getJobId())
                     .computeMode(projectDO.get().getComputeMode())
                     .jobName(jobName)
+                    .isFiResult(isFiResult)
                     .build();
         } else {
             LOGGER.warn("Cannot find project job when list node results.");
@@ -993,6 +999,7 @@ public class NodeManager extends AbstractNodeManager {
                 .jobId(projectResultDO.getJobId())
                 .computeMode(projectDO.get().getComputeMode())
                 .jobName(jobName)
+                .isFiResult(isFiResult)
                 .build();
     }
 
