@@ -16,6 +16,7 @@
 
 package org.secretflow.secretpad.persistence.repository;
 
+import lombok.extern.slf4j.Slf4j;
 import org.secretflow.secretpad.persistence.entity.ProjectDO;
 import org.secretflow.secretpad.persistence.entity.ProjectResultDO;
 
@@ -41,6 +42,7 @@ import java.util.List;
  * @author yangfangfan
  * @date 2025/09/23
  */
+@Slf4j
 @Repository
 public class ProjectResultCustomRepository {
 
@@ -87,9 +89,9 @@ public class ProjectResultCustomRepository {
         
         // Optional project type filter
         if (StringUtils.hasText(projectType)) {
-            predicates.add(cb.equal(projectRoot.get("computeMode"), projectType));
+            predicates.add(cb.equal(projectRoot.get("projectType"), projectType));
         }
-        
+
         query.select(projectRoot)
              .where(cb.and(predicates.toArray(new Predicate[0])))
              .orderBy(cb.desc(projectRoot.get("gmtModified")));
@@ -138,9 +140,9 @@ public class ProjectResultCustomRepository {
         
         // Optional project type filter
         if (StringUtils.hasText(projectType)) {
-            predicates.add(cb.equal(projectRoot.get("computeMode"), projectType));
+            predicates.add(cb.equal(projectRoot.get("projectType"), projectType));
         }
-        
+
         query.select(cb.count(projectRoot))
              .where(cb.and(predicates.toArray(new Predicate[0])));
         
