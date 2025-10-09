@@ -42,6 +42,11 @@ import org.secretflow.secretpad.service.model.auth.NodeUserUpdateRequest;
 import org.secretflow.secretpad.service.model.auth.ResetNodeUserPwdRequest;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.user.UserListVO;
+import org.secretflow.secretpad.service.model.user.PageNodeUserRequest;
+import org.secretflow.secretpad.service.model.user.PageCenterAccountRequest;
+import org.secretflow.secretpad.service.model.user.PageInstitutionDeveloperRequest;
+import org.secretflow.secretpad.service.model.common.SecretPadPageResponse;
+import org.secretflow.secretpad.persistence.repository.UserAccountsCustomRepository;
 import org.secretflow.secretpad.service.log.ExternalLogService;
 import org.secretflow.secretpad.service.log.AdminLogParams;
 import org.secretflow.secretpad.service.EnvService;
@@ -54,6 +59,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,6 +72,7 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.stream.Collectors;
 
 /**
  * @author beiwei
@@ -76,6 +84,9 @@ public class UserServiceImpl implements UserService {
 
     @Autowired
     private UserAccountsRepository userAccountsRepository;
+    
+    @Autowired
+    private UserAccountsCustomRepository userAccountsCustomRepository;
 
     @Autowired
     private UserTokensRepository userTokensRepository;
@@ -226,14 +237,14 @@ public class UserServiceImpl implements UserService {
         if (!accountsDOOptional.isPresent()) {
             String warnStr = String.format("Cancel delete account. The name(%s) does not exist in db.", userName);
             log.warn(warnStr);
-            throw SecretpadException.of(AuthErrorCode.USER_NOT_FOUND, warnStr);
+            throw SecretpadException.of(UserErrorCode.USER_NOT_FOUND, warnStr);
         }
         
         AccountsDO accountsDO = accountsDOOptional.get();
         if (RoleCodeConstants.ADMIN.equals(accountsDO.getRoleCode())) {
             String errorStr = String.format("Cannot delete ADMIN user: %s", userName);
             log.warn(errorStr);
-            throw SecretpadException.of(AuthErrorCode.AUTH_FAILED, errorStr);
+            throw SecretpadException.of(UserErrorCode.USER_DELETE_FAILED, errorStr);
         }
         
         validateDeletePermission(accountsDO);
@@ -493,29 +504,70 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public List<UserListVO> getCenterAccountList() {
-        List<AccountsDO> centerUsers = userAccountsRepository.findByOwnerType(UserOwnerTypeEnum.CENTER);
-        List<AccountsDO> filteredUsers = centerUsers.stream()
-                .filter(user -> !RoleCodeConstants.ADMIN.equals(user.getRoleCode()))
-                .collect(java.util.stream.Collectors.toList());
-        return convertToUserListVO(filteredUsers);
+    public SecretPadPageResponse<UserListVO> getCenterAccountList(PageCenterAccountRequest request) {
+        log.info("Getting center account list with pagination, request: {}", request);
+        
+        Pageable pageable = request.of();
+        List<AccountsDO> accounts = userAccountsCustomRepository.pageQueryCenterAccounts(
+                request.getName(), request.getFullName(), request.getStatus(), null, pageable);
+        long total = userAccountsCustomRepository.countCenterAccounts(
+                request.getName(), request.getFullName(), request.getStatus(), null);
+        
+        List<UserListVO> userList = accounts.stream()
+                .map(UserListVO::fromUserAccountsDO)
+                .collect(Collectors.toList());
+        
+        log.info("Retrieved {} center accounts out of {} total", userList.size(), total);
+        return SecretPadPageResponse.toPage(userList, total);
     }
 
     @Override
-    public List<UserListVO> getInstitutionDeveloperList() {
-        List<AccountsDO> institutionDevelopers = userAccountsRepository.findByOwnerTypeAndRoleCode(
-                UserOwnerTypeEnum.EDGE, RoleCodeConstants.MODELING_ENGINEER);
-        return convertToUserListVO(institutionDevelopers);
+    public SecretPadPageResponse<UserListVO> getInstitutionDeveloperList(PageInstitutionDeveloperRequest request) {
+        log.info("Getting institution developer list with pagination, request: {}", request);
+        
+        Pageable pageable = request.of();
+        List<AccountsDO> developers = userAccountsCustomRepository.pageQueryInstitutionDevelopers(
+                request.getName(), request.getFullName(), request.getStatus(), null, pageable);
+        long total = userAccountsCustomRepository.countInstitutionDevelopers(
+                request.getName(), request.getFullName(), request.getStatus(), null);
+        
+        List<UserListVO> userList = developers.stream()
+                .map(UserListVO::fromUserAccountsDO)
+                .collect(Collectors.toList());
+        
+        log.info("Retrieved {} institution developers out of {} total", userList.size(), total);
+        return SecretPadPageResponse.toPage(userList, total);
     }
 
     @Override
-    public List<UserListVO> getNodeUserList() {
+    public SecretPadPageResponse<UserListVO> getNodeUserList(PageNodeUserRequest request) {
+        log.info("Getting node user list with pagination, page: {}, size: {}", request.getPage(), request.getSize());
+        
         String currentNodeId = envService.getPlatformNodeId();
-        List<AccountsDO> nodeUsers = userAccountsRepository.findByOwnerId(currentNodeId);
-        List<AccountsDO> filteredUsers = nodeUsers.stream()
-                .filter(user -> !RoleCodeConstants.ADMIN.equals(user.getRoleCode()))
-                .collect(java.util.stream.Collectors.toList());
-        return convertToUserListVO(filteredUsers);
+        
+        // Get paginated users
+        List<AccountsDO> users = userAccountsCustomRepository.pageQueryNodeUsers(
+                currentNodeId, 
+                request.getName(), 
+                request.getFullName(), 
+                request.getStatus(), 
+                request.getRoleCode(), 
+                request.of()
+        );
+        List<UserListVO> userVOList = convertToUserListVO(users);
+        
+        // Get total count
+        Long totalCount = userAccountsCustomRepository.countNodeUsers(
+                currentNodeId, 
+                request.getName(), 
+                request.getFullName(), 
+                request.getStatus(), 
+                request.getRoleCode()
+        );
+        
+        log.info("Found {} users for node: {}", totalCount, currentNodeId);
+        
+        return SecretPadPageResponse.toPage(userVOList, totalCount);
     }
 
     /**
