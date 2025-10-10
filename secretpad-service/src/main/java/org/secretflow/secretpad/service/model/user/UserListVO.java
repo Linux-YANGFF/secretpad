@@ -91,6 +91,12 @@ public class UserListVO {
     private String roleCode;
 
     /**
+     * 节点名称（机构名称）
+     */
+    @Schema(description = "节点名称（机构名称）")
+    private String nodeName;
+
+    /**
      * Convert from AccountsDO to UserListVO
      *
      * @param accountsDO account data object
@@ -104,6 +110,26 @@ public class UserListVO {
                 .status(accountsDO.getStatus())
                 .ownerType(accountsDO.getOwnerType().name())
                 .roleCode(accountsDO.getRoleCode())
+                .createTime(accountsDO.getGmtCreate())
+                .build();
+    }
+
+    /**
+     * Convert from AccountsDO to UserListVO with node name
+     *
+     * @param accountsDO account data object
+     * @param nodeName node name (institution name)
+     * @return user list view object
+     */
+    public static UserListVO fromUserAccountsDO(AccountsDO accountsDO, String nodeName) {
+        return UserListVO.builder()
+                .userName(accountsDO.getName())
+                .fullName(accountsDO.getFullName())
+                .description(accountsDO.getDescription())
+                .status(accountsDO.getStatus())
+                .ownerType(accountsDO.getOwnerType().name())
+                .roleCode(accountsDO.getRoleCode())
+                .nodeName(nodeName)
                 .createTime(accountsDO.getGmtCreate())
                 .build();
     }
