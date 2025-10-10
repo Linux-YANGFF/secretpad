@@ -32,6 +32,8 @@ import org.secretflow.secretpad.persistence.repository.UserAccountsRepository;
 import org.secretflow.secretpad.persistence.repository.UserTokensRepository;
 import org.secretflow.secretpad.persistence.repository.SysUserPermissionRelRepository;
 import org.secretflow.secretpad.persistence.repository.SysRoleRepository;
+import org.secretflow.secretpad.persistence.repository.NodeRepository;
+import org.secretflow.secretpad.persistence.entity.NodeDO;
 import org.secretflow.secretpad.service.UserService;
 import org.secretflow.secretpad.service.model.auth.UserCreateRequest;
 import org.secretflow.secretpad.service.model.auth.UserUpdatePwdRequest;
@@ -102,6 +104,9 @@ public class UserServiceImpl implements UserService {
 
     @Autowired
     private SysRoleRepository sysRoleRepository;
+
+    @Autowired
+    private NodeRepository nodeRepository;
 
     @Value("${secretpad.reset-password-error-max-attempts:5}")
     private Integer resetPasswordMaxAttempts;
@@ -514,7 +519,11 @@ public class UserServiceImpl implements UserService {
                 request.getName(), request.getFullName(), request.getStatus(), null);
         
         List<UserListVO> userList = accounts.stream()
-                .map(UserListVO::fromUserAccountsDO)
+                .map(account -> {
+                    // Get node name by ownerId
+                    String nodeName = getNodeNameByOwnerId(account.getOwnerId());
+                    return UserListVO.fromUserAccountsDO(account, nodeName);
+                })
                 .collect(Collectors.toList());
         
         log.info("Retrieved {} center accounts out of {} total", userList.size(), total);
@@ -532,11 +541,30 @@ public class UserServiceImpl implements UserService {
                 request.getName(), request.getFullName(), request.getStatus(), null);
         
         List<UserListVO> userList = developers.stream()
-                .map(UserListVO::fromUserAccountsDO)
+                .map(developer -> {
+                    // Get node name by ownerId
+                    String nodeName = getNodeNameByOwnerId(developer.getOwnerId());
+                    return UserListVO.fromUserAccountsDO(developer, nodeName);
+                })
                 .collect(Collectors.toList());
         
         log.info("Retrieved {} institution developers out of {} total", userList.size(), total);
         return SecretPadPageResponse.toPage(userList, total);
+    }
+
+    /**
+     * Get node name by owner ID
+     * 
+     * @param ownerId owner ID to query node
+     * @return node name or empty string if not found
+     */
+    private String getNodeNameByOwnerId(String ownerId) {
+        if (StringUtils.isBlank(ownerId)) {
+            return "";
+        }
+        
+        NodeDO nodeDO = nodeRepository.findByNodeId(ownerId);
+        return nodeDO != null ? nodeDO.getName() : "";
     }
 
     @Override

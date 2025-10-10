@@ -49,6 +49,6 @@ public class DownloadDataRequest {
      */
     @Schema(description = "is fi result")
     @Builder.Default
-    private boolean isFiResult = false;
+    private boolean fiResult = false;
 
 }

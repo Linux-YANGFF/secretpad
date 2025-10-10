@@ -150,7 +150,7 @@ public class DataServiceImpl implements DataService {
     public DownloadInfo download(DownloadDataRequest request) {
         String relativeUri = "";
         ResultKind kind = null;
-        if (Boolean.TRUE.equals(request.isFiResult())) {
+        if (request.isFiResult()) {
             String domainDataId = request.getDomainDataId();
             Optional<ProjectResultDO> projectResultDO = projectResultRepository.findByNodeIdAndRefId(request.getNodeId(), domainDataId);
             if (projectResultDO.isEmpty()) {
