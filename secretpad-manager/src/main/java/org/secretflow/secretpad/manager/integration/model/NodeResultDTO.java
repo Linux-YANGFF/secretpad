@@ -96,4 +96,9 @@ public class NodeResultDTO {
      */
     private String jobName;
 
+    /**
+     * Whether this result is from a federated inference (FI) task
+     */
+    private Boolean isFiResult;
+
 }

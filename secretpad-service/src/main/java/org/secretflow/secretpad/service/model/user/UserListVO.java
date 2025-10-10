@@ -16,6 +16,8 @@
 
 package org.secretflow.secretpad.service.model.user;
 
+import org.secretflow.secretpad.persistence.entity.AccountsDO;
+
 import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -87,4 +89,22 @@ public class UserListVO {
      */
     @Schema(description = "角色代码")
     private String roleCode;
+
+    /**
+     * Convert from AccountsDO to UserListVO
+     *
+     * @param accountsDO account data object
+     * @return user list view object
+     */
+    public static UserListVO fromUserAccountsDO(AccountsDO accountsDO) {
+        return UserListVO.builder()
+                .userName(accountsDO.getName())
+                .fullName(accountsDO.getFullName())
+                .description(accountsDO.getDescription())
+                .status(accountsDO.getStatus())
+                .ownerType(accountsDO.getOwnerType().name())
+                .roleCode(accountsDO.getRoleCode())
+                .createTime(accountsDO.getGmtCreate())
+                .build();
+    }
 }

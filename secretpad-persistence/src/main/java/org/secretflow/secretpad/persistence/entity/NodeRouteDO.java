@@ -56,6 +56,18 @@ public class NodeRouteDO extends BaseAggregationRoot<NodeRouteDO> {
 
     private String srcNetAddress;
     private String dstNetAddress;
+    
+    /**
+     * Whether to enable transit routing configuration
+     */
+    @Column(name = "is_transit")
+    private Boolean isTransit;
+    
+    /**
+     * Transit node ID for routing forwarding
+     */
+    @Column(name = "transit_node_id", length = 64)
+    private String transitNodeId;
 
     @JsonIgnore
     @Override

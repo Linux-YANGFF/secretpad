@@ -64,6 +64,13 @@ public class NodeRouteApprovalConfigDO extends BaseAggregationRoot<NodeRouteAppr
     @Column(name = "des_node_addr", nullable = false, length = 64)
     private String desNodeAddr;
 
+    @Column(name = "is_transit", nullable = false, length = 1)
+    @Builder.Default
+    private Boolean isTransit = false;
+
+    @Column(name = "transit_node_id", length = 64)
+    private String transitNodeID;
+
     @JsonIgnore
     @Override
     public List<String> getNodeIds() {

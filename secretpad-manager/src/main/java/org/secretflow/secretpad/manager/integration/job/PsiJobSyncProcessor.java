@@ -362,12 +362,6 @@ public class PsiJobSyncProcessor {
             final FiProjectJobDO.StatusChangeEvent event = 
             new FiProjectJobDO.StatusChangeEvent(fiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
             eventPublisher.publishEvent(event);
-
-            // 保存项目结果到数据库 - 仅在成功时保存
-            if (CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(newStatus) && 
-                !PlatformTypeEnum.EDGE.equals(PlatformTypeEnum.valueOf(platformType))) {
-                saveProjectResultForFiPsiJob(fiJob);
-            }
         }
     }
 
@@ -574,52 +568,6 @@ public class PsiJobSyncProcessor {
             log.error("Failed to parse PSI job output IDs: jobId={}, sfOutputIds={}", 
                 psiJob.getUpk().getJobId(), sfOutputIds, e);
             return null;
-        }
-    }
-
-    /**
-     * Save project result for FI-PSI job to database
-     * 
-     * @param fiPsiJob FI-PSI project job data object
-     */
-    @Transactional(rollbackFor = Exception.class)
-    private void saveProjectResultForFiPsiJob(FiProjectJobDO fiPsiJob) {
-        try {
-            // Get initiator node ID from FI-PSI job
-            String initiatorNodeId = fiPsiJob.getInitiatorNodeIdFromParties();
-            if (Strings.isNullOrEmpty(initiatorNodeId)) {
-                log.warn("No initiator node ID found for FI-PSI job: {}", fiPsiJob.getUpk().getJobId());
-                return;
-            }
-
-            // Get all node IDs from FI-PSI job parties
-            List<String> nodeIds = fiPsiJob.getNodeIdsFromParties();
-            if (nodeIds == null || nodeIds.isEmpty()) {
-                log.warn("No node IDs found for FI-PSI job: {}", fiPsiJob.getUpk().getJobId());
-                return;
-            }
-
-            // Generate fixed datatableId: fi-psi-${initiatorNodeId}-${jobId}-output
-            String datatableId = String.format("fi-psi-%s-%s-output", 
-                    initiatorNodeId, fiPsiJob.getUpk().getJobId());
-
-            // Create and save ProjectResultDO for each party
-            for (String nodeId : nodeIds) {
-                ProjectResultDO resultDO = ProjectResultDO.builder()
-                        .upk(new ProjectResultDO.UPK(
-                                fiPsiJob.getUpk().getProjectId(),
-                                ResultKind.FedTable,
-                                nodeId,
-                                datatableId))
-                        .taskId(fiPsiJob.getUpk().getJobId())
-                        .jobId(fiPsiJob.getUpk().getJobId())
-                        .build();
-                
-                projectResultRepository.save(resultDO);
-                log.info("Saved FI-PSI project result for node: {}, datatableId: {}", nodeId, datatableId);
-            }
-        } catch (Exception e) {
-            log.error("Failed to save FI-PSI project result for job: {}", fiPsiJob.getUpk().getJobId(), e);
         }
     }
 }

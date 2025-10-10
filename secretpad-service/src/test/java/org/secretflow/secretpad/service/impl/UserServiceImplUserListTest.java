@@ -29,6 +29,12 @@ import org.secretflow.secretpad.persistence.repository.UserAccountsRepository;
 import org.secretflow.secretpad.persistence.repository.SysUserPermissionRelRepository;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.model.user.UserListVO;
+import org.secretflow.secretpad.service.model.user.PageNodeUserRequest;
+import org.secretflow.secretpad.service.model.common.SecretPadPageResponse;
+import org.secretflow.secretpad.service.model.user.PageCenterAccountRequest;
+import org.secretflow.secretpad.service.model.user.PageInstitutionDeveloperRequest;
+import org.secretflow.secretpad.persistence.repository.UserAccountsCustomRepository;
+import org.secretflow.secretpad.service.model.user.PageInstitutionDeveloperRequest;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -51,6 +57,9 @@ class UserServiceImplUserListTest {
 
     @Mock
     private SysUserPermissionRelRepository sysUserPermissionRelRepository;
+
+    @Mock
+    private UserAccountsCustomRepository userAccountsCustomRepository;
 
     @Mock
     private EnvService envService;
@@ -78,16 +87,20 @@ class UserServiceImplUserListTest {
                 .thenReturn(Arrays.asList());
 
         // Execute test
-        List<UserListVO> result = userService.getCenterAccountList();
+        SecretPadPageResponse<UserListVO> result = userService.getCenterAccountList(new PageCenterAccountRequest());
 
         // Verify results
+        // Then
         assertNotNull(result);
-        assertEquals(1, result.size());
-        assertEquals("centerUser", result.get(0).getUserName());
-        assertEquals("CENTER", result.get(0).getOwnerType());
-        assertEquals("ADMIN", result.get(0).getRoleCode());
-        assertEquals("Center admin user", result.get(0).getDescription());
-        assertTrue(result.get(0).getStatus());
+        assertNotNull(result.getList());
+        assertEquals(1, result.getList().size());
+        assertEquals(1L, result.getTotal());
+        UserListVO userVO = result.getList().get(0);
+        assertEquals("centerUser", userVO.getUserName());
+        assertEquals(UserOwnerTypeEnum.CENTER.name(), userVO.getOwnerType());
+        assertEquals("ADMIN", userVO.getRoleCode());
+        assertEquals("Center admin user", userVO.getDescription());
+        assertTrue(userVO.getStatus());
     }
 
     @Test
@@ -111,16 +124,18 @@ class UserServiceImplUserListTest {
                 .thenReturn(Arrays.asList());
 
         // Execute test
-        List<UserListVO> result = userService.getInstitutionDeveloperList();
+        SecretPadPageResponse<UserListVO> result = userService.getInstitutionDeveloperList(new PageInstitutionDeveloperRequest());
 
         // Verify results
         assertNotNull(result);
-        assertEquals(1, result.size());
-        assertEquals("edgeUser", result.get(0).getUserName());
-        assertEquals("EDGE", result.get(0).getOwnerType());
-        assertEquals(Constants.MODELING_ENGINEER, result.get(0).getRoleCode());
-        assertEquals("Edge modeling engineer", result.get(0).getDescription());
-        assertTrue(result.get(0).getStatus());
+        assertNotNull(result.getList());
+        assertEquals(1, result.getList().size());
+        assertEquals("edgeUser", result.getList().get(0).getUserName());
+        assertEquals("EDGE", result.getList().get(0).getOwnerType());
+        assertEquals(Constants.MODELING_ENGINEER, result.getList().get(0).getRoleCode());
+        assertEquals("Edge modeling engineer", result.getList().get(0).getDescription());
+        assertTrue(result.getList().get(0).getStatus());
+        assertEquals(1L, result.getTotal());
     }
 
     @Test
@@ -145,15 +160,16 @@ class UserServiceImplUserListTest {
                 .thenReturn(Arrays.asList());
 
         // Execute test
-        List<UserListVO> result = userService.getNodeUserList();
+        SecretPadPageResponse<UserListVO> result = userService.getNodeUserList(new PageNodeUserRequest());
 
         // Verify results
         assertNotNull(result);
-        assertEquals(1, result.size());
-        assertEquals("nodeUser", result.get(0).getUserName());
-        assertEquals("P2P", result.get(0).getOwnerType());
-        assertEquals("P2P_NODE", result.get(0).getRoleCode());
-        assertEquals("P2P node user", result.get(0).getDescription());
-        assertTrue(result.get(0).getStatus());
+        assertNotNull(result.getList());
+        assertEquals(1, result.getList().size());
+        assertEquals("nodeUser", result.getList().get(0).getUserName());
+        assertEquals("P2P", result.getList().get(0).getOwnerType());
+        assertEquals("P2P_NODE", result.getList().get(0).getRoleCode());
+        assertEquals("P2P node user", result.getList().get(0).getDescription());
+        assertTrue(result.getList().get(0).getStatus());
     }
 }

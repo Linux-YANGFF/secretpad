@@ -39,7 +39,15 @@ public enum UserErrorCode implements ErrorCode {
      */
     USER_UPDATE_PASSWORD_ERROR_INCORRECT(202012003),
 
+    /**
+     * User not found
+     */
+    USER_NOT_FOUND(202012004),
 
+    /**
+     * User delete failed
+     */
+    USER_DELETE_FAILED(202012005),
     ;
 
     private final int code;

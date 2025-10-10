@@ -223,6 +223,8 @@ public class NodeServiceImpl implements NodeService {
                 .dstNodeId(request.getDstNodeId())
                 .srcNetAddress(request.getSrcNetAddress())
                 .dstNetAddress(request.getDstNetAddress())
+                .isTransit(false)
+                .transitNodeId(null)
                 .build());
         LOGGER.debug("createP2pNode return {}", nodeId);
         externalLogService.adminLog(

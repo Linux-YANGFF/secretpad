@@ -103,21 +103,40 @@ public class NodeRouterVO {
     private Boolean isProjectJobRunning;
 
     /**
-     * routeType： :FullDuplex :HalfDuplex
+     * routeType： FullDuplex HalfDuplex
      */
+    @Schema(description = "routeType")
     @NotBlank
     private String routeType;
 
+    /**
+     * isTransit: whether this route uses transit forwarding
+     */
+    @Schema(description = "isTransit")
+    private Boolean isTransit;
+
+    /**
+     * transitNodeId: the node ID used for transit forwarding
+     */
+    @Schema(description = "transitNodeId")
+    private String transitNodeId;
+
+    /**
+     * Convert NodeRouteDO to NodeRouterVO
+     * 
+     * @param nodeRouteDO node route data object
+     * @return node router view object
+     */
     public static NodeRouterVO fromDo(NodeRouteDO nodeRouteDO) {
-        NodeRouterVO nodeRouterVO = new NodeRouterVO();
-        nodeRouterVO.setRouteId(nodeRouteDO.getRouteId());
-        nodeRouterVO.setSrcNodeId(nodeRouteDO.getSrcNodeId());
-        nodeRouterVO.setDstNodeId(nodeRouteDO.getDstNodeId());
-        nodeRouterVO.setSrcNetAddress(nodeRouteDO.getSrcNetAddress());
-        nodeRouterVO.setDstNetAddress(nodeRouteDO.getDstNetAddress());
-        nodeRouterVO.setGmtCreate(DateTimes.toRfc3339(nodeRouteDO.getGmtCreate()));
-        nodeRouterVO.setGmtModified(DateTimes.toRfc3339(nodeRouteDO.getGmtModified()));
-        nodeRouterVO.setStatus(DomainRouterConstants.DomainRouterStatusEnum.Unknown.name());
-        return nodeRouterVO;
+        return NodeRouterVO.builder().routeId(nodeRouteDO.getRouteId()).srcNodeId(nodeRouteDO.getSrcNodeId())
+                .dstNodeId(nodeRouteDO.getDstNodeId()).srcNetAddress(nodeRouteDO.getSrcNetAddress())
+                .dstNetAddress(nodeRouteDO.getDstNetAddress())
+                .routeType(DomainRouterConstants.DomainRouterTypeEnum.HalfDuplex.name())
+                .gmtCreate(DateTimes.toRfc3339(nodeRouteDO.getGmtCreate()))
+                .gmtModified(DateTimes.toRfc3339(nodeRouteDO.getGmtModified()))
+                .isTransit(nodeRouteDO.getIsTransit())
+                .transitNodeId(nodeRouteDO.getTransitNodeId())
+                .status(DomainRouterConstants.DomainRouterStatusEnum.Unknown.name())
+                .build();
     }
 }
