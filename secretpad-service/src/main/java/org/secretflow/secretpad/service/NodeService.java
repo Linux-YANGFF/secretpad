@@ -98,6 +98,13 @@ public interface NodeService {
     NodeResultsListVO listResults(ListNodeResultRequest request);
 
     /**
+     * Delete node result by node id and domain data id
+     *
+     * @param request delete node result request
+     */
+    void deleteNodeResult(DeleteNodeResultRequest request);
+
+    /**
      * Query node result detail
      *
      * @param request get node result detail request

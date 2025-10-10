@@ -66,6 +66,7 @@ public class ApiResourceCodeConstants {
     public static final String NODE_LIST = "NODE_LIST";
     public static final String NODE_RESULT_LIST = "NODE_RESULT_LIST";
     public static final String NODE_RESULT_DETAIL = "NODE_RESULT_DETAIL";
+    public static final String NODE_RESULT_DELETE = "NODE_RESULT_DELETE";
     public static final String NODE_REGISTER = "NODE_REGISTER";
     public static final String INST_GET = "INST_GET";
 

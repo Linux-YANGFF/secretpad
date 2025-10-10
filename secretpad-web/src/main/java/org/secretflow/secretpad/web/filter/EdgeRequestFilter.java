@@ -47,6 +47,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.util.StreamUtils;
 import org.springframework.web.client.RestTemplate;
 
+import javax.swing.text.StyledEditorKit;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -97,8 +98,17 @@ public class EdgeRequestFilter implements Filter, Ordered {
         HttpServletResponse resp = (HttpServletResponse) response;
         String uri = req.getServletPath();
         log.info("uri raw {}", uri);
+        log.info("测试过滤器");
+        log.info("forward.contains(uri) {}",forward.contains(uri));
+        log.info("include.size():{}",include.size());
+        log.info("forward.size():{}",forward.size());
+        for(int i = 0 ; i < include.size(); i++) log.info("include.get({}) {}",i,include.get(i));
+        for(int i = 0 ; i < forward.size(); i++) log.info("forward.get({}) {}",i,forward.get(i));
+
         if (forward.contains(uri)) {
+            log.info("进了if层");
             try {
+                log.info("尝试try");
                 checkUserLogin(req);
             } catch (SecretpadException e) {
                 SecretPadResponse<Object> objectSecretPadResponse =
@@ -130,13 +140,18 @@ public class EdgeRequestFilter implements Filter, Ordered {
             resp.setStatus(result.getStatusCode().value());
             resp.getWriter().write(Objects.requireNonNull(result.getBody()));
         } else {
+            log.info("进了else层");
             if (uri.startsWith("/api/v1alpha1") && !include.contains(uri)) {
+                log.info("delete方法被拦截  ");
+                log.info("uri.startsWith(\"/api/v1alpha1\") {}",uri.startsWith("/api/v1alpha1"));
+                log.info("!include.contains(uri) {}",!include.contains(uri));
+
                 response.setContentType("application/json");
                 response.setCharacterEncoding("UTF-8");
                 ((HttpServletResponse) response).setStatus(HttpServletResponse.SC_NOT_FOUND);
                 response.getOutputStream().flush();
                 return;
-            }
+            }log.info("delete方法被放行  ");
             chain.doFilter(request, response);
         }
     }

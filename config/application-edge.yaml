@@ -78,6 +78,7 @@ edge:
     - /api/v1alpha1/node/list
     - /api/v1alpha1/node/update
     - /api/v1alpha1/node/result/list
+    - /api/v1alpha1/node/result/delete
     - /api/v1alpha1/node/result/detail
     - /api/v1alpha1/node/project/results
     # message
