@@ -374,5 +374,25 @@ public class ApiResourceCodeConstants {
      * 隐私计算任务详情
      */
     public static final String PRIVACY_COMPUTING_TASK_DETAIL = "PRIVACY_COMPUTING_TASK_DETAIL";
-
+    
+    /**
+     * 数据源创建
+     */
+    public static final String DATA_SOURCE_CREATE = "DATA_SOURCE_CREATE";
+    /**
+     * 数据源删除
+     */
+    public static final String DATA_SOURCE_DELETE = "DATA_SOURCE_DELETE";
+    /**
+     * 数据源列表查询
+     */
+    public static final String DATA_SOURCE_LIST = "DATA_SOURCE_LIST";
+    /**
+     * 数据源详情查询
+     */
+    public static final String DATA_SOURCE_DETAIL = "DATA_SOURCE_DETAIL";
+    /**
+     * 数据源节点查询
+     */
+    public static final String DATA_SOURCE_NODES = "DATA_SOURCE_NODES";
 }
