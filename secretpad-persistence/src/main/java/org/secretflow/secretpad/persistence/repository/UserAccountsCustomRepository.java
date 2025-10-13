@@ -16,6 +16,7 @@
 
 package org.secretflow.secretpad.persistence.repository;
 
+import lombok.extern.slf4j.Slf4j;
 import org.secretflow.secretpad.persistence.entity.AccountsDO;
 
 import jakarta.persistence.EntityManager;
@@ -40,6 +41,7 @@ import java.util.Objects;
  * @date 2025/10/09
  */
 @Repository
+@Slf4j
 public class UserAccountsCustomRepository {
 
     @PersistenceContext
@@ -306,7 +308,6 @@ public class UserAccountsCustomRepository {
 
         // Filter by owner type (EDGE) and role code (MODELING_ENGINEER)
         predicates.add(cb.equal(root.get("ownerType"), "EDGE"));
-        predicates.add(cb.equal(root.get("roleCode"), "MODELING_ENGINEER"));
 
         // Filter only non-deleted users
         predicates.add(cb.equal(root.get("isDeleted"), false));
@@ -330,6 +331,11 @@ public class UserAccountsCustomRepository {
         if (StringUtils.isNotBlank(roleCode) && !"MODELING_ENGINEER".equals(roleCode)) {
             // If a different role code is provided, return empty result by adding impossible condition
             predicates.add(cb.equal(root.get("roleCode"), roleCode));
+        } else {
+            predicates.add(cb.or(
+                    cb.equal(root.get("roleCode"), "MODELING_ENGINEER"),
+                    cb.equal(root.get("roleCode"), "ADMIN")
+            ));
         }
 
         return predicates;
