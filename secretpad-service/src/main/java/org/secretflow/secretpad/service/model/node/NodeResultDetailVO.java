@@ -66,4 +66,16 @@ public class NodeResultDetailVO {
 
     @Schema(description = "datasource")
     private String datasource;
+
+    /**
+     * Source project id for federated inference tasks
+     */
+    @Schema(description = "source project id for federated inference tasks")
+    private String sourceProjectId;
+
+    /**
+     * Model id for federated inference tasks
+     */
+    @Schema(description = "model id for federated inference tasks")
+    private String modelId;
 }

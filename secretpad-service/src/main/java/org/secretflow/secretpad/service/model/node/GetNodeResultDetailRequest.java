@@ -56,4 +56,23 @@ public class GetNodeResultDetailRequest {
     @Schema(description = "project source")
     String dataVendor;
 
+    /**
+     * Project type
+     */
+    @Schema(description = "project type")
+    String projectType;
+
+    /**
+     * Job id
+     */
+    @Schema(description = "job id")
+    String jobId;
+
+    /**
+     * is fi job
+     */
+    @Schema(description = "is fi job")
+    @Builder.Default
+    Boolean fiJob = false;
+
 }
