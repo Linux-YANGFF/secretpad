@@ -495,7 +495,7 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
         }
         
         if (UserOwnerTypeEnum.EDGE.equals(user.getOwnerType())) {
-            return nodeIds.contains(localNodeId);
+            return nodeIds.contains(user.getOwnerId());
         }
         
         return true;
