@@ -71,8 +71,8 @@ public class GetNodeResultDetailRequest {
     /**
      * is fi job
      */
-    @Schema(description = "is fi job")
+    @Schema(description = "fi job")
     @Builder.Default
-    Boolean fiJob = false;
+    private Boolean fiJob = Boolean.FALSE;
 
 }
