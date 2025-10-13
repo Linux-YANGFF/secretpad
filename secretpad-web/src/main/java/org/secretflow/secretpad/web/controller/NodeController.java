@@ -200,7 +200,7 @@ public class NodeController {
      */
     @PostMapping(value = "/project/results", consumes = "application/json")
     @Operation(summary = "分页查询项目结果", description = "分页查询当前节点存在结果的项目信息，支持按项目名称和类型过滤")
-    @ApiResource(code = ApiResourceCodeConstants.PRJ_LIST)
+    @ApiResource(code = ApiResourceCodeConstants.NODE_RESULT_LIST)
     public SecretPadResponse<SecretPadPageResponse<ProjectResultVO>> queryProjectResults(
             @Valid @RequestBody ProjectResultPageRequest request) {
         return SecretPadResponse.success(nodeService.queryProjectResults(request));

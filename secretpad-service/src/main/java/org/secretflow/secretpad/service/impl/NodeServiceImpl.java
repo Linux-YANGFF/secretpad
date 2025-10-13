@@ -569,55 +569,50 @@ public class NodeServiceImpl implements NodeService {
     @Override
     public NodeResultDetailVO getNodeResultDetail(GetNodeResultDetailRequest request) {
         LOGGER.info(
-                "Get node result detail with nodeId = {}, domain data id = {}, dataType filter = {}, data vender filter = {}, projectType = {}",
-                request.getNodeId(), request.getDomainDataId(), request.getDataType(), request.getDataVendor(), request.getProjectType());
-        
-        // Get node result information
-        NodeResultDTO nodeResult = nodeManager.getNodeResult(request.getNodeId(), request.getDomainDataId());
-        NodeResultsVO nodeResultsVO = NodeResultsVO.fromNodeResultDTO(nodeResult, null);
-        
-        // Initialize builder with basic information
-        NodeResultDetailVO.NodeResultDetailVOBuilder builder = NodeResultDetailVO.builder()
-                .nodeResultsVO(nodeResultsVO);
+                "Get node result detail with nodeId = {}, domain data id = {}, dataType filter = {}, fiJob = {}, projectType = {}",
+                request.getNodeId(), request.getDomainDataId(), request.getDataType(), request.getFiJob(), request.getProjectType());
         
         // Handle different project types based on frontend provided projectType
         String sourceProjectId = null;
         String modelId = null;
         GraphDetailVO graphDetailVO = null;
-        
-        if (StringUtils.isNotBlank(request.getProjectType())) {
-            ProjectDO.ProjectType projectType = ProjectDO.ProjectType.of(request.getProjectType());
-            
-            if (ProjectDO.ProjectType.MODELING.equals(projectType)) {
-                // For MODELING projects, build graph detail
-                ProjectJobVO projectJob = projectService.getProjectJob(nodeResult.getSourceProjectId(), nodeResult.getJobId());
-                if (ObjectUtils.isNotEmpty(projectJob) && ObjectUtils.isNotEmpty(projectJob.getGraph())) {
-                    GetGraphRequest getGraphRequest = new GetGraphRequest();
-                    getGraphRequest.setProjectId(projectJob.getGraph().getProjectId());
-                    getGraphRequest.setGraphId(projectJob.getGraph().getGraphId());
-                    graphDetailVO = graphService.getGraphDetail(getGraphRequest);
-                }
-            } else if (ProjectDO.ProjectType.PRIVACY_COMPUTING.equals(projectType)) {
-                // For PRIVACY_COMPUTING projects, handle FI job specific logic
-                if (request.getFiJob() != null && request.getFiJob()) {
-                    // For FI (Federated Inference) job, get additional information
-                    Optional<FiProjectJobDO> fiJobOpt = fiProjectJobRepository.findByJobId(request.getJobId());
-                    if (fiJobOpt.isPresent()) {
-                        FiProjectJobDO fiJob = fiJobOpt.get();
-                        sourceProjectId = fiJob.getSourceProjectId();
-                        modelId = fiJob.getModelId();
-                        
-                        // Update domainDataId for FI job
-                        String domainDataId = fiJob.getInitiatorTableIdFromParties();
-                        request.setDomainDataId(domainDataId);
-                        
-                        // Re-get node result with updated domainDataId
-                        nodeResult = nodeManager.getNodeResult(request.getNodeId(), request.getDomainDataId());
-                        nodeResultsVO = NodeResultsVO.fromNodeResultDTO(nodeResult, null);
-                    }
-                }
+        String originalDomainDataId = request.getDomainDataId(); // Store original domain data ID for FI jobs
+
+        if ("PRIVACY_COMPUTING".equals(request.getProjectType()) && request.getFiJob()) {
+            // For FI (Federated Inference) job, get additional information
+            Optional<FiProjectJobDO> fiJobOpt = fiProjectJobRepository.findByJobId(request.getJobId());
+            if (fiJobOpt.isPresent()) {
+                FiProjectJobDO fiJob = fiJobOpt.get();
+                LOGGER.info("FI project job detail = {}", fiJob);
+                sourceProjectId = fiJob.getSourceProjectId();
+                modelId = fiJob.getModelId();
+
+                String domainDataId = fiJob.getInitiatorTableIdFromParties();
+                request.setDomainDataId(domainDataId);
             }
         }
+
+        // Use appropriate method based on job type
+        NodeResultDTO nodeResult;
+        if ("PRIVACY_COMPUTING".equals(request.getProjectType()) && request.getFiJob()) {
+            // For FI jobs, use the specialized method that handles the domain data ID mismatch
+            nodeResult = nodeManager.getFiNodeResult(request.getNodeId(), request.getDomainDataId(), originalDomainDataId);
+        } else {
+            // For regular jobs, use the standard method
+            nodeResult = nodeManager.getNodeResult(request.getNodeId(), request.getDomainDataId());
+        }
+        
+        NodeResultsVO nodeResultsVO = NodeResultsVO.fromNodeResultDTO(nodeResult, null);
+        NodeResultDetailVO.NodeResultDetailVOBuilder builder = NodeResultDetailVO.builder()
+                .nodeResultsVO(nodeResultsVO);
+
+        if ("MODELING".equals(request.getProjectType())) {
+            // For MODELING projects, build graph detail
+            ProjectJobVO projectJob = projectService.getProjectJob(nodeResult.getSourceProjectId(), nodeResult.getJobId());
+            if (ObjectUtils.isNotEmpty(projectJob) && ObjectUtils.isNotEmpty(projectJob.getGraph())) {
+                graphDetailVO = projectJob.getGraph();
+            }
+        } 
         
         // Set graph detail and FI-specific fields
         builder.graphDetailVO(graphDetailVO);
@@ -627,7 +622,8 @@ public class NodeServiceImpl implements NodeService {
         if (modelId != null) {
             builder.modelId(modelId);
         }
-        
+        LOGGER.info("Get node result detail with nodeId = {}, domain data id = {}, dataType filter = {}, data vender filter = {}, projectType = {}",
+                request.getNodeId(), request.getDomainDataId(), request.getDataType(), request.getDataVendor(), request.getProjectType());
         Optional<DatatableDTO> datatableDTO = datatableManager
                 .findById(DatatableDTO.NodeDatatableId.from(request.getNodeId(), request.getDomainDataId()));
         if (datatableDTO.isEmpty()) {
@@ -644,7 +640,7 @@ public class NodeServiceImpl implements NodeService {
         }
         return builder.tableColumnVOList(
                         datatableDTO.get().getSchema().stream().map(TableColumnVO::from).collect(Collectors.toList()))
-                .output(graphService.getResultOutputVO(request.getNodeId(), request.getDomainDataId()))
+                .output("MODELING".equals(request.getProjectType()) ? graphService.getResultOutputVO(request.getNodeId(), request.getDomainDataId()) : null)
                 .datasource(datasource)
                 .build();
     }

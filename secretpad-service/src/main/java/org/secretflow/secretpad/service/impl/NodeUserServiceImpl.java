@@ -37,6 +37,7 @@ import org.secretflow.secretpad.service.model.auth.NodeUserUpdateRequest;
 import org.secretflow.secretpad.service.model.auth.NodeUserUpdateStatusRequest;
 import org.secretflow.secretpad.service.model.auth.ResetNodeUserPwdRequest;
 import org.secretflow.secretpad.service.model.auth.UserVO;
+import org.secretflow.secretpad.persistence.repository.UserTokensRepository;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -63,6 +64,9 @@ public class NodeUserServiceImpl implements NodeUserService {
 
     @Autowired
     private NodeRepository nodeRepository;
+
+    @Autowired
+    private UserTokensRepository userTokensRepository;
 
     @Override
     @Transactional
@@ -194,6 +198,7 @@ public class NodeUserServiceImpl implements NodeUserService {
 
         // 软删除用户账户
         account.setIsDeleted(true);
+        userTokensRepository.deleteByName(request.getName());
         userAccountsRepository.save(account);
 
         log.info("Successfully soft deleted modeling engineer user in center: {}", request.getName());
@@ -214,6 +219,7 @@ public class NodeUserServiceImpl implements NodeUserService {
             throw SecretpadException.of(SystemErrorCode.VALIDATION_ERROR, "wrong password");
         }
         accountsDO.setPasswordHash(request.getNewPasswordHash());
+        userTokensRepository.deleteByName(request.getName());
         userAccountsRepository.saveAndFlush(accountsDO);
     }
 
@@ -252,6 +258,7 @@ public class NodeUserServiceImpl implements NodeUserService {
         }
 
         accountsDO.setStatus(request.getStatus());
+        userTokensRepository.deleteByName(request.getName());
         userAccountsRepository.saveAndFlush(accountsDO);
         log.info("Updated user status: user={}, nodeId={}, status={}", request.getName(), request.getNodeId(), request.getStatus());
     }
@@ -297,6 +304,7 @@ public class NodeUserServiceImpl implements NodeUserService {
         
         if (userUpdated) {
             userAccountsRepository.saveAndFlush(accountsDO);
+            userTokensRepository.deleteByName(request.getName());
             log.info("User information updated successfully: {}", request.getName());
         } else {
             log.info("No changes detected for user: {}", request.getName());

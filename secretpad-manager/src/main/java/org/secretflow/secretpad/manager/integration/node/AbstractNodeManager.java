@@ -120,13 +120,25 @@ public abstract class AbstractNodeManager {
     public abstract NodeResultListDTO listResult(ListResultParam param);
 
     /**
-     * Find node result
+     * Get node result by nodeId and domainDataId
      *
      * @param nodeId       nodeId
      * @param domainDataId domainDataId
-     * @return node result DTO
+     * @return NodeResultDTO
      */
     public abstract NodeResultDTO getNodeResult(String nodeId, String domainDataId);
+
+    /**
+     * Get FI (Federated Inference) node result by nodeId, original domainDataId and FI result domainDataId
+     * This method handles the special case where FI jobs use original data ID to query Kuscia
+     * but need to find project result using FI result ID
+     *
+     * @param nodeId              nodeId
+     * @param originalDomainDataId original domain data ID used for Kuscia query
+     * @param fiResultDomainDataId FI result domain data ID used for project result query
+     * @return NodeResultDTO
+     */
+    public abstract NodeResultDTO getFiNodeResult(String nodeId, String originalDomainDataId, String fiResultDomainDataId);
 
     /**
      * Refresh node
