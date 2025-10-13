@@ -20,10 +20,7 @@ import org.secretflow.secretpad.common.constant.role.RoleCodeConstants;
 import org.secretflow.secretpad.common.enums.DataSourceTypeEnum;
 import org.secretflow.secretpad.common.enums.ProjectStatusEnum;
 import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
-import org.secretflow.secretpad.common.errorcode.ConcurrentErrorCode;
-import org.secretflow.secretpad.common.errorcode.DatatableErrorCode;
-import org.secretflow.secretpad.common.errorcode.NodeErrorCode;
-import org.secretflow.secretpad.common.errorcode.NodeRouteErrorCode;
+import org.secretflow.secretpad.common.errorcode.*;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.common.util.*;
 import org.secretflow.secretpad.manager.integration.datasource.AbstractDatasourceManager;
@@ -35,6 +32,7 @@ import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.TeeJobKind;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.*;
+import org.secretflow.secretpad.service.log.AdminLogParams;
 import org.secretflow.secretpad.service.model.auth.NodeUserCreateRequest;
 import org.secretflow.secretpad.service.model.common.SecretPadPageResponse;
 import org.secretflow.secretpad.service.model.data.DataSourceVO;
@@ -48,7 +46,6 @@ import org.secretflow.secretpad.service.model.project.ProjectResultPageRequest;
 import org.secretflow.secretpad.service.model.graph.GraphDetailVO;
 import org.secretflow.secretpad.service.model.graph.GetGraphRequest;
 import org.secretflow.secretpad.service.log.ExternalLogService;
-import org.secretflow.secretpad.service.log.AdminLogParams;
 
 import jakarta.annotation.Resource;
 import jakarta.validation.constraints.NotBlank;
@@ -554,6 +551,27 @@ public class NodeServiceImpl implements NodeService {
                 .totalResultNums(nodeResultDTOList.getTotalResultNums())
                 .nodeResultsVOList(nodeResultsVOList)
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public void deleteNodeResult(DeleteNodeResultRequest request) {
+        // Find the project result by node id and domain data id
+        Optional<ProjectResultDO> projectResultOpt = resultRepository.findByNodeIdAndRefId(request.getNodeId(), request.getDomainDataId());
+        if (projectResultOpt.isEmpty()) {
+            throw SecretpadException.of(ProjectErrorCode.PROJECT_RESULT_NOT_FOUND);
+        }
+        
+        // Logic delete the project result (set is_deleted = 1)
+        ProjectResultDO projectResult = projectResultOpt.get();
+        projectResult.setIsDeleted(true);
+        resultRepository.save(projectResult);
+
+        LOGGER.info("结果删除结果删除 - Node ID: {}, Domain Data ID: {}", request.getNodeId(), request.getDomainDataId());
+        
+        // Log the deletion
+        LOGGER.info("Node result deleted - Node ID: {}, Domain Data ID: {}", request.getNodeId(), request.getDomainDataId());
+
     }
 
     @Override
