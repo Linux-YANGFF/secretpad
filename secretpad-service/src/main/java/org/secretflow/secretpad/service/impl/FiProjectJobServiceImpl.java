@@ -1713,7 +1713,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         if (!request.getProjectId().equals(existingJob.getProjectId())) {
             throw SecretpadException.of(FiErrorCode.FI_JOB_PARAM_ERROR, "ProjectId mismatch");
         }
-        if (!request.getOwnerId().equals(existingJob.getOwnerId())) {
+        if (!request.getOwnerId().equals(existingJob.getOwnerId()) && !request.getOwnerId().equals("kuscia-system")) {
             throw SecretpadException.of(FiErrorCode.FI_JOB_PARAM_ERROR, "OwnerId mismatch");
         }
         if (!request.getName().equals(existingJob.getName())) {

@@ -435,17 +435,16 @@ public class UserServiceImpl implements UserService {
         if (userDO.getPasswordHash().equals(request.getOldPasswordHash())) {
             //lock invalid
             if (!isUnlock) {
+                if (envService.isEdge() && RoleCodeConstants.MODELING_ENGINEER.equals(userDO.getRoleCode())) {
+                    log.info("Edge node resetting modeling engineer password, will sync to center: {}", request.getName());
+                    syncModelingEngineerPasswordResetToCenter(request.getName(), request.getOldPasswordHash(), request.getNewPasswordHash());
+                }
                 userDO.setGmtPasswdResetRelease(null);
                 userDO.setPasswdResetFailedAttempts(null);
                 userDO.setGmtModified(LocalDateTime.now());
                 userDO.setPasswordHash(request.getNewPasswordHash());
                 userAccountsRepository.save(userDO);
                 userTokensRepository.deleteByName(request.getName());
-                
-                if (envService.isEdge() && RoleCodeConstants.MODELING_ENGINEER.equals(userDO.getRoleCode())) {
-                    log.info("Edge node resetting modeling engineer password, will sync to center: {}", request.getName());
-                    syncModelingEngineerPasswordResetToCenter(request.getName(), request.getOldPasswordHash(), request.getNewPasswordHash());
-                }
             }
             externalLogService.adminLog(
                 "用户密码重置",
@@ -941,9 +940,7 @@ public class UserServiceImpl implements UserService {
             nodeUserResetPasswordRequest.setName(userName);
             nodeUserResetPasswordRequest.setPasswordHash(passwordHash);
             nodeUserResetPasswordRequest.setNewPasswordHash(newPasswordHash);
-            
-            ImmutableMap<String, String> headers = ImmutableMap.of("Host", centerPlatformService);
-            
+            ImmutableMap<String, String> headers = ImmutableMap.of("Host", centerPlatformService); 
             log.info("Syncing password reset to center: {}, URL: {}, Headers: {}", 
                     userName, centerUserNodeUrl, headers);
             SecretPadResponse response = RestTemplateUtil.sendPostJson(centerUserNodeUrl, nodeUserResetPasswordRequest, headers, SecretPadResponse.class);

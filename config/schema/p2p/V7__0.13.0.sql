@@ -64,6 +64,10 @@ INSERT OR IGNORE INTO sys_resource VALUES(122,'API','DATA_SOURCE_LIST','DATA_SOU
 INSERT OR IGNORE INTO sys_resource VALUES(123,'API','DATA_SOURCE_DETAIL','DATA_SOURCE_DETAIL',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_resource VALUES(124,'API','DATA_SOURCE_NODES','DATA_SOURCE_NODES',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_resource VALUES(125,'API','NODE_RESULT_DELETE','NODE_RESULT_DELETE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_resource VALUES(126,'API','FI_JOB_RERUN','FI_JOB_RERUN',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_resource VALUES(127,'API','FI_JOB_STOP','FI_JOB_STOP',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_resource VALUES(128,'API','FI_JOB_RESTART','FI_JOB_RESTART',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_resource VALUES(129,'API','PSI_JOB_RERUN','PSI_JOB_RERUN',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
 
 -- Add hierarchy support to sys_resource table
 ALTER TABLE sys_resource ADD COLUMN parent_id VARCHAR(64) DEFAULT NULL;
@@ -115,8 +119,8 @@ VALUES ('MENU', 'MENU_FEDERATED_PREDICTION', '联合预测', 'MENU_PRIVACY_COMPU
 INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
 VALUES ('MENU', 'MENU_PSI', '隐私求交', 'MENU_PRIVACY_COMPUTING');
 
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
-VALUES ('MENU', 'MENU_DATA_SOURCE', '数据源管理', 'MENU_PRIVACY_COMPUTING');
+INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name)
+VALUES ('MENU', 'MENU_DATA_SOURCE', '数据源管理');
 
 INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
 -- ========== Data Management Permission Reorganization ==========
@@ -172,14 +176,14 @@ UPDATE sys_resource SET parent_id = 'MENU_PSI'
 WHERE resource_code IN (
     'PSI_JOB_CREATE', 'PSI_JOB_START', 'PSI_JOB_LIST', 'PSI_JOB_STATUS',
     'PSI_JOB_CANCEL', 'PSI_JOB_STOP', 'PSI_JOB_RESTART', 'PSI_JOB_DELETE',
-    'PSI_JOB_LOGS', 'PSI_JOB_DETAIL_LOGS'
+    'PSI_JOB_LOGS', 'PSI_JOB_DETAIL_LOGS', 'PSI_JOB_RERUN'
 );
 
 -- Federated Prediction APIs under MENU_FEDERATED_PREDICTION
 UPDATE sys_resource SET parent_id = 'MENU_FEDERATED_PREDICTION' 
 WHERE resource_code IN (
     'FI_JOB_CREATE', 'FI_JOB_LIST', 'FI_JOB_STATUS', 'FI_JOB_DELETE',
-    'FI_JOB_CANCEL', 'FI_JOB_LOGS', 'FI_JOB_DETAIL_LOGS'
+    'FI_JOB_CANCEL', 'FI_JOB_LOGS', 'FI_JOB_DETAIL_LOGS', 'FI_JOB_RESTART', 'FI_JOB_RERUN', 'FI_JOB_STOP'
 );
 
 -- ========== User Management Permission Reorganization ==========

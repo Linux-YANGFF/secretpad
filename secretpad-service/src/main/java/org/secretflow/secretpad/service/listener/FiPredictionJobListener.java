@@ -116,12 +116,12 @@ public class FiPredictionJobListener implements DisposableBean {
         }
     }
      
-     /**
+    /**
       * Listen to FI job status change events
       * Automatically trigger prediction phase after PSI phase completion
-      */
-     @EventListener
-     public void onJobStatusChange(FiProjectJobDO.StatusChangeEvent event) {
+    */
+    @EventListener
+    public void onJobStatusChange(FiProjectJobDO.StatusChangeEvent event) {
         String jobId = event.getJobId();
         String toStatus = event.getToStatus();
         
@@ -159,9 +159,8 @@ public class FiPredictionJobListener implements DisposableBean {
                 String initiatorNodeId = job.getInitiatorNodeIdFromParties();
                 
                 // 特殊处理：中心节点(kuscia-system)始终被认为是发起方
-                boolean isInitiator = envService.isCenter() && "kuscia-system".equals(job.getOwnerId());
-                
-                if (isInitiator) {
+                boolean isCenter =  envService.isCenter();
+                if (isCenter) {
                     log.info("Center mode: initiator creating serving: jobId={}, nodeId={}, initiatorFromParties={}", 
                             job.getJobId(), currentNodeId, initiatorNodeId);
                     fiJobExecutor.execute(job.getJobId(), FiJobExecutor.ExecuteStage.PREDICTION_CREATE_SERVING);
