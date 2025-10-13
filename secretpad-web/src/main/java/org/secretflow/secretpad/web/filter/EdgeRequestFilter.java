@@ -47,6 +47,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.util.StreamUtils;
 import org.springframework.web.client.RestTemplate;
 
+import javax.swing.text.StyledEditorKit;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -97,6 +98,7 @@ public class EdgeRequestFilter implements Filter, Ordered {
         HttpServletResponse resp = (HttpServletResponse) response;
         String uri = req.getServletPath();
         log.info("uri raw {}", uri);
+
         if (forward.contains(uri)) {
             try {
                 checkUserLogin(req);
@@ -131,6 +133,7 @@ public class EdgeRequestFilter implements Filter, Ordered {
             resp.getWriter().write(Objects.requireNonNull(result.getBody()));
         } else {
             if (uri.startsWith("/api/v1alpha1") && !include.contains(uri)) {
+
                 response.setContentType("application/json");
                 response.setCharacterEncoding("UTF-8");
                 ((HttpServletResponse) response).setStatus(HttpServletResponse.SC_NOT_FOUND);

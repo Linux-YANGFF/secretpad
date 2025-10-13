@@ -170,9 +170,6 @@ public class UserAccountsCustomRepository {
         // Filter only non-deleted users
         predicates.add(cb.equal(root.get("isDeleted"), false));
 
-        // Exclude admin users
-        predicates.add(cb.notEqual(root.get("roleCode"), "ADMIN"));
-
         // Filter by name (fuzzy search)
         if (StringUtils.isNotBlank(name)) {
             predicates.add(cb.like(root.get("name").as(String.class), "%" + name + "%"));
@@ -267,9 +264,6 @@ public class UserAccountsCustomRepository {
 
         // Filter only non-deleted users
         predicates.add(cb.equal(root.get("isDeleted"), false));
-
-        // Exclude admin users
-        predicates.add(cb.notEqual(root.get("roleCode"), "ADMIN"));
 
         // Filter by name (fuzzy search)
         if (StringUtils.isNotBlank(name)) {

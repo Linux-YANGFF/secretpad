@@ -66,13 +66,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.List;
-import java.util.ArrayList;
-import java.util.Set;
-import java.util.HashSet;
+import java.util.*;
 import java.util.stream.Collectors;
+
+import static org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants.ALL_INTERFACE_RESOURCE;
 
 /**
  * @author beiwei
@@ -606,21 +603,9 @@ public class UserServiceImpl implements UserService {
     private List<UserListVO> convertToUserListVO(List<AccountsDO> accounts) {
         List<UserListVO> result = new ArrayList<>();
         for (AccountsDO account : accounts) {
-            // Filter out ADMIN users from the list
-            if (RoleCodeConstants.ADMIN.equals(account.getRoleCode())) {
-                continue;
-            }
-            
-            // Get user roles
-            List<SysUserPermissionRelDO> userPermissions = sysUserPermissionRelRepository.findByName(account.getName());
-            List<String> roles = new ArrayList<>();
-            for (SysUserPermissionRelDO permission : userPermissions) {
-                 roles.add(permission.getUpk().getTargetCode());
-             }
-
             UserListVO userListVO = UserListVO.builder()
                     .userName(account.getName())
-                    .roles(roles)
+                    .roles(new ArrayList<>(Collections.singletonList(account.getRoleCode())))
                     .createTime(account.getGmtCreate())
                     .description(account.getDescription())
                     .fullName(account.getFullName())
