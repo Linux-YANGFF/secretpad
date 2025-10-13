@@ -49,7 +49,7 @@ public class FiProjectJobController {
      */
     @Operation(summary = "创建联合预测任务", description = "在指定项目中创建新的联合预测任务，需要配置参与方信息、模型参数、预测数据源等")
     @PostMapping("/create")
-    @DataResource(field = "initiatorNodeId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_CREATE)
     public SecretPadResponse<CreateFiProjectJobVO> createFiProjectJob(@Valid @RequestBody CreateFiProjectJobRequest request) {
         return SecretPadResponse.success(fiProjectJobService.createJob(request));
@@ -113,7 +113,6 @@ public class FiProjectJobController {
      */
     @Operation(summary = "获取联合预测任务日志", description = "获取联合预测任务的执行日志信息，包括任务各阶段的运行日志和错误信息")
     @PostMapping("/logs")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_LOGS)
     public SecretPadResponse<List<FiJobLogVO>> getFiJobLogs(@Valid @RequestBody GetFiJobLogsRequest request) {
         return SecretPadResponse.success(fiProjectJobService.getFiJobLogs(request));
@@ -128,7 +127,6 @@ public class FiProjectJobController {
     @ResponseBody
     @Operation(summary = "下载联合预测结果文件", description = "下载联合预测任务的预测结果文件，支持CSV、JSON等格式的结果数据导出")
     @PostMapping(value = "/downloadResult")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_RESULT_DOWNLOAD)
     public void downloadResult(HttpServletResponse response, @Valid @RequestBody DownloadFiResultRequest request) {
         DownloadInfo downloadInfo = fiProjectJobService.downloadFiResult(request);
@@ -204,7 +202,6 @@ public class FiProjectJobController {
 
     @Operation(summary = "获取联合预测任务详细日志", description = "获取联合预测任务的详细日志信息，包括分页查询和日志级别筛选功能")
     @PostMapping("/detail-logs")
-    @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.FI_JOB_DETAIL_LOGS)
     public SecretPadResponse<JobDetailLogVO> getJobDetailLog(@Valid @RequestBody GetJobDetailLogRequest request) {
         return SecretPadResponse.success(fiProjectJobService.getJobDetailLog(request));
