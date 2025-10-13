@@ -538,6 +538,40 @@ public class NodeManager extends AbstractNodeManager {
     }
 
     @Override
+    public NodeResultDTO getFiNodeResult(String nodeId, String originalDomainDataId, String fiResultDomainDataId) {
+        LOGGER.info("Get FI node result with nodeId = {}, original domain data id = {}, FI result domain data id = {}", 
+                nodeId, originalDomainDataId, fiResultDomainDataId);
+        
+        // Query Kuscia using original domain data ID (as FI domain data ID doesn't exist in Kuscia)
+        Domaindata.QueryDomainDataRequest request = Domaindata.QueryDomainDataRequest.newBuilder()
+                .setData(
+                        Domaindata.QueryDomainDataRequestData.newBuilder()
+                                .setDomainId(nodeId)
+                                .setDomaindataId(originalDomainDataId)
+                                .build()
+                )
+                .build();
+        Domaindata.QueryDomainDataResponse queryDomainDataResponse = PlatformTypeEnum.AUTONOMY.equals(PlatformTypeEnum.valueOf(platformType))
+                ? kusciaGrpcClientAdapter.queryDomainData(request, nodeId)
+                : kusciaGrpcClientAdapter.queryDomainData(request);
+        if (queryDomainDataResponse.getStatus().getCode() != 0) {
+            LOGGER.error("Query domain data from kusciaapi failed for FI job: code={}, message={}, nodeId={}, originalDomainDataId={}",
+                    queryDomainDataResponse.getStatus().getCode(), queryDomainDataResponse.getStatus().getMessage(), nodeId, originalDomainDataId);
+            throw SecretpadException.of(DatatableErrorCode.QUERY_DATATABLE_FAILED);
+        }
+        
+        // Query project result using FI result domain data ID
+        Optional<ProjectResultDO> projectResultDO = projectResultRepository.findByNodeIdAndRefId(nodeId, fiResultDomainDataId);
+        if (projectResultDO.isEmpty()) {
+            LOGGER.error("Cannot found FI result in project_result table: nodeId={}, fiResultDomainDataId={}", 
+                    nodeId, fiResultDomainDataId);
+            throw SecretpadException.of(ProjectErrorCode.PROJECT_RESULT_NOT_FOUND);
+        }
+        
+        return findNodeResult(queryDomainDataResponse.getData(), projectResultDO.get());
+    }
+
+    @Override
     public NodeDTO refreshNode(String nodeId) {
         return getNode(nodeId);
     }

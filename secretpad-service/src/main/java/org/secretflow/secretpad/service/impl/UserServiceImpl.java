@@ -20,7 +20,6 @@ import org.secretflow.secretpad.common.errorcode.AuthErrorCode;
 import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
 import org.secretflow.secretpad.common.errorcode.UserErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
-import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
 import org.secretflow.secretpad.common.enums.PermissionTargetTypeEnum;
 import org.secretflow.secretpad.common.enums.PermissionUserTypeEnum;
 import org.secretflow.secretpad.common.util.RestTemplateUtil;
@@ -61,7 +60,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -375,6 +373,7 @@ public class UserServiceImpl implements UserService {
         }
         
         userAccountsRepository.saveAndFlush(deletedUser);
+        userTokensRepository.deleteByName(request.getName());
         log.info("Soft deleted user updated successfully: {}", request.getName());
 
         updateUserPermissionForRestoredUser(request.getName(), request.getRoleCode());
@@ -445,7 +444,7 @@ public class UserServiceImpl implements UserService {
                 
                 if (envService.isEdge() && RoleCodeConstants.MODELING_ENGINEER.equals(userDO.getRoleCode())) {
                     log.info("Edge node resetting modeling engineer password, will sync to center: {}", request.getName());
-                    syncModelingEngineerPasswordResetToCenter(request.getName(), request.getNewPasswordHash());
+                    syncModelingEngineerPasswordResetToCenter(request.getName(), request.getOldPasswordHash(), request.getNewPasswordHash());
                 }
             }
             externalLogService.adminLog(
@@ -755,6 +754,7 @@ public class UserServiceImpl implements UserService {
         if (userUpdated) {
             user.setGmtModified(LocalDateTime.now());
             userAccountsRepository.save(user);
+            userTokensRepository.deleteByName(userName);
             log.info("User updated successfully: {}", userName);
             if (envService.isEdge()) {
                 handleModelingEngineerSync(userName, originalRoleCode, userUpdateRequest.getRoleCode(), 
@@ -927,7 +927,7 @@ public class UserServiceImpl implements UserService {
     /**
      * sync modeling engineer password reset to center node
      */
-    private void syncModelingEngineerPasswordResetToCenter(String userName, String newPasswordHash) {
+    private void syncModelingEngineerPasswordResetToCenter(String userName, String passwordHash, String newPasswordHash) {
         // Validate configuration before attempting sync
         if (!validateCenterNodeConfiguration(userName)) {
             return;
@@ -939,7 +939,8 @@ public class UserServiceImpl implements UserService {
             ResetNodeUserPwdRequest nodeUserResetPasswordRequest = new ResetNodeUserPwdRequest();
             nodeUserResetPasswordRequest.setNodeId(envService.getPlatformNodeId());
             nodeUserResetPasswordRequest.setName(userName);
-            nodeUserResetPasswordRequest.setPasswordHash(newPasswordHash);
+            nodeUserResetPasswordRequest.setPasswordHash(passwordHash);
+            nodeUserResetPasswordRequest.setNewPasswordHash(newPasswordHash);
             
             ImmutableMap<String, String> headers = ImmutableMap.of("Host", centerPlatformService);
             
