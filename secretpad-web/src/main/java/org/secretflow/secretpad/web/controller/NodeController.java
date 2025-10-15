@@ -21,9 +21,11 @@ import org.secretflow.secretpad.common.annotation.resource.DataResource;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.service.NodeService;
+import org.secretflow.secretpad.service.ProjectService;
 import org.secretflow.secretpad.service.model.common.SecretPadPageResponse;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.node.*;
+import org.secretflow.secretpad.service.model.project.GetProjectRequest;
 import org.secretflow.secretpad.service.model.project.ProjectResultVO;
 import org.secretflow.secretpad.service.model.project.ProjectResultPageRequest;
 
@@ -47,6 +49,7 @@ import java.util.List;
 public class NodeController {
 
     private final NodeService nodeService;
+    private final ProjectService projectService;
 
     /**
      * Create a new node api
@@ -218,5 +221,19 @@ public class NodeController {
     public SecretPadResponse<SecretPadPageResponse<ProjectResultVO>> queryProjectResults(
             @Valid @RequestBody ProjectResultPageRequest request) {
         return SecretPadResponse.success(nodeService.queryProjectResults(request));
+    }
+
+    /**
+     * Logical delete project and all its results
+     *
+     * @param request get project id request
+     * @return successful SecretPadResponse
+     */
+    @PostMapping(value = "/project/deleteProjectResult", consumes = "application/json")
+    @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
+    @ApiResource(code = ApiResourceCodeConstants.PRJ_DELETE)
+    public SecretPadResponse<Void> deleteProjectAndResults(@Valid @RequestBody GetProjectRequest request) {
+        projectService.logicalDeleteProjectAndResults(request.getProjectId());
+        return SecretPadResponse.success();
     }
 }

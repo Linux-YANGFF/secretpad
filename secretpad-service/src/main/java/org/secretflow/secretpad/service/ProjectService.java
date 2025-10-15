@@ -115,6 +115,13 @@ public interface ProjectService {
     void deleteProject(String projectId);
 
     /**
+     * Logical delete the project by projectId and all related results
+     *
+     * @param projectId target projectId
+     */
+    void logicalDeleteProjectAndResults(String projectId);
+
+    /**
      * Update the project by update project request
      *
      * @param request update project request

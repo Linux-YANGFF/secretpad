@@ -81,6 +81,7 @@ edge:
     - /api/v1alpha1/node/result/delete
     - /api/v1alpha1/node/result/detail
     - /api/v1alpha1/node/project/results
+    - /api/v1alpha1/node/project/deleteProjectResult
     # message
     - /api/v1alpha1/message/pending
     - /api/v1alpha1/message/list
