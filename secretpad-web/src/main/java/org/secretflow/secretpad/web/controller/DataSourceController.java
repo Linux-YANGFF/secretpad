@@ -17,10 +17,12 @@
 package org.secretflow.secretpad.web.controller;
 
 import org.secretflow.secretpad.common.annotation.resource.DataResource;
+import org.secretflow.secretpad.common.annotation.resource.ApiResource;
 import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.service.DatasourceService;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.datasource.*;
+import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
@@ -46,6 +48,7 @@ public class DataSourceController {
     @PostMapping("/create")
     @Operation(summary = "创建数据源", description = "创建新的外部数据源连接配置，支持MySQL、PostgreSQL等多种数据库类型")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.DATA_SOURCE_CREATE)
     public SecretPadResponse<CreateDatasourceVO> create(@RequestBody @Valid CreateDatasourceRequest createDatasourceRequest) {
         return SecretPadResponse.success(datasourceService.createDatasource(createDatasourceRequest));
     }
@@ -53,6 +56,7 @@ public class DataSourceController {
     @PostMapping("/delete")
     @Operation(summary = "删除数据源", description = "删除指定的数据源配置，同时会删除基于该数据源创建的数据表")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.DATA_SOURCE_DELETE)
     public SecretPadResponse delete(@RequestBody @Valid DeleteDatasourceRequest deleteDatasourceRequest) {
         datasourceService.deleteDatasource(deleteDatasourceRequest);
         return SecretPadResponse.success();
@@ -61,6 +65,7 @@ public class DataSourceController {
     @PostMapping("/list")
     @Operation(summary = "查询数据源列表", description = "分页查询当前节点配置的所有数据源列表")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.DATA_SOURCE_LIST)
     public SecretPadResponse<DatasourceListVO> list(@RequestBody @Valid DatasourceListRequest datasourceListRequest) {
         return SecretPadResponse.success(datasourceService.listDatasource(datasourceListRequest));
     }
@@ -68,6 +73,7 @@ public class DataSourceController {
     @PostMapping("/detail")
     @Operation(summary = "获取数据源详情", description = "查询指定数据源的配置详情和连接状态信息")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.DATA_SOURCE_DETAIL)
     public SecretPadResponse<DatasourceDetailAggregateVO> detail(@RequestBody @Valid DatasourceDetailRequest datasourceListRequest) {
         return SecretPadResponse.success(datasourceService.datasourceDetail(datasourceListRequest));
     }
@@ -81,6 +87,7 @@ public class DataSourceController {
     @PostMapping("/nodes")
     @Operation(summary = "查询数据源所属节点", description = "查询指定数据源被哪些节点使用和管理")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @ApiResource(code = ApiResourceCodeConstants.DATA_SOURCE_NODES)
     public SecretPadResponse<DatasourceNodesVO> nodes(@RequestBody @Valid DatasourceNodesRequest datasourceNodesRequest) {
         return SecretPadResponse.success(datasourceService.datasourceNodes(datasourceNodesRequest));
     }
