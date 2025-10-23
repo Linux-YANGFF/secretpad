@@ -333,6 +333,25 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public void logicalDeleteProjectAndResults(String projectId) {
+        // Check if project exists
+        ProjectDO project = openProject(projectId);
+        
+        // Logic delete all project results
+        List<ProjectResultDO> projectResults = projectResultRepository.findByProjectId(projectId);
+        for (ProjectResultDO result : projectResults) {
+            result.setIsDeleted(true);
+            projectResultRepository.save(result);
+        }
+        
+        // Logic delete the project
+        project.setIsDeleted(true);
+        projectRepository.save(project);
+
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public void addInstToProject(final AddInstToProjectRequest request) {
         openProject(request.getProjectId());
         openInst(request.getInstId());
