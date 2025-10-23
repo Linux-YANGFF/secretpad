@@ -225,6 +225,8 @@ public class ProjectServiceImpl implements ProjectService {
         } else {
             projects = projectRepository.findAll();
         }
+        // Sort projects by creation time in ascending order (oldest first)
+        projects.sort(Comparator.comparing(ProjectDO::getGmtCreate));
         // TODO: merge find.
         return projects.stream().map(projectDO -> {
             final List<ProjectNodeProjection> pnps =
