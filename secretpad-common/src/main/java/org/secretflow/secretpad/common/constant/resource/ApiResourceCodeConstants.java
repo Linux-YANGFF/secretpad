@@ -359,6 +359,8 @@ public class ApiResourceCodeConstants {
 
     public static final String MODEL_SERVING_DELETE = "MODEL_SERVING_DELETE";
 
+    public static final String MODEL_SERVING_DISCARD = "MODEL_SERVING_DISCARD";
+
     public static final String MODEL_SERVING_DETAIL = "MODEL_SERVING_DETAIL";
 
     /**

@@ -23,4 +23,6 @@ public class StopFiJobRequest {
      */
     @NotBlank(message = "nodeId不能为空")
     private String nodeId;
+
+    private String name;
 }

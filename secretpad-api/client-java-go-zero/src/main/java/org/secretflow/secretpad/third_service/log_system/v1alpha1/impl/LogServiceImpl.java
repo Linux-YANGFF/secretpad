@@ -60,7 +60,6 @@ public class LogServiceImpl implements LogService {
             if (request.getRequestPath() != null) grpcRequestBuilder.setRequestPath(request.getRequestPath());
             if (request.getSessionId() != null) grpcRequestBuilder.setSessionId(request.getSessionId());
             if (request.getUserId() != null) grpcRequestBuilder.setUserId(request.getUserId());
-            else grpcRequestBuilder.setUserId(localNodeId);
 
             try {
                 final org.secretflow.v1alpha1.log.QueryAdminLogsResponse grpcResponse =
@@ -127,7 +126,6 @@ public class LogServiceImpl implements LogService {
             if (request.getMessage() != null) grpcRequestBuilder.setMessage(request.getMessage());
             if (request.getDateRange() != null) grpcRequestBuilder.setDateRange(request.getDateRange());
             if (request.getUserId() != null) grpcRequestBuilder.setUserId(request.getUserId());
-            else grpcRequestBuilder.setUserId(localNodeId);
 
             try {
                 final org.secretflow.v1alpha1.log.QuerySysLogsResponse grpcResponse =

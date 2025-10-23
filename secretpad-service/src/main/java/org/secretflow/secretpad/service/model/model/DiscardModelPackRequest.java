@@ -31,4 +31,8 @@ public class DiscardModelPackRequest {
     @NotBlank
     private String modelId;
 
+    private String projectName;
+
+    private String modelName;
+
 }

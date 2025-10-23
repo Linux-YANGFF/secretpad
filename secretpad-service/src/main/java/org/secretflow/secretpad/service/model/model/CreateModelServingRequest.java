@@ -42,6 +42,11 @@ public class CreateModelServingRequest {
     @NotBlank
     private String projectId;
 
+
+    private String projectName;
+
+    private String modelName;
+
     private @Valid List<PartyConfig> partyConfigs;
 
     @Setter

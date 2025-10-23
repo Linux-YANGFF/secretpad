@@ -43,12 +43,6 @@ public class LogController {
     @ApiResource(code = ApiResourceCodeConstants.LOG_SYSTEM)
     public ResponseEntity<?> getLogs(@RequestBody final QuerySysLogsRequest request) {
         try {
-            // 设置查询条件，将当前节点ID作为查询条件
-            if (request.getUserId() == null || request.getUserId().isEmpty()) {
-                request.setUserId(localNodeId);
-            }
-            
-            logger.debug("查询系统日志: userId={}, dateRange={}", request.getUserId(), request.getDateRange());
             final QuerySysLogsResponse response = logService.querySysLogs(request);
             return ResponseEntity.ok(response);
         } catch (final Exception ex) {
@@ -67,11 +61,6 @@ public class LogController {
     @ApiResource(code = ApiResourceCodeConstants.LOG_ADMIN)
     public ResponseEntity<?> getAdminLogs(@RequestBody final QueryAdminLogsRequest request) {
         try {
-            // 设置查询条件，将当前节点ID作为查询条件
-            if (request.getUserId() == null || request.getUserId().isEmpty()) {
-                request.setUserId(localNodeId);
-            }
-            
             final QueryAdminLogsResponse response = logService.queryAdminLogs(request);
             return ResponseEntity.ok(response);
         } catch (final Exception ex) {

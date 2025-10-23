@@ -18,6 +18,8 @@ package org.secretflow.secretpad.web.controller;
 
 import org.secretflow.secretpad.common.annotation.resource.ApiResource;
 import org.secretflow.secretpad.common.annotation.resource.DataResource;
+import org.secretflow.secretpad.common.annotation.AdminLog;
+import org.secretflow.secretpad.common.constant.AdminLogCodeConstants;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.common.util.JsonUtils;
@@ -60,9 +62,10 @@ public class MessageController {
      * @return
      */
     @PostMapping(value = "/reply", consumes = "application/json")
-    @Operation(summary = "回复投票邀请", description = "对收到的投票邀请进行回复，包括同意、拒绝等操作")
+    @Operation(summary = "回复投票邀请")
     @ApiResource(code = ApiResourceCodeConstants.MESSAGE_REPLY)
     @DataResource(field = "voteParticipantId", resourceType = DataResourceTypeEnum.NODE_ID)
+    @AdminLog(value = AdminLogCodeConstants.VOTE_REPLY, messageParams = {"action", "voteId"})
     public SecretPadResponse<Object> reply(@Valid @RequestBody VoteReplyRequest voteReplyRequest) {
         messageService.reply(voteReplyRequest.getAction(), voteReplyRequest.getReason(), voteReplyRequest.getVoteParticipantId(), voteReplyRequest.getVoteId());
         return SecretPadResponse.success();
@@ -75,7 +78,7 @@ public class MessageController {
      * @return
      */
     @PostMapping(value = "/list", consumes = "application/json")
-    @Operation(summary = "获取消息列表", description = "分页查询用户的消息列表，包括投票、审批、通知等各类消息")
+    @Operation(summary = "获取消息列表")
     @ApiResource(code = ApiResourceCodeConstants.MESSAGE_LIST)
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
     public SecretPadResponse<MessageListVO> list(@Valid @RequestBody MessageListRequest request) {
@@ -91,7 +94,7 @@ public class MessageController {
      * @return
      */
     @PostMapping(value = "/detail", consumes = "application/json")
-    @Operation(summary = "获取消息详情", description = "查询指定消息的详细内容和处理状态")
+    @Operation(summary = "获取消息详情")
     @ApiResource(code = ApiResourceCodeConstants.MESSAGE_DETAIL)
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
     public SecretPadResponse<MessageDetailVO> detail(@Valid @RequestBody MessageDetailRequest messageDetailRequest) {
@@ -106,7 +109,7 @@ public class MessageController {
      * @return
      */
     @PostMapping(value = "/pending", consumes = "application/json")
-    @Operation(summary = "获取待处理消息数量", description = "查询当前用户待处理的消息数量，用于消息提醒")
+    @Operation(summary = "获取待处理消息数量")
     @ApiResource(code = ApiResourceCodeConstants.MESSAGE_PENDING)
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
     public SecretPadResponse<Long> pending(@Valid @RequestBody MessagePendingCountRequest messagePendingCountRequest) {
@@ -121,7 +124,7 @@ public class MessageController {
      * @return 任务详情信息
      */
     @PostMapping(value = "/job/detail", consumes = "application/json")
-    @Operation(summary = "获取任务详情", description = "获取审批相关的任务详细信息，用于审批决策参考")
+    @Operation(summary = "获取任务详情")
     @ApiResource(code = ApiResourceCodeConstants.MESSAGE_JOB_DETAIL)
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
     public SecretPadResponse<MessageJobDetailVO> getJobDetail(@Valid @RequestBody MessageJobDetailRequest request) {

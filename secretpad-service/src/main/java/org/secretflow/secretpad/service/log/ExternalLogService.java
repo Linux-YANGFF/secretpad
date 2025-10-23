@@ -8,19 +8,18 @@ import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.WriteAdm
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.goapi.WriteSysLogRequest;
 import org.secretflow.secretpad.third_service.log_system.v1alpha1.service.LogService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.web.context.request.RequestContextHolder;
 
 import jakarta.annotation.Resource;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.concurrent.CompletableFuture;
-import org.springframework.beans.factory.annotation.Value;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
 /**
- * 外部日志服务 - 提供类似标准Logger的接口来写入外部日志系统
+ * External log service - provides logger-like interface for external log system
  */
 @Slf4j
 @Service
@@ -38,433 +37,327 @@ public class ExternalLogService {
     @Value("${secretpad.node-id:}")
     private String localNodeId;
     
-    /**
-     * 写入INFO级别日志
-     * 
-     * @param thread 线程标识
-     * @param logger 日志来源
-     * @param message 日志消息
-     */
+    // ==================== Public API for System Logs ====================
+    
     public void info(String thread, String logger, String message) {
-        writeSysLog(thread, "info", logger, message, localNodeId);
+        writeSysLog(thread, "INFO", logger, message, localNodeId);
     }
     
-    /**
-     * 写入INFO级别日志 - 系统管理日志 (带管理日志参数的版本)
-     * 
-     * @param loggerName 日志记录器名称
-     * @param messageKey 消息键
-     * @param params 管理日志参数
-     * @param args 消息参数
-     */
-    public void adminLog(String loggerName, String messageKey, AdminLogParams params, Object... args) {
-        String[] stringArgs = Arrays.stream(args).map(String::valueOf).toArray(String[]::new);
-        String message = messageResolver.getMessage(LocaleContextHolder.getLocale(), messageKey, stringArgs);
-        
-        // 自动填充请求路径和客户端IP
-        enrichRequestInfo(params);
-        
-        // 写入管理日志，添加完整字段
-        writeEnhancedAdminLog(Thread.currentThread().getName(), "info", loggerName, message, params);
-    }
-    
-    /**
-     * 自动填充请求路径和客户端IP
-     * 使用Spring的RequestContextHolder获取请求信息，但不直接依赖Servlet API
-     * 
-     * @param params 管理日志参数对象
-     */
-    private void enrichRequestInfo(AdminLogParams params) {
-        try {
-            // 尝试获取当前请求属性
-            Object requestAttributes = RequestContextHolder.getRequestAttributes();
-            
-            if (requestAttributes != null) {
-                // 请求路径为空时，尝试获取
-                if (params.getRequestPath() == null || params.getRequestPath().isEmpty()) {
-                    // 通过反射安全地获取请求URI
-                    String requestURI = getRequestUriSafely(requestAttributes);
-                    if (requestURI != null && !requestURI.isEmpty()) {
-                        params.setRequestPath(requestURI);
-                    }
-                }
-                
-                // 客户端IP为空时，尝试获取
-                if (params.getClientIp() == null || params.getClientIp().isEmpty()) {
-                    // 通过反射安全地获取客户端IP
-                    String clientIp = getClientIpSafely(requestAttributes);
-                    if (clientIp != null && !clientIp.isEmpty()) {
-                        params.setClientIp(clientIp);
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.debug("从请求上下文中获取信息时出现异常: {}", e.getMessage());
-            // 继续处理，不影响正常日志记录
-        }
-    }
-    
-    /**
-     * 通过反射安全地获取请求URI
-     */
-    private String getRequestUriSafely(Object requestAttributes) {
-        try {
-            // 通过反射调用getRequest()方法
-            java.lang.reflect.Method getRequestMethod = requestAttributes.getClass().getMethod("getRequest");
-            Object request = getRequestMethod.invoke(requestAttributes);
-            
-            // 通过反射调用getRequestURI()方法
-            java.lang.reflect.Method getRequestURIMethod = request.getClass().getMethod("getRequestURI");
-            return (String) getRequestURIMethod.invoke(request);
-        } catch (Exception e) {
-            log.debug("获取请求URI时出现异常: {}", e.getMessage());
-            return "";
-        }
-    }
-    
-    /**
-     * 通过反射安全地获取客户端IP
-     */
-    private String getClientIpSafely(Object requestAttributes) {
-        try {
-            // 获取请求对象
-            java.lang.reflect.Method getRequestMethod = requestAttributes.getClass().getMethod("getRequest");
-            Object request = getRequestMethod.invoke(requestAttributes);
-            
-            // 尝试从各种HTTP头中获取IP
-            String ip = getHeaderSafely(request, "X-Forwarded-For");
-            
-            if (isInvalidIp(ip)) {
-                ip = getHeaderSafely(request, "Proxy-Client-IP");
-            }
-            
-            if (isInvalidIp(ip)) {
-                ip = getHeaderSafely(request, "WL-Proxy-Client-IP");
-            }
-            
-            if (isInvalidIp(ip)) {
-                ip = getHeaderSafely(request, "HTTP_CLIENT_IP");
-            }
-            
-            if (isInvalidIp(ip)) {
-                ip = getHeaderSafely(request, "HTTP_X_FORWARDED_FOR");
-            }
-            
-            if (isInvalidIp(ip)) {
-                ip = getHeaderSafely(request, "X-Real-IP");
-            }
-            
-            // 如果上述都没有，则使用RemoteAddr
-            if (isInvalidIp(ip)) {
-                java.lang.reflect.Method getRemoteAddrMethod = request.getClass().getMethod("getRemoteAddr");
-                ip = (String) getRemoteAddrMethod.invoke(request);
-            }
-            
-            // 处理X-Forwarded-For中可能有多个IP的情况
-            if (ip != null && ip.contains(",")) {
-                String[] ips = ip.split(",");
-                for (String candidateIp : ips) {
-                    if (!isInvalidIp(candidateIp)) {
-                        ip = candidateIp.trim();
-                        break;
-                    }
-                }
-            }
-            
-            return ip;
-        } catch (Exception e) {
-            log.debug("获取客户端IP时出现异常: {}", e.getMessage());
-            return "unknown";
-        }
-    }
-    
-    /**
-     * 通过反射安全地获取HTTP头
-     */
-    private String getHeaderSafely(Object request, String headerName) {
-        try {
-            java.lang.reflect.Method getHeaderMethod = request.getClass().getMethod("getHeader", String.class);
-            return (String) getHeaderMethod.invoke(request, headerName);
-        } catch (Exception e) {
-            log.trace("获取HTTP头{}时出现异常: {}", headerName, e.getMessage());
-            return null;
-        }
-    }
-    
-    /**
-     * 判断IP是否无效
-     */
-    private boolean isInvalidIp(String ip) {
-        return ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip);
-    }
-    
-    /**
-     * 写入WARN级别日志
-     */
     public void warn(String thread, String logger, String message) {
-        writeSysLog(thread, "warn", logger, message, localNodeId);
+        writeSysLog(thread, "WARN", logger, message, localNodeId);
     }
     
-    /**
-     * 写入ERROR级别日志
-     */
     public void error(String thread, String logger, String message) {
-        writeSysLog(thread, "error", logger, message, localNodeId);
+        writeSysLog(thread, "ERROR", logger, message, localNodeId);
     }
     
-    /**
-     * 写入ERROR级别日志 - 包含异常信息
-     */
     public void error(String thread, String logger, String message, Throwable throwable) {
         JsonObject content = new JsonObject();
         content.addProperty("message", message);
         content.addProperty("exception", throwable.getMessage());
-        content.addProperty("stackTrace", getStackTraceAsString(throwable));
-        
-        writeSysLog(thread, "error", logger, content.toString(), localNodeId);
+        content.addProperty("stackTrace", Arrays.toString(throwable.getStackTrace()));
+        writeSysLog(thread, "ERROR", logger, content.toString(), localNodeId);
     }
     
-    /**
-     * 写入任务状态变更日志 - 只在成功或失败时写入
-     * 
-     * @param logContent 日志内容
-     * @param status 任务状态
-     */
+    // ==================== Public API for Job Logs ====================
+    
     public void logJobStatus(JsonObject logContent, String status) {
-        // 只在任务成功或失败时写入外部日志
-        if (!"SUCCEEDED".equals(status) && !"SUCCEED".equals(status) && !"FAILED".equals(status)) {
-            return;
-        }
+        if (!isTerminalStatus(status)) return;
         
-        String logLevel = "FAILED".equals(status) ? "error" : "info";
-        String thread = "Job-" + logContent.get("jobType").getAsString() + "-" + logContent.get("jobId").getAsString();
-        
-        // 使用当前节点ID写入日志
+        String logLevel = "FAILED".equals(status) ? "ERROR" : "INFO";
+        String thread = String.format("Job-%s-%s", 
+                logContent.get("jobType").getAsString(), 
+                logContent.get("jobId").getAsString());
         writeSysLog(thread, logLevel, "JobStatusTracker", logContent.toString(), localNodeId);
     }
     
-    /**
-     * 为所有相关节点写入任务状态变更日志
-     * 
-     * @param logContent 日志内容
-     * @param status 任务状态
-     * @param nodeIds 相关节点ID列表
-     */
     public void logJobStatusForNodes(JsonObject logContent, String status, List<String> nodeIds) {
-        // 只在任务成功或失败时写入外部日志
-        if (!"SUCCEEDED".equals(status) && !"SUCCEED".equals(status) && !"FAILED".equals(status)) {
-            return;
-        }
+        if (!isTerminalStatus(status)) return;
         
-        String logLevel = "FAILED".equals(status) ? "error" : "info";
-        String thread = "Job-" + logContent.get("jobType").getAsString() + "-" + logContent.get("jobId").getAsString();
+        String logLevel = "FAILED".equals(status) ? "ERROR" : "INFO";
+        String thread = String.format("Job-%s-%s", 
+                logContent.get("jobType").getAsString(), 
+                logContent.get("jobId").getAsString());
         String message = logContent.toString();
         
-        // 为每个节点单独写入一条日志
-        for (String nodeId : nodeIds) {
-            if (nodeId != null && !nodeId.isEmpty()) {
-                writeSysLog(thread, logLevel, "JobStatusTracker", message, nodeId);
-            }
+        nodeIds.stream()
+               .filter(nodeId -> nodeId != null && !nodeId.isEmpty())
+               .forEach(nodeId -> writeSysLog(thread, logLevel, "JobStatusTracker", message, nodeId));
+    }
+    
+    // ==================== Public API for Admin Logs ====================
+    
+    /**
+     * Write admin log - main method for AdminLogAspect
+     */
+    public void writeAdminLog(String userId, String messageKey, Object request, String status, 
+            Locale locale, String requestPath, String clientIp, Object... messageParams) {
+        try {
+            String message = resolveMessage(messageKey, locale, messageParams);
+            String module = determineModule(messageKey, locale);
+            AdminLogParams params = buildAdminLogParams(messageKey, request, status, userId, requestPath, clientIp, module);
+            writeEnhancedAdminLog(Thread.currentThread().getName(), "INFO", messageKey, message, params);
+        } catch (Exception e) {
+            log.error("Failed to write admin log: messageKey={}, status={}", messageKey, status, e);
         }
     }
     
-    /**
-     * 写入系统日志
-     */
+    // ==================== Core Writing Logic ====================
+    
     private void writeSysLog(String thread, String level, String logger, String message, String userId) {
-        // 确保级别值是有效的枚举值
-        String normalizedLevel = normalizeLogLevel(level);
-        
-        // 创建系统日志条目 - 确保字段赋值正确且支持全部字段
         WriteSysLogRequest.SysLogEntry logEntry = WriteSysLogRequest.SysLogEntry.builder()
-                .thread(thread != null ? thread : "")
-                .level(normalizedLevel)
-                .logger(logger != null ? logger : "")
-                .message(message != null ? message : "")
-                .userId(userId != null ? userId : localNodeId) // 设置指定的用户ID
-                .eventType("SYSTEM") // 默认事件类型
-                .serviceName("secretpad") // 默认服务名称
+                .thread(orEmpty(thread))
+                .level(normalizeLogLevel(level))
+                .logger(orEmpty(logger))
+                .message(orEmpty(message))
+                .userId(orEmpty(userId, localNodeId))
+                .eventType("SYSTEM")
+                .serviceName("secretpad")
                 .build();
         
         WriteSysLogRequest request = WriteSysLogRequest.builder()
                 .logEntries(Collections.singletonList(logEntry))
                 .build();
         
-        // 异步写入
-        CompletableFuture.runAsync(() -> {
-            try {
-                logService.writeSysLogs(request);
-            } catch (Exception e) {
-                log.error("异步写入系统日志失败: thread={}, logger={}, error={}", 
-                        thread, logger, e.getMessage(), e);
-                
-                // 重试
-                retryWriteSysLogs(request, 0);
-            }
-        });
+        asyncWriteWithRetry(
+            () -> logService.writeSysLogs(request),
+            () -> retryWrite(() -> logService.writeSysLogs(request), "system log"),
+            "system log"
+        );
     }
     
-    /**
-     * 写入管理日志
-     */
-    private void writeAdminLog(String thread, String level, String logger, String message) {
-        // 标准化日志级别
-        String normalizedLevel = normalizeLogLevel(level);
-        
-        // 创建管理日志条目 - 设置全部必要字段
-        WriteAdminLogRequest.AdminLogEntry logEntry = WriteAdminLogRequest.AdminLogEntry.builder()
-                .thread(thread != null ? thread : "")
-                .level(normalizedLevel)
-                .logger(logger != null ? logger : "")
-                .message(message != null ? message : "")
-                .userId(localNodeId) // 辅助标识
-                // 设置默认值
-                .operationType("SYSTEM_LOG")
-                .resultStatus("INFO")
-                .clientIp("")
-                .module("SYSTEM")
-                .requestPath("")
-                .build();
-        
-        WriteAdminLogRequest request = WriteAdminLogRequest.builder()
-                .logEntries(Collections.singletonList(logEntry))
-                .build();
-        
-        // 异步写入
-        CompletableFuture.runAsync(() -> {
-            try {
-                logService.writeAdminLogs(request);
-            } catch (Exception e) {
-                log.error("异步写入管理日志失败: thread={}, logger={}, error={}", 
-                        thread, logger, e.getMessage(), e);
-                
-                // 重试
-                retryWriteAdminLogs(request, 0);
-            }
-        });
-    }
-    
-    /**
-     * 写入增强的管理日志 - 带有完整字段
-     */
     private void writeEnhancedAdminLog(String thread, String level, String logger, String message, AdminLogParams params) {
-        // 标准化日志级别
-        String normalizedLevel = normalizeLogLevel(level);
-        
-        // 检查并限制请求参数长度
         String requestParams = params.getRequestParams();
         if (requestParams != null && requestParams.length() > 1000) {
-            log.warn("RequestParams过长，截断为1000字符");
-            requestParams = requestParams.substring(0, 1000);
-            params.setRequestParams(requestParams);
+            log.debug("RequestParams truncated from {} to 1000 chars", requestParams.length());
+            params.setRequestParams(requestParams.substring(0, 1000));
         }
         
-        // 创建管理日志条目，附带所有字段 - 确保每个字段设置正确的值
         WriteAdminLogRequest.AdminLogEntry logEntry = WriteAdminLogRequest.AdminLogEntry.builder()
-                .thread(thread != null ? thread : "")
-                .level(normalizedLevel)
-                .logger(logger != null ? logger : "")
-                .message(message != null ? message : "")
-                .userId(localNodeId) // 添加这个字段
-                .operationType(params.getOperationType() != null ? params.getOperationType() : "UNKNOWN")
-                .resultStatus(params.getResultStatus() != null ? params.getResultStatus() : "UNKNOWN")
-                .clientIp(params.getClientIp() != null ? params.getClientIp() : "")
-                .module(params.getModule() != null ? params.getModule() : "")
-                .requestPath(params.getRequestPath() != null ? params.getRequestPath() : "")
+                .thread(orEmpty(thread))
+                .level(normalizeLogLevel(level))
+                .logger(orEmpty(logger))
+                .message(orEmpty(message))
+                .userId(orEmpty(params.getUserId(), localNodeId))
+                .operationType(orDefault(params.getOperationType(), "UNKNOWN"))
+                .resultStatus(orDefault(params.getResultStatus(), "UNKNOWN"))
+                .clientIp(orEmpty(params.getClientIp()))
+                .module(orEmpty(params.getModule()))
+                .requestPath(orEmpty(params.getRequestPath()))
                 .requestParams(params.getRequestParams())
-                // 不设置sessionId，避免长度问题
                 .build();
         
         WriteAdminLogRequest request = WriteAdminLogRequest.builder()
                 .logEntries(Collections.singletonList(logEntry))
                 .build();
         
-        // 异步写入
-        CompletableFuture.runAsync(() -> {
-            try {
-                logService.writeAdminLogs(request);
-            } catch (Exception e) {
-                log.error("异步写入增强管理日志失败: thread={}, logger={}, error={}", 
-                        thread, logger, e.getMessage(), e);
-                
-                // 重试
-                retryWriteAdminLogs(request, 0);
-            }
-        });
+        asyncWriteWithRetry(
+            () -> logService.writeAdminLogs(request),
+            () -> retryWrite(() -> logService.writeAdminLogs(request), "admin log"),
+            "admin log"
+        );
     }
     
-    /**
-     * 标准化日志级别为数据库可接受的枚举值
-     */
-    private String normalizeLogLevel(String level) {
-        if (level == null || level.isEmpty()) {
-            return "INFO"; // 默认级别
-        }
+    // ==================== Helper Methods ====================
+    
+    private AdminLogParams buildAdminLogParams(String messageKey, Object request, String status, 
+            String userId, String requestPath, String clientIp, String module) {
+        AdminLogParams.AdminLogParamsBuilder builder = AdminLogParams.builder()
+                .operationType(determineOperationType(messageKey))
+                .module(module)
+                .resultStatus(status)
+                .userId(userId)
+                .requestPath(requestPath)
+                .clientIp(clientIp);
         
-        String upperLevel = level.toUpperCase();
-        // 确保只接受有效的枚举值
-        if (upperLevel.equals("DEBUG") || upperLevel.equals("INFO") || 
-            upperLevel.equals("WARN") || upperLevel.equals("ERROR")) {
-            return upperLevel;
+        if (request != null) {
+            try {
+                String requestParams = AdminLogParams.buildParamsFromRequest(request, "password", "token", "secret");
+                builder.requestParams(requestParams);
+            } catch (Exception e) {
+                log.debug("Failed to extract request parameters: {}", e.getMessage());
+                builder.requestParams("{}");
+            }
         } else {
-            // 对于其他值，映射到最接近的
-            if (upperLevel.contains("WARN")) return "WARN";
-            if (upperLevel.contains("ERR")) return "ERROR"; 
-            if (upperLevel.contains("DEBUG")) return "DEBUG";
-            return "INFO"; // 默认情况
+            builder.requestParams("{}");
+        }
+        
+        return builder.build();
+    }
+    
+    private String resolveMessage(String messageKey, Locale locale, Object[] messageParams) {
+        try {
+            String[] stringParams = Arrays.stream(messageParams)
+                    .map(obj -> obj != null ? obj.toString() : "")
+                    .toArray(String[]::new);
+            return messageResolver.getMessage(locale, messageKey, stringParams);
+        } catch (Exception e) {
+            log.debug("Failed to resolve message for key: {}, using key as message", messageKey);
+            return messageKey;
         }
     }
     
+    
+    private boolean isTerminalStatus(String status) {
+        return "SUCCEEDED".equals(status) || "SUCCEED".equals(status) || "FAILED".equals(status);
+    }
+    
+    private String normalizeLogLevel(String level) {
+        if (level == null || level.isEmpty()) return "INFO";
+        
+        String upper = level.toUpperCase();
+        if (upper.equals("DEBUG") || upper.equals("INFO") || upper.equals("WARN") || upper.equals("ERROR")) {
+            return upper;
+        }
+        if (upper.contains("WARN")) return "WARN";
+        if (upper.contains("ERR")) return "ERROR";
+        if (upper.contains("DEBUG")) return "DEBUG";
+        return "INFO";
+    }
+    
+    private String determineOperationType(String logCode) {
+        String upper = logCode.toUpperCase();
+        if (upper.contains("CREATE") || upper.contains("ADD")) return "CREATE";
+        if (upper.contains("UPDATE") || upper.contains("MODIFY") || upper.contains("REPLY") || upper.contains("APPROVE") || upper.contains("REJECT")) return "UPDATE";
+        if (upper.contains("DELETE") || upper.contains("REMOVE")) return "DELETE";
+        if (upper.contains("LOGIN")) return "LOGIN";
+        if (upper.contains("LOGOUT")) return "LOGOUT";
+        return "QUERY";
+    }
+    
     /**
-     * 重试写入系统日志
+     * Determine module name with i18n support
+     * Returns localized module name based on log code and locale
      */
-    private void retryWriteSysLogs(WriteSysLogRequest request, int retryCount) {
+    private String determineModule(String logCode, Locale locale) {
+        String upper = logCode.toUpperCase();
+        String moduleKey;
+        
+        // Determine module type
+        if (upper.startsWith("USER")) {
+            moduleKey = "USER_MANAGEMENT";
+        } else if (upper.startsWith("PROJECT")) {
+            moduleKey = "PROJECT_MANAGEMENT";
+        } else if (upper.startsWith("PSI_JOB") || upper.startsWith("FI_JOB")) {
+            moduleKey = "JOB_MANAGEMENT";
+        } else if (upper.startsWith("NODE")) {
+            moduleKey = "NODE_MANAGEMENT";
+        } else if (upper.startsWith("VOTE")) {
+            moduleKey = "APPROVAL_MANAGEMENT";
+        } else if (upper.startsWith("MODEL")) {
+            moduleKey = "MODEL_MANAGEMENT";
+        } else {
+            moduleKey = "SYSTEM";
+        }
+        
+        // Return localized module name
+        return getLocalizedModuleName(moduleKey, locale);
+    }
+    
+    /**
+     * Get localized module name based on locale
+     */
+    private String getLocalizedModuleName(String moduleKey, Locale locale) {
+        // Check if it's Chinese locale
+        boolean isChinese = locale != null && 
+                           (Locale.SIMPLIFIED_CHINESE.equals(locale) || 
+                            Locale.CHINESE.equals(locale) ||
+                            "zh".equals(locale.getLanguage()));
+        
+        if (isChinese) {
+            // Return Chinese module names
+            switch (moduleKey) {
+                case "USER_MANAGEMENT": return "用户管理";
+                case "PROJECT_MANAGEMENT": return "项目管理";
+                case "JOB_MANAGEMENT": return "任务管理";
+                case "NODE_MANAGEMENT": return "节点管理";
+                case "APPROVAL_MANAGEMENT": return "审批管理";
+                case "MODEL_MANAGEMENT": return "模型管理";
+                case "SYSTEM": return "系统";
+                default: return moduleKey;
+            }
+        } else {
+            // Return English module names
+            switch (moduleKey) {
+                case "USER_MANAGEMENT": return "User Management";
+                case "PROJECT_MANAGEMENT": return "Project Management";
+                case "JOB_MANAGEMENT": return "Job Management";
+                case "NODE_MANAGEMENT": return "Node Management";
+                case "APPROVAL_MANAGEMENT": return "Approval Management";
+                case "MODEL_MANAGEMENT": return "Model Management";
+                case "SYSTEM": return "System";
+                default: return moduleKey;
+            }
+        }
+    }
+    
+    // ==================== Utility Methods ====================
+    
+    private void asyncWriteWithRetry(LogWriter writer, Runnable retryAction, String logType) {
+        CompletableFuture.runAsync(() -> {
+            try {
+                writer.write();
+            } catch (Exception e) {
+                log.error("Failed to write {}: {}", logType, e.getMessage(), e);
+                retryAction.run();
+            }
+        });
+    }
+    
+    private void retryWrite(LogWriter writer, String logType) {
+        retryWrite(writer, logType, 0);
+    }
+    
+    private void retryWrite(LogWriter writer, String logType, int retryCount) {
         if (retryCount >= taskLogConfig.getRetryMaxAttempts()) {
-            log.error("达到最大重试次数，放弃写入系统日志");
+            log.error("Max retry attempts reached, giving up writing {}", logType);
             return;
         }
         
         CompletableFuture.runAsync(() -> {
             try {
-                // 指数退避
                 Thread.sleep(taskLogConfig.getRetryInitialInterval() * (1L << retryCount));
-                logService.writeSysLogs(request);
+                writer.write();
             } catch (Exception e) {
-                log.warn("写入系统日志重试 #{} 失败: {}", retryCount + 1, e.getMessage());
-                retryWriteSysLogs(request, retryCount + 1);
+                log.warn("Retry #{} failed for {}: {}", retryCount + 1, logType, e.getMessage());
+                retryWrite(writer, logType, retryCount + 1);
             }
         });
     }
     
-    /**
-     * 重试写入管理日志
-     */
-    private void retryWriteAdminLogs(WriteAdminLogRequest request, int retryCount) {
-        if (retryCount >= taskLogConfig.getRetryMaxAttempts()) {
-            log.error("达到最大重试次数，放弃写入管理日志");
-            return;
-        }
-        
-        CompletableFuture.runAsync(() -> {
-            try {
-                // 指数退避
-                Thread.sleep(taskLogConfig.getRetryInitialInterval() * (1L << retryCount));
-                logService.writeAdminLogs(request);
+    @SuppressWarnings("unchecked")
+    private <T> T invokeMethod(Object obj, String methodName) {
+        try {
+            return (T) obj.getClass().getMethod(methodName).invoke(obj);
             } catch (Exception e) {
-                log.warn("写入管理日志重试 #{} 失败: {}", retryCount + 1, e.getMessage());
-                retryWriteAdminLogs(request, retryCount + 1);
-            }
-        });
+            throw new RuntimeException("Failed to invoke method: " + methodName, e);
+        }
     }
     
-    /**
-     * 获取异常堆栈信息
-     */
-    private String getStackTraceAsString(Throwable throwable) {
-        StringBuilder sb = new StringBuilder();
-        for (StackTraceElement element : throwable.getStackTrace()) {
-            sb.append(element.toString()).append("\n");
+    @SuppressWarnings("unchecked")
+    private <T> T invokeMethod(Object obj, String methodName, Class<?> paramType, Object param) {
+        try {
+            return (T) obj.getClass().getMethod(methodName, paramType).invoke(obj, param);
+        } catch (Exception e) {
+            log.trace("Failed to invoke method: {}", methodName);
+            return null;
         }
-        return sb.toString();
     }
-} 
+    
+    private String orEmpty(String value) {
+        return value != null ? value : "";
+    }
+    
+    private String orEmpty(String value, String defaultValue) {
+        return (value != null && !value.isEmpty()) ? value : defaultValue;
+    }
+    
+    private String orDefault(String value, String defaultValue) {
+        return value != null ? value : defaultValue;
+    }
+    
+    @FunctionalInterface
+    private interface LogWriter {
+        void write() throws Exception;
+    }
+}

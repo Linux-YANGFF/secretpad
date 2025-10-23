@@ -16,6 +16,7 @@
 
 package org.secretflow.secretpad.web.controller;
 
+import org.secretflow.secretpad.common.annotation.AdminLog;
 import org.secretflow.secretpad.common.annotation.resource.ApiResource;
 import org.secretflow.secretpad.common.annotation.resource.DataResource;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
@@ -26,6 +27,8 @@ import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.node.*;
 import org.secretflow.secretpad.service.model.project.ProjectResultVO;
 import org.secretflow.secretpad.service.model.project.ProjectResultPageRequest;
+import org.secretflow.secretpad.common.constant.AdminLogCodeConstants;
+import org.secretflow.secretpad.common.annotation.AdminLog;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +59,7 @@ public class NodeController {
      */
     @PostMapping(value = "/create", consumes = "application/json")
     @ApiResource(code = ApiResourceCodeConstants.NODE_CREATE)
+    @AdminLog(value = AdminLogCodeConstants.NODE_CREATE, messageParams = {"name"})
     public SecretPadResponse<String> createNode(@Valid @RequestBody CreateNodeRequest request) {
         return SecretPadResponse.success(nodeService.createNode(request));
     }
@@ -69,6 +73,7 @@ public class NodeController {
     @PostMapping(value = "/update", consumes = "application/json")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.NODE_UPDATE)
+    @AdminLog(value = AdminLogCodeConstants.NODE_UPDATE, messageParams = {"nodeId"})
     public SecretPadResponse<String> update(@Valid @RequestBody UpdateNodeRequest request) {
         nodeService.updateNode(request);
         return SecretPadResponse.success(request.getNodeId());
@@ -109,6 +114,7 @@ public class NodeController {
     @PostMapping(value = "/delete", consumes = "application/json")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.NODE_DELETE)
+    @AdminLog(value = AdminLogCodeConstants.NODE_DELETE, messageParams = {"nodeId"})
     public SecretPadResponse<Void> deleteNode(@Valid @RequestBody NodeIdRequest request) {
         nodeService.deleteNode(request.getNodeId());
         return SecretPadResponse.success();
@@ -187,6 +193,7 @@ public class NodeController {
     @PostMapping(value = "/result/delete", consumes = "application/json")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.NODE_RESULT_DELETE)
+    @AdminLog(value = AdminLogCodeConstants.NODE_RESULT_DELETE, messageParams = {"nodeId"})
     public SecretPadResponse<Void> deleteResult(@Valid @RequestBody DeleteNodeResultRequest request) {
         nodeService.deleteNodeResult(request);
         return SecretPadResponse.success();

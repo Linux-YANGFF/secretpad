@@ -31,5 +31,8 @@ public class DeleteModelServingRequest {
     @NotBlank
     private String servingId;
 
+    private String projectName;
+
+    private String modelName;
 
 }

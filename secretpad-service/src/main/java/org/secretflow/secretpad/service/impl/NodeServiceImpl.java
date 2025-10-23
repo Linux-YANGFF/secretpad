@@ -193,14 +193,6 @@ public class NodeServiceImpl implements NodeService {
         nodeUserCreateParam.setPasswordHash(Sha256Utils.hash(nodeId + "12#$qwER"));
         nodeUserService.create(nodeUserCreateParam);
 
-        externalLogService.adminLog(
-                "创建节点",
-                "node.create", 
-                AdminLogParams.success(AdminLogParams.OperationType.CREATE, AdminLogParams.Module.NODE)
-                    .addRequestParam("name", request.getName())
-                    .addRequestParam("mode", request.getMode())
-            );
-
         return nodeId;
     }
 
@@ -235,17 +227,7 @@ public class NodeServiceImpl implements NodeService {
                 .transitNodeId(null)
                 .build());
         LOGGER.debug("createP2pNode return {}", nodeId);
-        externalLogService.adminLog(
-                "创建P2P节点",
-                "node.p2p.create", 
-                AdminLogParams.success(AdminLogParams.OperationType.CREATE, AdminLogParams.Module.NODE)
-                    .addRequestParam("name", request.getName())
-                    .addRequestParam("mode", request.getMode())
-                    .addRequestParam("srcNodeId", request.getSrcNodeId())
-                    .addRequestParam("dstNodeId", request.getDstNodeId())
-                    .addRequestParam("srcNetAddress", request.getSrcNetAddress())
-                    .addRequestParam("dstNetAddress", request.getDstNetAddress())
-        );
+
         return nodeId;
     }
 
@@ -253,12 +235,6 @@ public class NodeServiceImpl implements NodeService {
     @Override
     public void deleteNode(String nodeId) {
         nodeManager.deleteNode(nodeId);
-        externalLogService.adminLog(
-                "删除节点",
-                "node.delete", 
-                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.NODE)
-                    .addRequestParam("nodeId", nodeId)
-        );
     }
 
     @Override
@@ -273,12 +249,6 @@ public class NodeServiceImpl implements NodeService {
         nodeRouteManager.deleteNodeRoute(routerId);
         // delete node id is srcNodeId this version. later version will be dstNodeId
         nodeManager.deleteNode(nodeRouteDO.getSrcNodeId());
-        externalLogService.adminLog(
-                "删除P2P节点",
-                "node.p2p.delete", 
-                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.NODE)
-                    .addRequestParam("routerId", routerId)
-        );
     }
 
     @Override
@@ -410,12 +380,6 @@ public class NodeServiceImpl implements NodeService {
         }
         nodeDO.setNetAddress(request.getNetAddress());
         nodeRepository.save(nodeDO);
-        externalLogService.adminLog(
-                "更新节点",
-                "node.update", 
-                AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.NODE)
-                    .addRequestParam("nodeId", request.getNodeId())
-        );
     }
 
     @Override
@@ -566,12 +530,7 @@ public class NodeServiceImpl implements NodeService {
         ProjectResultDO projectResult = projectResultOpt.get();
         projectResult.setIsDeleted(true);
         resultRepository.save(projectResult);
-
-        LOGGER.info("结果删除结果删除 - Node ID: {}, Domain Data ID: {}", request.getNodeId(), request.getDomainDataId());
-        
-        // Log the deletion
         LOGGER.info("Node result deleted - Node ID: {}, Domain Data ID: {}", request.getNodeId(), request.getDomainDataId());
-
     }
 
     @Override

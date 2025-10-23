@@ -37,7 +37,7 @@ import org.secretflow.secretpad.service.MenuPermissionService;
 import org.secretflow.secretpad.service.SysResourcesBizService;
 import org.secretflow.secretpad.service.UserService;
 import org.secretflow.secretpad.service.log.ExternalLogService;
-import org.secretflow.secretpad.service.log.AdminLogParams;
+import org.secretflow.secretpad.common.annotation.AdminLog;
 import org.secretflow.secretpad.common.constant.role.RoleCodeConstants;
 
 import jakarta.annotation.Resource;
@@ -114,6 +114,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional(rollbackFor = Exception.class, noRollbackFor = SecretpadException.class)
+    @AdminLog(value = "USER_LOGIN", messageParams = {"name"})
     public UserContextDTO login(String name, String passwordHash) {
         //check password and lock
         AccountsDO user = accountLockedCheck(name, passwordHash);
@@ -162,13 +163,7 @@ public class AuthServiceImpl implements AuthService {
         TokensDO tokensDO = TokensDO.builder().name(user.getName()).token(token).gmtToken(LocalDateTime.now()).sessionData(userContextDTO.toJsonStr()).build();
         userTokensRepository.saveAndFlush(tokensDO);
         UserContext.setBaseUser(userContextDTO);
-        externalLogService.adminLog(
-                "用户登录",
-                "user.login", 
-                AdminLogParams.success(AdminLogParams.OperationType.LOGIN, AdminLogParams.Module.USER)
-                    .addRequestParam("name", name)
-                    .addRequestParam("token", token)
-            );
+        
         return userContextDTO;
     }
 
@@ -236,15 +231,9 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @AdminLog(value = "USER_LOGOUT", messageParams = {"name"})
     public void logout(String name, String token) {
         userTokensRepository.deleteByNameAndToken(name, token);
-        externalLogService.adminLog(
-                "用户登出",
-                "user.logout", 
-                AdminLogParams.success(AdminLogParams.OperationType.LOGOUT, AdminLogParams.Module.USER)
-                    .addRequestParam("name", name)
-                    .addRequestParam("token", token)
-            );
     }
 
     /**

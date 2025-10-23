@@ -49,7 +49,6 @@ import org.secretflow.secretpad.service.model.user.PageInstitutionDeveloperReque
 import org.secretflow.secretpad.service.model.common.SecretPadPageResponse;
 import org.secretflow.secretpad.persistence.repository.UserAccountsCustomRepository;
 import org.secretflow.secretpad.service.log.ExternalLogService;
-import org.secretflow.secretpad.service.log.AdminLogParams;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.common.constant.role.RoleCodeConstants;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
@@ -258,13 +257,6 @@ public class UserServiceImpl implements UserService {
         userTokensRepository.deleteByName(userName);
         userAccountsRepository.deleteByName(userName);
         log.info("User deleted successfully: {}", userName);
-
-        externalLogService.adminLog(
-                "删除用户",
-                "user.delete", 
-                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.USER)
-                    .addRequestParam("name", userName)
-            );
     }
 
     /**
@@ -446,12 +438,6 @@ public class UserServiceImpl implements UserService {
                 userAccountsRepository.save(userDO);
                 userTokensRepository.deleteByName(request.getName());
             }
-            externalLogService.adminLog(
-                "用户密码重置",
-                "user.reset_password", 
-                AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.USER)
-                    .addRequestParam("name", request.getName())
-            );
             return;
         }
 
@@ -759,16 +745,6 @@ public class UserServiceImpl implements UserService {
                 handleModelingEngineerSync(userName, originalRoleCode, userUpdateRequest.getRoleCode(), 
                                          originalStatus, userUpdateRequest.getStatus(), user);
             }
-            
-            externalLogService.adminLog(
-                "更新用户",
-                "user.update", 
-                AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.USER)
-                    .addRequestParam("name", userName)
-                    .addRequestParam("roleCode", userUpdateRequest.getRoleCode())
-                    .addRequestParam("description", userUpdateRequest.getDescription())
-                    .addRequestParam("status", userUpdateRequest.getStatus())
-            );
         }
     }
     

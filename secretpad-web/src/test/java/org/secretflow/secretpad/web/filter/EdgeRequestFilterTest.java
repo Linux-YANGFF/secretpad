@@ -19,6 +19,7 @@ package org.secretflow.secretpad.web.filter;
 import org.secretflow.secretpad.persistence.entity.TokensDO;
 import org.secretflow.secretpad.persistence.repository.UserTokensRepository;
 import org.secretflow.secretpad.service.EnvService;
+import org.secretflow.secretpad.service.log.ExternalLogService;
 import org.secretflow.secretpad.web.constant.AuthConstants;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -63,11 +64,13 @@ public class EdgeRequestFilterTest {
     @Mock
     private EnvService envService;
     @Mock
+    private ExternalLogService externalLogService;
+    @Mock
     private RestTemplate restTemplate;
 
     @BeforeEach
     void setUp() {
-        edgeRequestFilter = new EdgeRequestFilter(userTokensRepository, jacksonObjectMapper, envService);
+        edgeRequestFilter = new EdgeRequestFilter(userTokensRepository, jacksonObjectMapper, envService, externalLogService);
         request = mock(HttpServletRequest.class);
         response = mock(HttpServletResponse.class);
         chain = mock(FilterChain.class);

@@ -40,6 +40,10 @@ public class StopProjectJobTaskRequest {
     @Schema(description = "project id")
     @NotBlank
     private String projectId;
+
+    @Schema(description = "project name")
+    private String name;
+    
     /**
      * Job id, it can not be blank
      */

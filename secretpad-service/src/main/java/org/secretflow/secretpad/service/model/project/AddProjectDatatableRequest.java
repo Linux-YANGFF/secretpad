@@ -44,6 +44,9 @@ public class AddProjectDatatableRequest {
     @Schema(description = "project id")
     @NotBlank
     private String projectId;
+
+    @Schema(description = "project name")
+    private String name;
     /**
      * Node id, it can not be blank
      */
@@ -56,6 +59,8 @@ public class AddProjectDatatableRequest {
     @Schema(description = "datatable id")
     @NotBlank
     private String datatableId;
+
+    private String datatableName;
     /**
      * Datatable column config list
      */
@@ -71,6 +76,7 @@ public class AddProjectDatatableRequest {
      */
     @Schema(description = "datasource id")
     private String datasourceId;
+    
 
     @Schema(description = "table type")
     @OneOfType(types = {DomainDataConstants.DEFAULT_DATATABLE_TYPE, DomainDataConstants.HTTP_DATATABLE_TYPE})
