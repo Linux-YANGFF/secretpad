@@ -1,6 +1,8 @@
 package org.secretflow.secretpad.web.controller;
 
 import org.secretflow.secretpad.common.annotation.resource.ApiResource;
+import org.secretflow.secretpad.common.annotation.AdminLog;
+import org.secretflow.secretpad.common.constant.AdminLogCodeConstants;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.PsiJobService;
@@ -32,7 +34,7 @@ import java.io.InputStream;
 
 @RestController
 @RequestMapping("/api/v1alpha1/psi/job")
-@Tag(name = "PSI任务管理", description = "隐私集合求交(Private Set Intersection)任务的全生命周期管理，包括任务创建、启动、状态监控、结果下载等功能")
+@Tag(name = "PSI任务管理")
 public class PsiJobController {
     private final static Logger LOGGER = LoggerFactory.getLogger(PsiJobController.class);
 
@@ -42,9 +44,10 @@ public class PsiJobController {
     /**
      * 创建PSI任务
      */
-    @Operation(summary = "创建PSI任务", description = "创建新的隐私集合求交任务，配置参与方数据源、求交字段、输出设置等参数")
+    @Operation(summary = "创建PSI任务")
     @PostMapping("/create")
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_CREATE)
+    @AdminLog(value = AdminLogCodeConstants.PSI_JOB_CREATE, messageParams = {"name"})
     public SecretPadResponse<CreatePsiJobVO> createPsiJob(@Valid @RequestBody CreatePsiJobRequest request) {
         return SecretPadResponse.success(psiJobService.createPsiJob(request));
     }
@@ -52,9 +55,10 @@ public class PsiJobController {
     /**
      * 开始PSI任务
      */
-    @Operation(summary = "启动PSI任务", description = "启动已创建的PSI任务开始执行求交计算，所有参与方确认后任务将开始运行")
+    @Operation(summary = "启动PSI任务")
     @PostMapping("/start")
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_START)
+    @AdminLog(value = AdminLogCodeConstants.PSI_JOB_START, messageParams = {"jobName"})
     public SecretPadResponse<StartCommonJobVO> startPsiJob(@Valid @RequestBody StartPsiJobRequest request) {
         return SecretPadResponse.success(psiJobService.startPsiJob(request));
     }
@@ -62,7 +66,7 @@ public class PsiJobController {
     /**
      * 获取PSI任务列表
      */
-    @Operation(summary = "获取PSI任务列表", description = "分页查询PSI任务列表，支持按状态、时间范围、参与方等条件筛选任务")
+    @Operation(summary = "获取PSI任务列表")
     @PostMapping("/list")
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_LIST)
     public SecretPadResponse<PsiJobListVO> listPsiJobs(@Valid @RequestBody PsiJobListRequest request) {
@@ -75,7 +79,7 @@ public class PsiJobController {
      * @param request 包含jobIds的请求
      * @return PSI任务状态信息
      */
-    @Operation(summary = "批量查询PSI任务状态", description = "批量查询多个PSI任务的当前状态、执行进度和各参与方的状态信息")
+    @Operation(summary = "批量查询PSI任务状态")
     @PostMapping("/status")
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_STATUS)
     public SecretPadResponse<PsiJobStatusVO> getPsiJobStatus(@Valid @RequestBody PsiJobStatusRequest request) {
@@ -88,9 +92,10 @@ public class PsiJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "取消PSI任务", description = "取消正在执行或等待中的PSI任务，取消后任务无法继续执行")
+    @Operation(summary = "取消PSI任务")
     @PostMapping("/cancel")
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_CANCEL)
+    @AdminLog(value = AdminLogCodeConstants.PSI_JOB_CANCEL, messageParams = {"name"})
     public SecretPadResponse<Void> cancelPsiJob(@Valid @RequestBody CancelPsiJobRequest request) {
         psiJobService.cancelPsiJob(request);
         return SecretPadResponse.success();
@@ -102,9 +107,10 @@ public class PsiJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "停止PSI任务", description = "停止正在执行的PSI任务，停止后可通过重启接口恢复执行")
+    @Operation(summary = "停止PSI任务")
     @PostMapping("/stop")
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_STOP)
+    @AdminLog(value = AdminLogCodeConstants.PSI_JOB_STOP, messageParams = {"name"})
     public SecretPadResponse<Void> stopPsiJob(@Valid @RequestBody StopPsiJobRequest request) {
         psiJobService.stopPsiJob(request);
         return SecretPadResponse.success();
@@ -116,9 +122,10 @@ public class PsiJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "重启PSI任务", description = "重启之前被停止的PSI任务，任务将从停止点继续执行")
+    @Operation(summary = "重启PSI任务")
     @PostMapping("/restart")
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_RESTART)
+    @AdminLog(value = AdminLogCodeConstants.PSI_JOB_RESTART, messageParams = {"name"})
     public SecretPadResponse<Void> restartPsiJob(@Valid @RequestBody RestartPsiJobRequest request) {
         psiJobService.restartPsiJob(request);
         return SecretPadResponse.success();
@@ -127,6 +134,7 @@ public class PsiJobController {
     @PostMapping("/rerun")
     @Operation(summary = "重跑PSI任务")
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_RERUN)
+    @AdminLog(value = AdminLogCodeConstants.PSI_JOB_RERUN, messageParams = {"name"})
     public SecretPadResponse<RerunPsiJobVO> rerunPsiJob(@Valid @RequestBody CreatePsiJobRequest request) {
         return SecretPadResponse.success(psiJobService.rerunPsiJob(request));
     }
@@ -137,9 +145,10 @@ public class PsiJobController {
      * @param request 包含jobId和nodeId的请求
      * @return 操作结果
      */
-    @Operation(summary = "删除PSI任务", description = "永久删除指定的PSI任务及其相关数据，此操作不可恢复，请谨慎使用")
+    @Operation(summary = "删除PSI任务")
     @PostMapping("/delete")
     @ApiResource(code = ApiResourceCodeConstants.PSI_JOB_DELETE)
+    @AdminLog(value = AdminLogCodeConstants.PSI_JOB_DELETE, messageParams = {"name"})
     public SecretPadResponse<Void> deletePsiJob(@Valid @RequestBody DeletePsiJobRequest request) {
         psiJobService.deletePsiJob(request);
         return SecretPadResponse.success();
@@ -168,6 +177,7 @@ public class PsiJobController {
     @Operation(summary = "下载PSI结果文件", description = "下载PSI任务的求交结果文件，包含双方数据的交集记录")
     @PostMapping(value = "/downloadResult")
     @ApiResource(code = ApiResourceCodeConstants.PSI_DOWNLOAD_RESULT)
+    @AdminLog(value = AdminLogCodeConstants.PSI_JOB_DOWNLOAD, messageParams = {"domainDataId"})
     public void downloadResult(HttpServletResponse response, @Valid @RequestBody DownloadPsiResultRequest request) {
         DownloadInfo downloadInfo = psiJobService.downloadPsiResult(request);
         

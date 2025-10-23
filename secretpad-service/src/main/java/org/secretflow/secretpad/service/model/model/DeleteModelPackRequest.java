@@ -33,4 +33,6 @@ public class DeleteModelPackRequest {
 
     private String nodeId;
 
+    private String modelName;
+
 }

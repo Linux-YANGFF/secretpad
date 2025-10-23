@@ -829,13 +829,13 @@ public class GraphServiceImpl implements GraphService {
             // find all running jobs in whole graph
             List<ProjectJobDO> runningJobs = jobRepository.findByStatus(projectId, graphId, GraphJobStatus.RUNNING);
             if (!CollectionUtils.isEmpty(runningJobs)) {
-                stopRequests = runningJobs.stream().map(job -> new StopProjectJobTaskRequest(projectId, job.getUpk().getJobId())).collect(Collectors.toList());
+                stopRequests = runningJobs.stream().map(job -> new StopProjectJobTaskRequest(projectId, null, job.getUpk().getJobId())).collect(Collectors.toList());
             }
         } else {
             // find all running jobs associated with graphNode
             List<ProjectTaskDO> runningTasks = taskRepository.findByStatus(projectId, graphNodeId, GraphNodeTaskStatus.RUNNING);
             if (!CollectionUtils.isEmpty(runningTasks)) {
-                stopRequests = runningTasks.stream().map(task -> new StopProjectJobTaskRequest(projectId, task.getUpk().getJobId())).collect(Collectors.toList());
+                stopRequests = runningTasks.stream().map(task -> new StopProjectJobTaskRequest(projectId, null, task.getUpk().getJobId())).collect(Collectors.toList());
             }
         }
         if (!CollectionUtils.isEmpty(stopRequests)) {

@@ -18,6 +18,8 @@ package org.secretflow.secretpad.web.controller;
 
 import lombok.extern.slf4j.Slf4j;
 import org.secretflow.secretpad.common.annotation.resource.ApiResource;
+import org.secretflow.secretpad.common.annotation.AdminLog;
+import org.secretflow.secretpad.common.constant.AdminLogCodeConstants;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.service.UserService;
 import org.secretflow.secretpad.service.EnvService;
@@ -33,6 +35,7 @@ import org.secretflow.secretpad.service.model.common.SecretPadPageResponse;
 import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
 import org.secretflow.secretpad.common.dto.UserContextDTO;
 import org.secretflow.secretpad.common.util.UserContext;
+import org.secretflow.secretpad.common.annotation.AdminLog;
 
 import java.util.List;
 
@@ -52,7 +55,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping(value = "/api/v1alpha1/user")
-@Tag(name = "用户管理", description = "用户信息查询和密码管理功能")
+@Tag(name = "用户管理")
 public class UserController {
 
     @Autowired
@@ -67,7 +70,7 @@ public class UserController {
      * @return successful SecretPadResponse with user name
      */
     @PostMapping(value = "/get")
-    @Operation(summary = "获取用户信息", description = "查询当前登录用户的基本信息")
+    @Operation(summary = "获取用户信息")
     @ApiResource(code = ApiResourceCodeConstants.USER_GET)
     public SecretPadResponse<UserContextDTO> get() {
         return SecretPadResponse.success(UserContext.getUser());
@@ -80,8 +83,9 @@ public class UserController {
      * @return {@link SecretPadResponse }<{@link Boolean }>
      */
     @PostMapping(value = "/updatePwd")
-    @Operation(summary = "修改用户密码", description = "用户修改自己的登录密码")
+    @Operation(summary = "修改用户密码")
     @ApiResource(code = ApiResourceCodeConstants.USER_UPDATE_PWD)
+    @AdminLog(value = AdminLogCodeConstants.USER_UPDATE_PASSWORD, messageParams = {"name"})
     public SecretPadResponse<Boolean> updatePwd(@Valid @RequestBody UserUpdatePwdRequest userUpdatePwdRequest) {
         UserContextDTO userContextDTO = UserContext.getUser();
         userUpdatePwdRequest.setName(userContextDTO.getName());
@@ -95,7 +99,8 @@ public class UserController {
      * @param userName
      */
     @PostMapping(value = "/delete")
-    @Operation(summary = "删除用户", description = "根据用户名删除用户")
+    @Operation(summary = "删除用户")
+    @AdminLog(value = AdminLogCodeConstants.USER_DELETE, messageParams = {"userName"})
     @ApiResource(code = ApiResourceCodeConstants.USER_DELETE)
     public SecretPadResponse<Boolean> delete(@RequestBody String userName) {
         userService.delete(userName);
@@ -109,7 +114,8 @@ public class UserController {
      * @return successful SecretPadResponse
      */
     @PostMapping(value = "/create")
-    @Operation(summary = "创建用户", description = "根据部署模式和角色权限创建新用户")
+    @Operation(summary = "创建用户")
+    @AdminLog(value = AdminLogCodeConstants.USER_CREATE, messageParams = {"name"})
     @ApiResource(code = ApiResourceCodeConstants.USER_CREATE)
     public SecretPadResponse<Boolean> createUser(@Valid @RequestBody UserCreateRequest userCreateRequest) {
         log.info("Received user create request: {}", userCreateRequest.getName());
@@ -139,7 +145,7 @@ public class UserController {
 
 
     @PostMapping(value = "/centerAccountList")
-    @Operation(summary = "获取中心账户列表", description = "获取中心模式下的账户列表，支持分页和过滤")
+    @Operation(summary = "获取中心账户列表")
     @ApiResource(code = ApiResourceCodeConstants.USER_LIST)
     public SecretPadResponse<SecretPadPageResponse<UserListVO>> getCenterAccountList(
             @Valid @RequestBody PageCenterAccountRequest request) {
@@ -148,7 +154,7 @@ public class UserController {
     }
 
     @PostMapping(value = "/institutionDeveloperList")
-    @Operation(summary = "获取机构开发者列表", description = "获取机构开发者用户列表，支持分页和过滤")
+    @Operation(summary = "获取机构开发者列表")
     @ApiResource(code = ApiResourceCodeConstants.USER_LIST)
     public SecretPadResponse<SecretPadPageResponse<UserListVO>> getInstitutionDeveloperList(
             @Valid @RequestBody PageInstitutionDeveloperRequest request) {
@@ -157,7 +163,7 @@ public class UserController {
     }
 
     @PostMapping(value = "/nodeUserList")
-    @Operation(summary = "获取节点用户列表", description = "获取节点用户列表，支持分页和过滤")
+    @Operation(summary = "获取节点用户列表")
     @ApiResource(code = ApiResourceCodeConstants.USER_LIST)
     public SecretPadResponse<SecretPadPageResponse<UserListVO>> getNodeUserList(
             @Valid @RequestBody PageNodeUserRequest request) {
@@ -172,7 +178,8 @@ public class UserController {
      * @return successful SecretPadResponse
      */
     @PostMapping(value = "/update")
-    @Operation(summary = "更新用户信息", description = "更新用户的角色、描述、状态和密码")
+    @Operation(summary = "更新用户信息")
+    @AdminLog(value = AdminLogCodeConstants.USER_UPDATE, messageParams = {"name"})
     @ApiResource(code = ApiResourceCodeConstants.USER_UPDATE)
     public SecretPadResponse<Boolean> updateUser(@Valid @RequestBody UserUpdateRequest userUpdateRequest) {
         log.info("Received user update request: {}", userUpdateRequest.getName());

@@ -1,381 +1,165 @@
+/*
+ * Copyright 2023 Ant Group Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package org.secretflow.secretpad.service.log;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Builder;
 import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
 
-import java.util.LinkedHashMap;
+import java.lang.reflect.Method;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
- * 管理日志参数类 - 封装所有可能需要记录的管理日志字段
+ * Admin log parameters model
  * 
  * @author yangfangfan
- * @date 2025/05/18
+ * @date 2025/01/15
  */
 @Data
 @Builder
+@Slf4j
 public class AdminLogParams {
     
     /**
-     * 操作类型，如CREATE、UPDATE、DELETE等
+     * User identifier
      */
-    @Builder.Default
-    private String operationType = "";
+    private String userId;
     
     /**
-     * 操作结果状态，如SUCCESS、FAILED等
+     * Operation type (CREATE, UPDATE, DELETE, QUERY, etc.)
      */
-    @Builder.Default
-    private String resultStatus = "SUCCESS";
+    private String operationType;
     
     /**
-     * 客户端IP地址
+     * Result status (SUCCESS, FAILED)
      */
-    @Builder.Default
-    private String clientIp = "";
+    private String resultStatus;
     
     /**
-     * 所属模块，如USER、PROJECT、JOB等
+     * Client IP address
      */
-    @Builder.Default
-    private String module = "";
+    private String clientIp;
     
     /**
-     * 请求路径
+     * Module name
      */
-    @Builder.Default
-    private String requestPath = "";
+    private String module;
     
     /**
-     * 请求参数
+     * Request path (HTTP URI)
      */
-    @Builder.Default
-    private String requestParams = "";
+    private String requestPath;
     
     /**
-     * 会话ID
+     * Request parameters in JSON format
      */
-    @Builder.Default
-    private String sessionId = "";
+    private String requestParams;
     
     /**
-     * 创建一个成功状态的日志参数对象
+     * Response data in JSON format
      */
-    public static AdminLogParams success() {
-        return AdminLogParams.builder()
-                .resultStatus("SUCCESS")
-                .build();
-    }
+    private String responseData;
     
     /**
-     * 创建一个失败状态的日志参数对象
+     * Session identifier
      */
-    public static AdminLogParams failed() {
-        return AdminLogParams.builder()
-                .resultStatus("FAILED")
-                .build();
-    }
+    private String sessionId;
     
     /**
-     * 创建一个带有操作类型和模块的成功状态日志参数对象
-     */
-    public static AdminLogParams success(String operationType, String module) {
-        return AdminLogParams.builder()
-                .operationType(operationType)
-                .module(module)
-                .resultStatus("SUCCESS")
-                .build();
-    }
-    
-    /**
-     * 创建一个带有操作类型和模块的失败状态日志参数对象
-     */
-    public static AdminLogParams failed(String operationType, String module) {
-        return AdminLogParams.builder()
-                .operationType(operationType)
-                .module(module)
-                .resultStatus("FAILED")
-                .build();
-    }
-    
-    /**
-     * 链式方法：设置操作类型
-     */
-    public AdminLogParams withOperationType(String operationType) {
-        this.operationType = operationType;
-        return this;
-    }
-    
-    /**
-     * 链式方法：设置结果状态
-     */
-    public AdminLogParams withResultStatus(String resultStatus) {
-        this.resultStatus = resultStatus;
-        return this;
-    }
-    
-    /**
-     * 链式方法：设置模块
-     */
-    public AdminLogParams withModule(String module) {
-        this.module = module;
-        return this;
-    }
-    
-    /**
-     * 链式方法：设置客户端IP
-     */
-    public AdminLogParams withClientIp(String clientIp) {
-        this.clientIp = clientIp;
-        return this;
-    }
-    
-    /**
-     * 链式方法：设置请求路径
-     */
-    public AdminLogParams withRequestPath(String requestPath) {
-        this.requestPath = requestPath;
-        return this;
-    }
-    
-    /**
-     * 链式方法：设置请求参数
-     */
-    public AdminLogParams withRequestParams(String requestParams) {
-        this.requestParams = requestParams;
-        return this;
-    }
-    
-    /**
-     * 链式方法：设置请求参数 - Map版本
-     * 将Map转换为格式化的参数字符串，如：key1=value1;key2=value2
+     * Build request parameters JSON from request object
      * 
-     * @param paramsMap 请求参数Map
-     * @return 当前对象
+     * @param request request object (can be a DTO or a Map)
+     * @param sensitiveFields field names to mask (e.g., "password", "token")
+     * @return JSON string of request parameters
      */
-    public AdminLogParams withRequestParams(Map<String, Object> paramsMap) {
-        if (paramsMap != null && !paramsMap.isEmpty()) {
-            this.requestParams = paramsMap.entrySet().stream()
-                    .map(entry -> entry.getKey() + "=" + 
-                         (entry.getValue() != null ? entry.getValue().toString() : "null"))
-                    .collect(Collectors.joining(";"));
-        }
-        return this;
-    }
-    
-    /**
-     * 链式方法：添加单个请求参数
-     * 
-     * @param key 参数名
-     * @param value 参数值
-     * @return 当前对象
-     */
-    public AdminLogParams addRequestParam(String key, Object value) {
-        String param = key + "=" + (value != null ? value.toString() : "null");
-        
-        if (this.requestParams == null || this.requestParams.isEmpty()) {
-            this.requestParams = param;
-        } else {
-            this.requestParams += ";" + param;
+    @SuppressWarnings("unchecked")
+    public static String buildParamsFromRequest(Object request, String... sensitiveFields) {
+        if (request == null) {
+            return "{}";
         }
         
-        return this;
-    }
-    
-    /**
-     * 链式方法：设置会话ID
-     */
-    public AdminLogParams withSessionId(String sessionId) {
-        this.sessionId = sessionId;
-        return this;
-    }
-    
-    /**
-     * Parameter extraction strategy interface
-     */
-    private interface ParameterExtractor {
-        /**
-         * Extract parameters from request object
-         * 
-         * @param request request object
-         * @param excludeFields fields to exclude
-         * @return extracted parameters map
-         */
-        Map<String, Object> extractParameters(Object request, java.util.Set<String> excludeFields);
-    }
-    
-    /**
-     * Reflection-based parameter extractor
-     */
-    private static class ReflectionParameterExtractor implements ParameterExtractor {
-        
-        @Override
-        public Map<String, Object> extractParameters(Object request, java.util.Set<String> excludeFields) {
-            Map<String, Object> result = new LinkedHashMap<>();
+        try {
+            // Build set of sensitive field names (case-insensitive)
+            java.util.Set<String> sensitiveSet = new java.util.HashSet<>();
+            if (sensitiveFields != null) {
+                for (String field : sensitiveFields) {
+                    sensitiveSet.add(field.toLowerCase());
+                }
+            }
             
-            java.lang.reflect.Method[] methods = request.getClass().getMethods();
+            Map<String, Object> paramMap = new HashMap<>();
             
-            for (java.lang.reflect.Method method : methods) {
-                if (isValidGetterMethod(method)) {
-                    String fieldName = extractFieldName(method.getName());
-                    
-                    if (!excludeFields.contains(fieldName)) {
-                        extractFieldValue(method, request, fieldName, result);
+            // Handle Map directly (for method with multiple parameters)
+            if (request instanceof Map) {
+                Map<String, Object> sourceMap = (Map<String, Object>) request;
+                for (Map.Entry<String, Object> entry : sourceMap.entrySet()) {
+                    String fieldName = entry.getKey();
+                    boolean isSensitive = isSensitiveField(fieldName, sensitiveSet);
+                    paramMap.put(fieldName, isSensitive ? "***" : entry.getValue());
+                }
+            } else {
+                // Handle DTO object using reflection
+                Class<?> clazz = request.getClass();
+                
+                // Try all getter methods
+                for (Method method : clazz.getMethods()) {
+                    String methodName = method.getName();
+                    if (methodName.startsWith("get") && !methodName.equals("getClass") 
+                            && method.getParameterCount() == 0) {
+                        
+                        String fieldName = methodName.substring(3);
+                        fieldName = fieldName.substring(0, 1).toLowerCase() + fieldName.substring(1);
+                        
+                        boolean isSensitive = isSensitiveField(fieldName, sensitiveSet);
+                        
+                        try {
+                            Object value = method.invoke(request);
+                            if (isSensitive) {
+                                paramMap.put(fieldName, "***");
+                            } else {
+                                paramMap.put(fieldName, value);
+                            }
+                        } catch (Exception e) {
+                            log.trace("Failed to invoke getter: {}", methodName);
+                        }
                     }
                 }
             }
             
-            return result;
-        }
-        
-        /**
-         * Check if method is a valid getter method
-         * 
-         * @param method method to check
-         * @return true if valid getter method
-         */
-        private boolean isValidGetterMethod(java.lang.reflect.Method method) {
-            String methodName = method.getName();
-            return methodName.startsWith("get") && 
-                   methodName.length() > 3 && 
-                   method.getParameterCount() == 0 && 
-                   !methodName.equals("getClass");
-        }
-        
-        /**
-         * Extract field name from getter method name
-         * 
-         * @param methodName getter method name
-         * @return field name
-         */
-        private String extractFieldName(String methodName) {
-            return methodName.substring(3, 4).toLowerCase() + methodName.substring(4);
-        }
-        
-        /**
-         * Extract field value using reflection
-         * 
-         * @param method getter method
-         * @param request request object
-         * @param fieldName field name
-         * @param result result map to store extracted value
-         */
-        private void extractFieldValue(java.lang.reflect.Method method, Object request, 
-                                     String fieldName, Map<String, Object> result) {
-            try {
-                Object value = method.invoke(request);
-                if (value != null) {
-                    result.put(fieldName, formatValue(value));
-                }
-            } catch (Exception e) {
-                // Ignore reflection exceptions
-            }
-        }
-        
-        /**
-         * Format value based on its type
-         * 
-         * @param value value to format
-         * @return formatted value
-         */
-        private Object formatValue(Object value) {
-            if (value instanceof java.util.Collection || value.getClass().isArray()) {
-                return value.toString();
-            }
-            return value;
-        }
-    }
-    
-    /**
-     * Parameter string builder
-     */
-    private static class ParameterStringBuilder {
-        
-        /**
-         * Build parameter string from parameters map
-         * 
-         * @param parameters parameters map
-         * @return formatted parameter string
-         */
-        public String buildParameterString(Map<String, Object> parameters) {
-            return parameters.entrySet().stream()
-                    .map(entry -> entry.getKey() + "=" + entry.getValue())
-                    .collect(Collectors.joining(";"));
-        }
-    }
-    
-    // Static instances for reuse
-    private static final ParameterExtractor PARAMETER_EXTRACTOR = new ReflectionParameterExtractor();
-    private static final ParameterStringBuilder PARAMETER_STRING_BUILDER = new ParameterStringBuilder();
-    
-    /**
-     * Build parameter string from request object
-     * 
-     * @param request request object
-     * @param excludeFields fields to exclude (optional)
-     * @return formatted parameter string
-     */
-    public static String buildParamsFromRequest(Object request, String... excludeFields) {
-        if (request == null) {
-            return "";
-        }
-        
-        try {
-            java.util.Set<String> excludeSet = buildExcludeSet(excludeFields);
-            Map<String, Object> parameters = PARAMETER_EXTRACTOR.extractParameters(request, excludeSet);
-            return PARAMETER_STRING_BUILDER.buildParameterString(parameters);
+            // Convert to JSON
+            ObjectMapper objectMapper = new ObjectMapper();
+            return objectMapper.writeValueAsString(paramMap);
+            
         } catch (Exception e) {
-            return request.toString();
+            log.warn("Failed to build params from request: {}", e.getMessage());
+            return "{}";
         }
     }
     
-    /**
-     * Build exclude fields set
-     * 
-     * @param excludeFields exclude fields array
-     * @return exclude fields set
-     */
-    private static java.util.Set<String> buildExcludeSet(String... excludeFields) {
-        java.util.Set<String> excludeSet = new java.util.HashSet<>();
-        if (excludeFields != null) {
-            for (String field : excludeFields) {
-                excludeSet.add(field);
+    private static boolean isSensitiveField(String fieldName, java.util.Set<String> sensitiveSet) {
+        String fieldNameLower = fieldName.toLowerCase();
+        for (String sensitiveField : sensitiveSet) {
+            if (fieldNameLower.contains(sensitiveField)) {
+                return true;
             }
         }
-        return excludeSet;
-    }
-    
-    // 常用的操作类型常量
-    public static final class OperationType {
-        public static final String CREATE = "CREATE";
-        public static final String READ = "READ";
-        public static final String UPDATE = "UPDATE";
-        public static final String DELETE = "DELETE";
-        public static final String DOWNLOAD = "DOWNLOAD";
-        public static final String UPLOAD = "UPLOAD";
-        public static final String LOGIN = "LOGIN";
-        public static final String LOGOUT = "LOGOUT";
-        public static final String CANCEL = "CANCEL";
-        public static final String RESTART = "RESTART";
-        public static final String STOP = "STOP";
-        public static final String ARCHIVE = "ARCHIVE";
-        public static final String ADD = "ADD";
-        public static final String GRANT = "GRANT";
-    }
-    
-    // 常用的模块类型常量
-    public static final class Module {
-        public static final String USER = "USER";
-        public static final String PROJECT = "PROJECT";
-        public static final String JOB = "JOB";
-        public static final String NODE = "NODE";
-        public static final String DATA = "DATA";
-        public static final String SYSTEM = "SYSTEM";
-        public static final String MODEL = "MODEL";
-        public static final String PSI = "PSI";
-        public static final String FI = "FI";
-        public static final String NODE_INSTANCE = "NODE_INSTANCE";
-        public static final String VOTE = "VOTE";
+        return false;
     }
 }
+

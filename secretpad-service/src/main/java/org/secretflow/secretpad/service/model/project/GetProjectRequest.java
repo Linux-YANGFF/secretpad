@@ -38,4 +38,7 @@ public class GetProjectRequest {
     @Schema(description = "project id")
     @NotBlank
     private String projectId;
+
+    @Schema(description = "project name")
+    private String name;
 }

@@ -41,4 +41,7 @@ public class AddInstToProjectRequest {
      */
     @Schema(description = "institution id")
     private String instId;
+
+    @Schema(description = "project name")
+    private String name;
 }

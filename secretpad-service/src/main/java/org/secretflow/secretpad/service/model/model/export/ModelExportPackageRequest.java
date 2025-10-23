@@ -50,6 +50,9 @@ public class ModelExportPackageRequest implements Serializable {
     @JsonProperty("projectId")
     private String projectId;
 
+    @JsonProperty("projectName")
+    private String projectName;
+
     @NotBlank
     @JsonProperty("graphId")
     private String graphId;

@@ -161,4 +161,16 @@ public interface ProjectResultRepository extends BaseRepository<ProjectResultDO,
      */
     @Query("from ProjectResultDO d where d.upk.nodeId=:nodeId and d.upk.projectId=:projectId")
     List<ProjectResultDO> findByNodeIdAndProjectId(@Param("nodeId") String nodeId, @Param("projectId") String projectId);
+
+    /**
+     * Set project result delete flag by nodeId and projectId
+     *
+     * @param nodeId target nodeId
+     * @param projectId target projectId
+     */
+    @Modifying
+    @Transactional
+    @Query(nativeQuery = true, value = "update ProjectResultDO set is_delete = 1 where d.upk.nodeId=:nodeId and d.upk.projectId=:projectId and d.upk.refId=:refId")
+    void setProjectResultDelete(@Param("nodeId") String nodeId, @Param("projectId") String projectId, @Param("refId") String refId);
+
 }

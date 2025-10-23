@@ -41,4 +41,7 @@ public class AddNodeToProjectRequest {
      */
     @Schema(description = "node id")
     private String nodeId;
+
+    @Schema(description = "project name")
+    private String name;
 }

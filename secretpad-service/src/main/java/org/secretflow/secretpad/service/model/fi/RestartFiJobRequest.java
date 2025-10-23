@@ -26,4 +26,6 @@ public class RestartFiJobRequest {
      */
     @NotBlank(message = "nodeId不能为空")
     private String nodeId;
+
+    private String name;
 }

@@ -19,13 +19,16 @@ package org.secretflow.secretpad.web.filter;
 import org.secretflow.secretpad.common.constant.SystemConstants;
 import org.secretflow.secretpad.common.errorcode.AuthErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
+import org.secretflow.secretpad.common.util.UserContext;
 import org.secretflow.secretpad.persistence.entity.TokensDO;
 import org.secretflow.secretpad.persistence.repository.UserTokensRepository;
 import org.secretflow.secretpad.service.EnvService;
+import org.secretflow.secretpad.service.log.ExternalLogService;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.web.util.AuthUtils;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.*;
 import jakarta.servlet.annotation.WebFilter;
@@ -39,6 +42,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.Ordered;
 import org.springframework.http.*;
 import org.springframework.http.converter.StringHttpMessageConverter;
@@ -55,10 +59,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.Collections;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 
 
 /**
@@ -83,6 +84,7 @@ public class EdgeRequestFilter implements Filter, Ordered {
     private final ObjectMapper jacksonObjectMapper;
     private final RestTemplate restTemplate = new RestTemplate();
     private final EnvService envService;
+    private final ExternalLogService externalLogService;
     @Value("${secretpad.gateway}")
     private String kusciaLiteGateway;
     @Value("${secretpad.center-platform-service}")
@@ -114,10 +116,14 @@ public class EdgeRequestFilter implements Filter, Ordered {
                 out.flush();
                 return;
             }
+            
+            // Record admin log before forwarding to center node
+            byte[] body = parseRequestBody(req);
+            recordAdminLogBeforeForward(uri, body, req);
+            
             log.info("edge forward {} ", uri);
             String redirectUrl = "http://" + kusciaLiteGateway + uri;
             MultiValueMap<String, String> headers = parseRequestHeader(req);
-            byte[] body = parseRequestBody(req);
             @SuppressWarnings(value = {"rawtypes"})
             RequestEntity requestEntity = new RequestEntity(body, headers, HttpMethod.POST, URI.create(redirectUrl));
             restTemplate.getMessageConverters().set(1, new StringHttpMessageConverter(StandardCharsets.UTF_8));
@@ -199,5 +205,186 @@ public class EdgeRequestFilter implements Filter, Ordered {
             object = SecretPadResponse.success();
         }
         return jacksonObjectMapper.writeValueAsString(object);
+    }
+    
+    /**
+     * Record admin log before forwarding request to center node
+     * This ensures edge node also has admin log records
+     */
+    private void recordAdminLogBeforeForward(String uri, byte[] body, HttpServletRequest request) {
+        try {
+            // Get admin log code from URI
+            String logCode = getAdminLogCodeFromUri(uri);
+            if (logCode == null) {
+                log.debug("No admin log mapping for URI: {}", uri);
+                return;
+            }
+            
+            // Parse request body
+            Map<String, Object> requestBody = new HashMap<>();
+            if (body != null && body.length > 0) {
+                try {
+                    JsonNode jsonNode = jacksonObjectMapper.readTree(body);
+                    requestBody = jacksonObjectMapper.convertValue(jsonNode, Map.class);
+                } catch (Exception e) {
+                    log.warn("Failed to parse request body for admin log: {}", e.getMessage());
+                }
+            }
+            
+            // Extract message parameters based on log code
+            Object[] messageParams = extractMessageParams(logCode, requestBody);
+            
+            // Get user info
+            String userId = null;
+            try {
+                if (UserContext.getUser() != null) {
+                    userId = UserContext.getUser().getName();
+                }
+            } catch (Exception e) {
+                log.debug("Failed to get user from UserContext: {}", e.getMessage());
+            }
+            if (userId == null) {
+                userId = nodeId; // Fallback to nodeId
+            }
+            
+            // Get client IP
+            String clientIp = extractClientIp(request);
+            
+            // Get locale from request or use Chinese as default for edge node
+            Locale locale = getLocaleFromRequest(request);
+            
+            // Convert log code to message key
+            String messageKey = logCode.replace('_', '.');
+            
+            // Record admin log asynchronously
+            log.info("Edge node recording admin log: uri={}, logCode={}, userId={}, locale={}", uri, logCode, userId, locale);
+            externalLogService.writeAdminLog(userId, messageKey, requestBody, "SUCCESS", 
+                    locale, uri, clientIp, messageParams);
+                    
+        } catch (Exception e) {
+            log.error("Failed to record admin log before forwarding: uri={}", uri, e);
+        }
+    }
+    
+    /**
+     * Map URI to admin log code
+     */
+    private String getAdminLogCodeFromUri(String uri) {
+        // URI to AdminLogCodeConstants mapping
+        Map<String, String> uriToLogCode = new HashMap<>();
+        uriToLogCode.put("/api/v1alpha1/project/datatable/add", "PROJECT_ADD_DATATABLE");
+        uriToLogCode.put("/api/v1alpha1/project/datatable/delete", "PROJECT_DELETE_DATATABLE");
+        uriToLogCode.put("/api/v1alpha1/project/update/tableConfig", "PROJECT_DATATABLE_CONFIG_UPDATE");
+        uriToLogCode.put("/api/v1alpha1/node/update", "NODE_UPDATE");
+        uriToLogCode.put("/api/v1alpha1/datatable/delete", "NODE_RESULT_DELETE");
+        
+        return uriToLogCode.get(uri);
+    }
+    
+    /**
+     * Extract message parameters from request body based on log code
+     */
+    private Object[] extractMessageParams(String logCode, Map<String, Object> requestBody) {
+        if (requestBody == null || requestBody.isEmpty()) {
+            return new Object[0];
+        }
+        
+        // Define parameter extraction rules for different log codes
+        switch (logCode) {
+            case "PROJECT_ADD_DATATABLE":
+                // messageParams = {"datatableId", "name"}
+                return new Object[]{
+                    requestBody.getOrDefault("datatableName", ""),
+                    requestBody.getOrDefault("name", ""),
+                };
+            case "PROJECT_DELETE_DATATABLE":
+                // messageParams = {"datatableId", "projectId"}
+                return new Object[]{
+                    requestBody.getOrDefault("datatableName", ""),
+                    requestBody.getOrDefault("name", "")
+                };
+            case "PROJECT_DATATABLE_CONFIG_UPDATE":
+                // messageParams = {"datatableName", "name"}
+                return new Object[]{
+                    requestBody.getOrDefault("datatableName", ""),
+                    requestBody.getOrDefault("name", "")
+                };
+            case "NODE_UPDATE":
+                // messageParams = {"nodeId"}
+                return new Object[]{
+                    requestBody.getOrDefault("nodeId", "")
+                };
+            case "NODE_RESULT_DELETE":
+                // messageParams = {"datatableId"}
+                return new Object[]{
+                    requestBody.getOrDefault("datatableId", "")
+                };
+            default:
+                return new Object[0];
+        }
+    }
+    
+    /**
+     * Extract client IP from request
+     */
+    private String extractClientIp(HttpServletRequest request) {
+        String[] headers = {
+            "X-Forwarded-For", "Proxy-Client-IP", "WL-Proxy-Client-IP",
+            "HTTP_CLIENT_IP", "HTTP_X_FORWARDED_FOR", "X-Real-IP"
+        };
+        for (String header : headers) {
+            String ip = request.getHeader(header);
+            if (ip != null && !ip.isEmpty() && !"unknown".equalsIgnoreCase(ip)) {
+                if (ip.contains(",")) {
+                    ip = ip.split(",")[0].trim();
+                }
+                return ip;
+            }
+        }
+        String ip = request.getRemoteAddr();
+        return (ip != null && !ip.isEmpty()) ? ip : "unknown";
+    }
+    
+    /**
+     * Get locale from HTTP request
+     * Priority: Accept-Language header > LocaleContextHolder > Default (zh_CN for Chinese deployment)
+     */
+    private Locale getLocaleFromRequest(HttpServletRequest request) {
+        try {
+            // 1. Try to get from Accept-Language header
+            String acceptLanguage = request.getHeader("Accept-Language");
+            if (acceptLanguage != null && !acceptLanguage.isEmpty()) {
+                // Parse Accept-Language header (e.g., "zh-CN,zh;q=0.9,en;q=0.8")
+                String[] languages = acceptLanguage.split(",");
+                if (languages.length > 0) {
+                    String primaryLanguage = languages[0].trim();
+                    // Remove quality value if present (e.g., "zh-CN;q=0.9" -> "zh-CN")
+                    if (primaryLanguage.contains(";")) {
+                        primaryLanguage = primaryLanguage.split(";")[0].trim();
+                    }
+                    
+                    // Convert language tag to Locale
+                    if (primaryLanguage.contains("-")) {
+                        String[] parts = primaryLanguage.split("-");
+                        if (parts.length == 2) {
+                            return new Locale(parts[0], parts[1]);
+                        }
+                    } else if (primaryLanguage.length() >= 2) {
+                        return new Locale(primaryLanguage);
+                    }
+                }
+            }
+            
+            // 2. Try to get from LocaleContextHolder (may not be set in Filter stage)
+            Locale contextLocale = LocaleContextHolder.getLocale();
+            if (contextLocale != null && !Locale.getDefault().equals(contextLocale)) {
+                return contextLocale;
+            }
+        } catch (Exception e) {
+            log.debug("Failed to get locale from request: {}", e.getMessage());
+        }
+        
+        // 3. Default to Chinese (zh_CN) for Chinese deployment
+        return Locale.SIMPLIFIED_CHINESE;
     }
 }

@@ -25,12 +25,18 @@ public class DeleteProjectDatatableRequest {
     @NotBlank
     private String nodeId;
 
+    @Schema(description = "project name")
+    private String name;
+
     /**
      * Datatable id, it can not be blank
      */
     @Schema(description = "datatable id")
     @NotBlank
     private String datatableId;
+
+    @Schema(description = "datatable name")
+    private String datatableName;
 
     @Schema(description = "table type")
     @OneOfType(types = {"HTTP", "CSV"})

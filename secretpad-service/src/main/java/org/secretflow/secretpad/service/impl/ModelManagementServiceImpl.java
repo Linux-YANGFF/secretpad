@@ -16,14 +16,8 @@
 
 package org.secretflow.secretpad.service.impl;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.netty.channel.ChannelOption;
-import io.netty.handler.timeout.ReadTimeoutHandler;
-import io.netty.handler.timeout.WriteTimeoutHandler;
 import org.secretflow.secretpad.common.constant.Constants;
 import org.secretflow.secretpad.common.constant.DomainDatasourceConstants;
-import org.secretflow.secretpad.common.constant.KusciaDataSourceConstants;
 import org.secretflow.secretpad.common.constant.ServingConstants;
 import org.secretflow.secretpad.common.enums.ModelStatsEnum;
 import org.secretflow.secretpad.common.errorcode.GraphErrorCode;
@@ -48,7 +42,6 @@ import org.secretflow.secretpad.service.model.serving.ResourceVO;
 import org.secretflow.secretpad.service.model.serving.ServingDetailVO;
 import org.secretflow.secretpad.service.FiServingService;
 import org.secretflow.secretpad.service.log.ExternalLogService;
-import org.secretflow.secretpad.service.log.AdminLogParams;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -64,7 +57,6 @@ import jakarta.persistence.criteria.Predicate;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.secretflow.secretpad.service.util.CSVUtils;
 import org.secretflow.v1alpha1.common.Common;
 import org.secretflow.v1alpha1.kusciaapi.Domaindata;
 import org.secretflow.v1alpha1.kusciaapi.Serving;
@@ -73,15 +65,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.http.HttpStatusCode;
-import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
-import reactor.netty.http.client.HttpClient;
 import secretflow.serving.ClusterConfigOuterClass;
 import secretflow.serving.FeatureConfig;
 import secretflow.serving.ModelConfigOuterClass;
@@ -89,7 +76,6 @@ import secretflow.serving.ServerConfigOuterClass;
 import secretflow.serving.kuscia.ServingConfig;
 
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -446,14 +432,6 @@ public class ModelManagementServiceImpl implements ModelManagementService {
             projectModelPackDO.setServingId(servingId);
             projectModelPackDO.setModelStats(ModelStatsEnum.PUBLISHING.getCode());
             projectModelPackRepository.save(projectModelPackDO);
-
-            externalLogService.adminLog(
-                "模型发布成功",
-                "model.serving.publish", 
-                AdminLogParams.success(AdminLogParams.OperationType.CREATE, AdminLogParams.Module.MODEL)
-                    .addRequestParam("modelId", modelId)
-                    .addRequestParam("servingId", servingId)
-            );
         }
 
     }
@@ -539,12 +517,6 @@ public class ModelManagementServiceImpl implements ModelManagementService {
         kusciaGrpcClientAdapter.deleteServing(Serving.DeleteServingRequest.newBuilder().setServingId(servingId).build());
         projectModelPackDO.setModelStats(ModelStatsEnum.OFFLINE.getCode());
         projectModelPackRepository.save(projectModelPackDO);
-        externalLogService.adminLog(
-                "模型下线成功",
-                "model.serving.offline", 
-                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.MODEL)
-                    .addRequestParam("servingId", servingId)
-        );
     }
 
     @Override
@@ -561,12 +533,6 @@ public class ModelManagementServiceImpl implements ModelManagementService {
 
         projectModelPackDO.setModelStats(ModelStatsEnum.DISCARDED.getCode());
         projectModelPackRepository.save(projectModelPackDO);
-        externalLogService.adminLog(
-                "模型废弃成功",
-                "model.serving.discard", 
-                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.MODEL)
-                    .addRequestParam("modelId", modelId)
-        );
     }
 
     @Override
@@ -582,12 +548,6 @@ public class ModelManagementServiceImpl implements ModelManagementService {
         }
         projectModelPackDO.setIsDeleted(true);
         projectModelPackRepository.save(projectModelPackDO);
-        externalLogService.adminLog(
-                "模型删除成功",
-                "model.serving.delete", 
-                AdminLogParams.success(AdminLogParams.OperationType.DELETE, AdminLogParams.Module.MODEL)
-                    .addRequestParam("modelId", modelId)
-        );
     }
 
     private ModelPackVO convert(ProjectModelPackDO projectModelPackDO) {

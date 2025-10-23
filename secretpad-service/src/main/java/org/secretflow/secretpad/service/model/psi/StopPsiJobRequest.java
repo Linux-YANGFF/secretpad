@@ -33,4 +33,9 @@ public class StopPsiJobRequest {
      */
     @NotBlank(message = "projectId不能为空")
     private String projectId;
+
+    /**
+     * 任务名称
+     */
+    private String name;
 } 

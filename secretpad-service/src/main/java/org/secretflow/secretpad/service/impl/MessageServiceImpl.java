@@ -50,7 +50,6 @@ import org.secretflow.secretpad.persistence.util.JobTypeResolver;
 import org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO;
 import org.secretflow.secretpad.service.constant.DatatableConstants;
 import org.secretflow.secretpad.service.log.ExternalLogService;
-import org.secretflow.secretpad.service.log.AdminLogParams;
 import org.secretflow.secretpad.manager.integration.datatable.AbstractDatatableManager;
 import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
 import org.secretflow.v1alpha1.kusciaapi.Certificate;
@@ -226,28 +225,6 @@ public class MessageServiceImpl implements MessageService {
                 voteRequestDO.setGmtModified(LocalDateTime.now());
                 voteRequestRepository.saveAndFlush(voteRequestDO);
             }
-        }
-
-        if (StringUtils.equals(action, VoteStatusEnum.APPROVED.name())) {
-            externalLogService.adminLog(
-                "投票通过",
-                "vote.approve", 
-                AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.VOTE)
-                    .addRequestParam("voteId", voteId)
-                    .addRequestParam("voteType", voteType)
-                    .addRequestParam("action", action)
-                    .addRequestParam("reason", reason)
-            );
-        } else {
-            externalLogService.adminLog(
-                "投票拒绝",
-                "vote.reject", 
-                AdminLogParams.success(AdminLogParams.OperationType.UPDATE, AdminLogParams.Module.VOTE)
-                    .addRequestParam("voteId", voteId)
-                    .addRequestParam("voteType", voteType)
-                    .addRequestParam("action", action)
-                    .addRequestParam("reason", reason)
-            );
         }
     }
 

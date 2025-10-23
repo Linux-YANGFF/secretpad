@@ -21,6 +21,8 @@ import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.service.ModelExportService;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.model.export.*;
+import org.secretflow.secretpad.common.constant.AdminLogCodeConstants;
+import org.secretflow.secretpad.common.annotation.AdminLog;
 
 import com.google.protobuf.InvalidProtocolBufferException;
 import jakarta.annotation.Resource;
@@ -47,6 +49,7 @@ public class ModelExportController {
 
     @PostMapping(value = "/pack", produces = "application/json", consumes = "application/json")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
+    @AdminLog(value = AdminLogCodeConstants.MODEL_EXPORT_PACK, messageParams = {"projectName", "modelName"})
     public SecretPadResponse<ModelExportPackageResponse> pack(@Valid @RequestBody ModelExportPackageRequest request) throws InvalidProtocolBufferException {
         return SecretPadResponse.success(modelExportService.exportModel(request));
     }

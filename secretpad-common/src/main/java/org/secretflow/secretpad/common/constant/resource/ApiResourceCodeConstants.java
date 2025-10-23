@@ -37,6 +37,8 @@ public class ApiResourceCodeConstants {
     public static final String MENU_USER_MANAGEMENT = "MENU_USER_MANAGEMENT";
     public static final String MENU_LOG_CENTER = "MENU_LOG_CENTER";
     public static final String MENU_SYSTEM_MONITOR = "MENU_SYSTEM_MONITOR";
+    public static final String MENU_RESULT_MANAGER = "MENU_RESULT_MANAGER";
+    public static final String MENU_DATA_SOURCE = "MENU_DATA_SOURCE";
 
     // ========== Second Level Menu Permissions ==========
     // Data Management Sub-menus
@@ -356,6 +358,8 @@ public class ApiResourceCodeConstants {
     public static final String MESSAGE_JOB_DETAIL = "MESSAGE_JOB_DETAIL";
 
     public static final String MODEL_SERVING_DELETE = "MODEL_SERVING_DELETE";
+
+    public static final String MODEL_SERVING_DISCARD = "MODEL_SERVING_DISCARD";
 
     public static final String MODEL_SERVING_DETAIL = "MODEL_SERVING_DETAIL";
 
