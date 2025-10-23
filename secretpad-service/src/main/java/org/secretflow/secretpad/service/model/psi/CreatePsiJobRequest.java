@@ -72,4 +72,10 @@ public class CreatePsiJobRequest {
     @Schema(description = "receiver parties")
     @NotNull(message = "接收方列表不能为空")
     private List<String> receiverParties;
+
+    /**
+     * Domain data id
+     */
+    @Schema(description = "domain data id")
+    private String domainDataId;
 }
