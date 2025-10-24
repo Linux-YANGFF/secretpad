@@ -137,3 +137,5 @@ edge:
     - /api/v1alpha1/component/list
     - /api/v1alpha1/component/batch
     - /api/v1alpha1/version/list
+    - /api/v1alpha1/system/metrics/current
+    - /api/v1alpha1/system/metrics/history
