@@ -212,10 +212,17 @@ public class FiServingServiceImpl extends AbstractKusciaServingManager implement
                  BufferedWriter bufferedWriter = new BufferedWriter(fileWriter, DEFAULT_BUFFER_SIZE);
                  CSVWriter csvWriter = new CSVWriter(bufferedWriter)) {
                 
+                // Remove quotes from output column name if present
+                String cleanedColumnName = outputResultColumn;
+                if (cleanedColumnName != null && cleanedColumnName.length() >= 2
+                    && cleanedColumnName.startsWith("\"") && cleanedColumnName.endsWith("\"")) {
+                    cleanedColumnName = cleanedColumnName.substring(1, cleanedColumnName.length() - 1);
+                }
+                
                 // Create extended headers with prediction column
                 String[] extendedHeaders = new String[headers.length + 1];
                 System.arraycopy(headers, 0, extendedHeaders, 0, headers.length);
-                extendedHeaders[headers.length] = outputResultColumn;
+                extendedHeaders[headers.length] = cleanedColumnName;
                 
                 // Write extended headers
                 csvWriter.writeNext(extendedHeaders);
@@ -249,13 +256,13 @@ public class FiServingServiceImpl extends AbstractKusciaServingManager implement
      * @param size Number of records to write
      * @throws IOException If writing fails
      */
-    private static void writeCompleteRowsStreaming(CSVWriter csvWriter, List<String[]> rowDataList, 
+    private static void writeCompleteRowsStreaming(CSVWriter csvWriter, List<String[]> rowDataList,
                                                   List<String> predictions, int size) throws IOException {
         // Direct streaming write without intermediate ArrayList creation
         for (int i = 0; i < size; i++) {
             String[] originalRow = rowDataList.get(i);
             String prediction = predictions.get(i);
-            
+
             // Create extended row with prediction appended
             String[] extendedRow = new String[originalRow.length + 1];
             System.arraycopy(originalRow, 0, extendedRow, 0, originalRow.length);

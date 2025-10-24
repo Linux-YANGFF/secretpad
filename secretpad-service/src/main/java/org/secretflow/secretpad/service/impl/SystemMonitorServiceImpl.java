@@ -16,11 +16,15 @@
 
 package org.secretflow.secretpad.service.impl;
 
+import org.secretflow.secretpad.persistence.model.ResultKind;
 import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectJobRepository;
+import org.secretflow.secretpad.persistence.repository.ProjectResultRepository;
 import org.secretflow.secretpad.persistence.repository.PsiProjectJobRepository;
 import org.secretflow.secretpad.service.SystemMonitorService;
 import org.secretflow.secretpad.service.cache.SystemMetricsCache;
+import org.secretflow.secretpad.service.model.system.ResultStatisticsRequest;
+import org.secretflow.secretpad.service.model.system.ResultStatisticsVO;
 import org.secretflow.secretpad.service.model.system.SystemMetricsHistoryVO;
 import org.secretflow.secretpad.service.model.system.SystemMetricsRequest;
 import org.secretflow.secretpad.service.model.system.SystemMetricsVO;
@@ -60,11 +64,10 @@ public class SystemMonitorServiceImpl implements SystemMonitorService {
     private final PsiProjectJobRepository psiProjectJobRepository;
     private final FiProjectJobRepository fiProjectJobRepository;
     private final ProjectJobRepository projectJobRepository;
+    private final ProjectResultRepository projectResultRepository;
 
     @Override
     public SystemMetricsVO getCurrentMetrics() {
-        log.debug("获取当前系统监控指标");
-        
         try {
             // 首先尝试从缓存获取最新数据
             SystemMetricsVO latestCachedMetrics = metricsCache.getLatestMetrics();
@@ -73,15 +76,11 @@ public class SystemMonitorServiceImpl implements SystemMonitorService {
             // 如果缓存中有数据且是最近5秒内的，直接返回（避免频繁采集）
             if (latestCachedMetrics != null && 
                 (currentTime - latestCachedMetrics.getTimestamp()) < 5000) {
-                log.debug("返回缓存中的最新监控数据，时间戳: {}", latestCachedMetrics.getTimestamp());
                 return latestCachedMetrics;
             }
             
             // 实时采集最新数据
             SystemMetricsVO currentMetrics = SystemMonitorUtil.getCurrentMetrics();
-            log.debug("实时采集系统监控指标完成，CPU使用率: {}%, 内存使用率: {}%", 
-                    currentMetrics.getCpuUsage(), currentMetrics.getMemoryUsage());
-            
             return currentMetrics;
         } catch (Exception e) {
             log.error("获取当前系统监控指标失败", e);
@@ -92,8 +91,6 @@ public class SystemMonitorServiceImpl implements SystemMonitorService {
 
     @Override
     public SystemMetricsHistoryVO getMetricsHistory(SystemMetricsRequest request) {
-        log.debug("获取历史系统监控数据，请求参数: {}", request);
-        
         try {
             // 计算查询时间范围
             long endTime = System.currentTimeMillis();
@@ -115,9 +112,6 @@ public class SystemMonitorServiceImpl implements SystemMonitorService {
                     .interval(request.getInterval())
                     .build();
             
-            log.debug("获取历史监控数据完成，时间范围: {} - {}, 数据点数量: {}", 
-                    startTime, endTime, metrics.size());
-            
             return historyVO;
         } catch (Exception e) {
             log.error("获取历史系统监控数据失败，请求参数: {}", request, e);
@@ -128,8 +122,6 @@ public class SystemMonitorServiceImpl implements SystemMonitorService {
 
     @Override
     public List<TaskStatisticsVO> getTaskStatistics(TaskStatisticsRequest request) {
-        log.debug("获取每日任务统计数据，请求参数: {}", request);
-        
         try {
             // 验证时间范围（最长3个月）
             long daysBetween = ChronoUnit.DAYS.between(request.getStartDate(), request.getEndDate());
@@ -149,16 +141,10 @@ public class SystemMonitorServiceImpl implements SystemMonitorService {
             String startTimeStr = startDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
             String endTimeStr = endDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
             
-            log.debug("时间范围 - 毫秒戳: {} 到 {}, 字符串: {} 到 {}", 
-                     startTimeMillis, endTimeMillis, startTimeStr, endTimeStr);
-            
             // 并行查询各种任务类型的统计数据
             List<Object[]> psiResults = psiProjectJobRepository.countTasksByDateRange(startTimeMillis, endTimeMillis);
             List<Object[]> fiResults = fiProjectJobRepository.countTasksByDateRange(startTimeMillis, endTimeMillis);
             List<Object[]> projectResults = projectJobRepository.countTasksByDateRange(startTimeStr, endTimeStr);
-            
-            log.debug("查询结果 - PSI: {} 条, FI: {} 条, Project: {} 条", 
-                     psiResults.size(), fiResults.size(), projectResults.size());
             
             // 将查询结果转换为Map（日期 -> 数量）
             Map<LocalDate, Integer> psiCountMap = convertToDateCountMap(psiResults);
@@ -185,7 +171,6 @@ public class SystemMonitorServiceImpl implements SystemMonitorService {
                 currentDate = currentDate.plusDays(1);
             }
             
-            log.debug("生成统计结果: {} 天的数据", result.size());
             return result;
             
         } catch (Exception e) {
@@ -230,7 +215,6 @@ public class SystemMonitorServiceImpl implements SystemMonitorService {
                     LocalDate date = LocalDate.parse(dateStr);
                     countMap.put(date, count);
                     
-                    log.debug("解析任务统计: 日期={}, 数量={}", date, count);
                 }
             } catch (Exception e) {
                 log.warn("解析任务统计数据失败: {}", Arrays.toString(result), e);
@@ -297,5 +281,79 @@ public class SystemMonitorServiceImpl implements SystemMonitorService {
                 .totalCount(0)
                 .interval(request.getInterval())
                 .build();
+    }
+
+    @Override
+    public List<ResultStatisticsVO> getResultStatistics(ResultStatisticsRequest request) {
+        try {
+            long daysBetween = ChronoUnit.DAYS.between(request.getStartDate(), request.getEndDate());
+            if (daysBetween > 90) {
+                throw new IllegalArgumentException("查询时间范围不能超过3个月");
+            }
+            
+            LocalDateTime startDateTime = LocalDateTime.of(request.getStartDate(), LocalTime.MIN);
+            LocalDateTime endDateTime = LocalDateTime.of(request.getEndDate(), LocalTime.MAX);
+            
+            String startTimeStr = startDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            String endTimeStr = endDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            
+            List<Object[]> fedTableResults = projectResultRepository.countResultsByDateRangeAndKind(
+                    startTimeStr, endTimeStr, ResultKind.FedTable.name());
+            List<Object[]> modelResults = projectResultRepository.countResultsByDateRangeAndKind(
+                    startTimeStr, endTimeStr, ResultKind.Model.name());
+            List<Object[]> ruleResults = projectResultRepository.countResultsByDateRangeAndKind(
+                    startTimeStr, endTimeStr, ResultKind.Rule.name());
+            List<Object[]> reportResults = projectResultRepository.countResultsByDateRangeAndKind(
+                    startTimeStr, endTimeStr, ResultKind.Report.name());
+            List<Object[]> readDataResults = projectResultRepository.countResultsByDateRangeAndKind(
+                    startTimeStr, endTimeStr, ResultKind.READ_DATA.name());
+            
+            Map<LocalDate, Integer> fedTableMap = convertToDateCountMap(fedTableResults);
+            Map<LocalDate, Integer> modelMap = convertToDateCountMap(modelResults);
+            Map<LocalDate, Integer> ruleMap = convertToDateCountMap(ruleResults);
+            Map<LocalDate, Integer> reportMap = convertToDateCountMap(reportResults);
+            Map<LocalDate, Integer> readDataMap = convertToDateCountMap(readDataResults);
+            
+            List<ResultStatisticsVO> result = new ArrayList<>();
+            LocalDate currentDate = request.getStartDate();
+            
+            while (!currentDate.isAfter(request.getEndDate())) {
+                ResultStatisticsVO vo = ResultStatisticsVO.builder()
+                        .date(currentDate)
+                        .fedTableCount(fedTableMap.getOrDefault(currentDate, 0))
+                        .modelCount(modelMap.getOrDefault(currentDate, 0))
+                        .ruleCount(ruleMap.getOrDefault(currentDate, 0))
+                        .reportCount(reportMap.getOrDefault(currentDate, 0))
+                        .readDataCount(readDataMap.getOrDefault(currentDate, 0))
+                        .build();
+                        
+                result.add(vo);
+                currentDate = currentDate.plusDays(1);
+            }
+            
+            return result;
+            
+        } catch (Exception e) {
+            log.error("获取结果统计数据失败", e);
+            
+            List<ResultStatisticsVO> emptyResult = new ArrayList<>();
+            LocalDate currentDate = request.getStartDate();
+            
+            while (!currentDate.isAfter(request.getEndDate())) {
+                ResultStatisticsVO vo = ResultStatisticsVO.builder()
+                        .date(currentDate)
+                        .fedTableCount(0)
+                        .modelCount(0)
+                        .ruleCount(0)
+                        .reportCount(0)
+                        .readDataCount(0)
+                        .build();
+                        
+                emptyResult.add(vo);
+                currentDate = currentDate.plusDays(1);
+            }
+            
+            return emptyResult;
+        }
     }
 } 

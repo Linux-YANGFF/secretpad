@@ -173,4 +173,22 @@ public interface ProjectResultRepository extends BaseRepository<ProjectResultDO,
     @Query(nativeQuery = true, value = "update ProjectResultDO set is_delete = 1 where d.upk.nodeId=:nodeId and d.upk.projectId=:projectId and d.upk.refId=:refId")
     void setProjectResultDelete(@Param("nodeId") String nodeId, @Param("projectId") String projectId, @Param("refId") String refId);
 
+    /**
+     * Count results by date range and result kind
+     *
+     * @param startTime start time string
+     * @param endTime end time string
+     * @param kind result kind
+     * @return list of [date, count] arrays
+     */
+    @Query(nativeQuery = true, value = 
+        "SELECT DATE(gmt_create) as date, COUNT(*) as count " +
+        "FROM project_result " +
+        "WHERE gmt_create >= :startTime AND gmt_create <= :endTime AND kind = :kind " +
+        "GROUP BY DATE(gmt_create) " +
+        "ORDER BY DATE(gmt_create)")
+    List<Object[]> countResultsByDateRangeAndKind(@Param("startTime") String startTime, 
+                                                   @Param("endTime") String endTime,
+                                                   @Param("kind") String kind);
+
 }

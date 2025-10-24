@@ -64,7 +64,7 @@ function account_settings() {
 	stty echo # echo display user input
 	password_hash=$(echo -n "${USER_PASSWD}" | sha256sum | cut -d " " -f 1)
 	log "password_hash = ${password_hash}"
-	sqlite3 ${DB_PATH} "insert into user_accounts (name, password_hash) values (${USER_NAME}, ${password_hash})"
+	sqlite3 ${DB_PATH} "insert into user_accounts (name, password_hash, role_code, status) values (${USER_NAME}, ${password_hash}, 'ADMIN', 1)"
 	echo ""
 	log "User = ${USER_NAME}}, password = ${USER_PASSWD}"
 	log "User ${USER_NAME} is set!"
@@ -76,7 +76,7 @@ function register() {
 	OWNER_TYPE=$(echo "${OWNER_TYPE}" | tr '[:lower:]' '[:upper:]')
 	password_hash=$(echo -n "${USER_PASSWD}" | sha256sum | cut -d " " -f 1)
 	log "username = ${USER_NAME}, password_hash = ${password_hash}, owner_type = ${OWNER_TYPE}, owner_id = ${OWNER_ID}"
-	sqlite3 ${DB_PATH} "insert into user_accounts (name, password_hash, owner_type, owner_id) values ('${USER_NAME}', '${password_hash}', '${OWNER_TYPE}', '${OWNER_ID}' );"
+	sqlite3 ${DB_PATH} "insert into user_accounts (name, password_hash, owner_type, owner_id, role_code, status) values ('${USER_NAME}', '${password_hash}', '${OWNER_TYPE}', '${OWNER_ID}', 'ADMIN', 1 );"
 	log "User ${USER_NAME} is set!"
 }
 

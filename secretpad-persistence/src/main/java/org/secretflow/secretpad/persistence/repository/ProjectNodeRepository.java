@@ -72,7 +72,7 @@ public interface ProjectNodeRepository extends BaseRepository<ProjectNodeDO, Pro
      * @param nodeId target nodeId
      * @return project node results
      */
-    @Query("from ProjectNodeDO pn where pn.upk.nodeId=:nodeId")
+    @Query("from ProjectNodeDO pn where pn.upk.nodeId=:nodeId order by pn.gmtCreate desc")
     List<ProjectNodeDO> findByNodeId(@Param("nodeId") String nodeId);
 
     /**
@@ -81,7 +81,7 @@ public interface ProjectNodeRepository extends BaseRepository<ProjectNodeDO, Pro
      * @param nodeIds target nodeId list
      * @return project node results
      */
-    @Query("from ProjectNodeDO pn where pn.upk.nodeId in :nodeIds")
+    @Query("from ProjectNodeDO pn where pn.upk.nodeId in :nodeIds order by pn.gmtCreate desc")
     List<ProjectNodeDO> findByNodeIds(@Param("nodeIds") List<String> nodeIds);
 
     /**

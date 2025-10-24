@@ -297,7 +297,7 @@ public class AdminLogAspect {
             } catch (Exception e) {
                 log.error("Failed to write admin log: code={}, status={}", logCode, status, e);
             }
-        }, "AdminLog-" + logCode).start();
+        }, "AdminLog_" + logCode).start();
     }
 
     /**
