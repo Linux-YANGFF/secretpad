@@ -16,6 +16,8 @@
 
 package org.secretflow.secretpad.service;
 
+import org.secretflow.secretpad.service.model.system.ResultStatisticsRequest;
+import org.secretflow.secretpad.service.model.system.ResultStatisticsVO;
 import org.secretflow.secretpad.service.model.system.SystemMetricsHistoryVO;
 import org.secretflow.secretpad.service.model.system.SystemMetricsRequest;
 import org.secretflow.secretpad.service.model.system.SystemMetricsVO;
@@ -54,4 +56,12 @@ public interface SystemMonitorService {
      * @return 任务统计数据列表
      */
     List<TaskStatisticsVO> getTaskStatistics(TaskStatisticsRequest request);
+
+    /**
+     * 获取结果统计数据
+     *
+     * @param request 结果统计请求参数
+     * @return 结果统计数据列表
+     */
+    List<ResultStatisticsVO> getResultStatistics(ResultStatisticsRequest request);
 } 
