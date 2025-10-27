@@ -64,7 +64,7 @@ public class UserAccountsCustomRepository {
         CriteriaQuery<AccountsDO> query = cb.createQuery(AccountsDO.class);
         Root<AccountsDO> root = query.from(AccountsDO.class);
         query.select(root);
-        query.orderBy(cb.desc(root.get("gmtCreate")));
+        query.orderBy(cb.asc(root.get("gmtCreate")));
 
         List<Predicate> predicates = buildPredicates(cb, root, ownerId, name, fullName, status, roleCode);
         query.where(predicates.toArray(new Predicate[0]));
@@ -115,7 +115,7 @@ public class UserAccountsCustomRepository {
         CriteriaQuery<AccountsDO> query = cb.createQuery(AccountsDO.class);
         Root<AccountsDO> root = query.from(AccountsDO.class);
         query.select(root);
-        query.orderBy(cb.desc(root.get("gmtCreate")));
+        query.orderBy(cb.asc(root.get("gmtCreate")));
 
         List<Predicate> predicates = buildCenterAccountPredicates(cb, root, name, fullName, status, roleCode);
         query.where(predicates.toArray(new Predicate[0]));
