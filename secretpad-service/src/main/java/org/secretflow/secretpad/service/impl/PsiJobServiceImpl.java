@@ -1,5 +1,6 @@
 package org.secretflow.secretpad.service.impl;
 
+import org.secretflow.secretpad.common.errorcode.ProjectErrorCode;
 import org.secretflow.secretpad.common.errorcode.PsiJobErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
 import org.secretflow.secretpad.common.util.*;
@@ -115,6 +116,12 @@ public class PsiJobServiceImpl implements PsiJobService {
 
     @Autowired
     private NodeRouteValidationUtils nodeRouteValidationUtils;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectResultRepository resultRepository;
 
     @Value("${secretpad.node-id:}")
     private String localNodeId;
@@ -518,7 +525,11 @@ public class PsiJobServiceImpl implements PsiJobService {
 
             projectJobLogService.addJobLog(ProjectJobLogService.LogLevel.INFO, jobId, request.getProjectId(), "PSI任务重跑 - 任务已重新启动");
             LOGGER.info("PSI job rerun successfully started: jobId={}", jobId);
-            
+
+            // echo project and result
+            echoProject(request.getProjectId());
+            echoResults(request);
+
             return RerunPsiJobVO.builder()
                 .originalJobId(jobId)
                 .newJobId(jobId)
@@ -531,6 +542,37 @@ public class PsiJobServiceImpl implements PsiJobService {
             throw SecretpadException.of(JobErrorCode.JOB_OPERATION_ERROR, 
                 "PSI任务重跑失败: " + e.getMessage());
         }
+    }
+
+    private void echoResults(CreatePsiJobRequest request) {
+        String domainDataId = request.getDomainDataId();
+        if (StringUtils.isNoneBlank(domainDataId)) {
+            for (String nodeId: request.getReceiverParties()) {
+                // Find the project result by node id and domain data id
+                Optional<ProjectResultDO> projectResultOpt = resultRepository.findByNodeIdAndRefId(nodeId, domainDataId);
+                if (projectResultOpt.isEmpty()) {
+                    throw SecretpadException.of(ProjectErrorCode.PROJECT_RESULT_NOT_FOUND);
+                }
+
+                // echo the project result (set is_deleted = 0)
+                ProjectResultDO projectResult = projectResultOpt.get();
+                projectResult.setIsDeleted(false);
+                resultRepository.save(projectResult);
+            }
+        }
+    }
+
+    private void echoProject(String projectId) {
+        final Optional<ProjectDO> projectOpt = projectRepository.findById(projectId);
+        if (projectOpt.isEmpty()) {
+            throw SecretpadException.of(ProjectErrorCode.PROJECT_NOT_EXISTS);
+        }
+        // Check if project exists
+        ProjectDO project = projectOpt.get();
+
+        // echo the project
+        project.setIsDeleted(false);
+        projectRepository.save(project);
     }
 
     @Override

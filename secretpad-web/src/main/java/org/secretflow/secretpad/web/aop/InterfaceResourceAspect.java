@@ -40,10 +40,12 @@ public class InterfaceResourceAspect {
     @Autowired
     private ApiResourceAuth apiResourceAuth;
 
+    // 表示拦截所有带ApiResource注解的方法
     @Pointcut("@annotation(org.secretflow.secretpad.common.annotation.resource.ApiResource)")
     public void pointCut() {
     }
 
+    //表示 拦截所有带ApiResource注解的方法
     @Around("pointCut() && args(data) && @annotation(apiResource)")
     public Object check(ProceedingJoinPoint joinPoint, Object data, ApiResource apiResource) throws Throwable {
         String resourceCode = apiResource.code();
