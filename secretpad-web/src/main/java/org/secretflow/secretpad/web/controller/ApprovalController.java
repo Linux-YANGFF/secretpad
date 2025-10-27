@@ -18,6 +18,8 @@ package org.secretflow.secretpad.web.controller;
 
 import org.secretflow.secretpad.common.annotation.resource.ApiResource;
 import org.secretflow.secretpad.common.annotation.resource.DataResource;
+import org.secretflow.secretpad.common.annotation.AdminLog;
+import org.secretflow.secretpad.common.constant.AdminLogCodeConstants;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.service.ApprovalService;
@@ -61,6 +63,7 @@ public class ApprovalController {
     @PostMapping(value = "/create", consumes = "application/json")
     @Operation(summary = "创建审批", description = "创建新的审批流程，用于隐私计算任务的多方协作审批")
     @ApiResource(code = ApiResourceCodeConstants.APPROVAL_CREATE)
+    @AdminLog(value = AdminLogCodeConstants.APPROVAL_CREATE, messageParams = {"voteType"})
     @DataResource(field = "initiatorId", resourceType = DataResourceTypeEnum.NODE_ID)
     public SecretPadResponse<Object> create(@Valid @RequestBody CreateApprovalRequest createApprovalRequest) {
         approvalService.createApproval(createApprovalRequest.getInitiatorId(), createApprovalRequest.getVoteConfig(), createApprovalRequest.getVoteType());

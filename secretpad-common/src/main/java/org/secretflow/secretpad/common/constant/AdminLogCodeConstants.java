@@ -99,7 +99,19 @@ public class AdminLogCodeConstants {
     public static final String NODE_UPDATE = "NODE_UPDATE";
     public static final String NODE_CREATE = "NODE_CREATE";
     public static final String NODE_DELETE = "NODE_DELETE";
-    public static final String NODE_RESULT_DELETE = "NODE_RESULT_DELETE";
+    public static final String NODE_ROUTE_UPDATE = "NODE_ROUTE_UPDATE";
+    public static final String NODE_ROUTE_DELETE = "NODE_ROUTE_DELETE";
+
+    // Data Operations
+    public static final String DATA_DOWNLOAD = "DATA_DOWNLOAD";
+    public static final String DATA_RESULT_DELETE = "DATA_RESULT_DELETE";
+    public static final String DATATABLE_DELETE = "DATATABLE_DELETE";
+    public static final String DATATABLE_CREATE = "DATATABLE_CREATE";
+    public static final String DATA_SOURCE_CREATE = "DATA_SOURCE_CREATE";
+    public static final String DATA_SOURCE_DELETE = "DATA_SOURCE_DELETE";
+    public static final String DATATABLE_PUSH_TO_TEE = "DATATABLE_PUSH_TO_TEE";
+
+    public static final String APPROVAL_CREATE = "APPROVAL_CREATE";
 
     private AdminLogCodeConstants() {
         // Utility class, prevent instantiation

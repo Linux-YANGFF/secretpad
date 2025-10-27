@@ -51,4 +51,10 @@ public class DownloadDataRequest {
     @Builder.Default
     private Boolean fiResult = Boolean.FALSE;
 
+    /**
+     * Project name
+     */
+    @Schema(description = "project name")
+    private String projectName;
+
 }

@@ -40,4 +40,6 @@ public class DeleteDatasourceRequest {
     @NotBlank(message = "type cannot be blank")
     @OneOfType(types = {DomainDatasourceConstants.DEFAULT_OSS_DATASOURCE_TYPE, DomainDatasourceConstants.DEFAULT_ODPS_DATASOURCE_TYPE, DomainDatasourceConstants.DEFAULT_MYSQL_DATASOURCE_TYPE})
     private String type;
+
+    private String dataTableName;
 }

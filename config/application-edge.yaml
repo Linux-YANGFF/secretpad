@@ -140,3 +140,4 @@ edge:
     - /api/v1alpha1/version/list
     - /api/v1alpha1/system/metrics/current
     - /api/v1alpha1/system/metrics/history
+    - /api/v1alpha1/system/result/statistics

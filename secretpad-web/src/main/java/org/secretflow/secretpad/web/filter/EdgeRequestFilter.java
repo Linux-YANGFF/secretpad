@@ -237,8 +237,8 @@ public class EdgeRequestFilter implements Filter, Ordered {
             // Get user info
             String userId = null;
             try {
-                if (UserContext.getUser() != null) {
-                    userId = UserContext.getUser().getName();
+                if (UserContext.getUserName() != null) {
+                    userId = UserContext.getUserName();
                 }
             } catch (Exception e) {
                 log.debug("Failed to get user from UserContext: {}", e.getMessage());
@@ -276,7 +276,11 @@ public class EdgeRequestFilter implements Filter, Ordered {
         uriToLogCode.put("/api/v1alpha1/project/datatable/delete", "PROJECT_DELETE_DATATABLE");
         uriToLogCode.put("/api/v1alpha1/project/update/tableConfig", "PROJECT_DATATABLE_CONFIG_UPDATE");
         uriToLogCode.put("/api/v1alpha1/node/update", "NODE_UPDATE");
-        uriToLogCode.put("/api/v1alpha1/datatable/delete", "NODE_RESULT_DELETE");
+        uriToLogCode.put("/api/v1alpha1/nodeRoute/update", "NODE_ROUTE_UPDATE");
+        uriToLogCode.put("/api/v1alpha1/nodeRoute/delete", "NODE_ROUTE_DELETE");
+        uriToLogCode.put("/api/v1alpha1/datatable/delete", "DATATABLE_DELETE");
+        uriToLogCode.put("/api/v1alpha1/datatable/create", "DATATABLE_CREATE");
+        uriToLogCode.put("/api/v1alpha1/approval/create", "APPROVAL_CREATE");
         
         return uriToLogCode.get(uri);
     }
@@ -314,10 +318,30 @@ public class EdgeRequestFilter implements Filter, Ordered {
                 return new Object[]{
                     requestBody.getOrDefault("nodeId", "")
                 };
-            case "NODE_RESULT_DELETE":
+            case "NODE_ROUTE_UPDATE":
+                // messageParams = {"nodeRouteId"}
+                return new Object[]{
+                    requestBody.getOrDefault("routerId", "")
+                };
+            case "NODE_ROUTE_DELETE":
+                // messageParams = {"nodeRouteId"}
+                return new Object[]{
+                    requestBody.getOrDefault("routerId", "")
+                };
+            case "DATATABLE_DELETE":
                 // messageParams = {"datatableId"}
                 return new Object[]{
-                    requestBody.getOrDefault("datatableId", "")
+                    requestBody.getOrDefault("datatableName", "")
+                };
+            case "DATATABLE_CREATE":
+                // messageParams = {"datatableName"}
+                return new Object[]{
+                    requestBody.getOrDefault("datatableName", "")
+                };
+            case "APPROVAL_CREATE":
+                // messageParams = {"voteType"}
+                return new Object[]{
+                    requestBody.getOrDefault("voteType", "")
                 };
             default:
                 return new Object[0];
