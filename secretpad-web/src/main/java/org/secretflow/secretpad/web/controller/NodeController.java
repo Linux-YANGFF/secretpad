@@ -193,7 +193,7 @@ public class NodeController {
     @PostMapping(value = "/result/delete", consumes = "application/json")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.NODE_RESULT_DELETE)
-    @AdminLog(value = AdminLogCodeConstants.NODE_RESULT_DELETE, messageParams = {"nodeId"})
+    @AdminLog(value = AdminLogCodeConstants.DATA_RESULT_DELETE, messageParams = {"projectName", "domainDataId"})
     public SecretPadResponse<Void> deleteResult(@Valid @RequestBody DeleteNodeResultRequest request) {
         nodeService.deleteNodeResult(request);
         return SecretPadResponse.success();

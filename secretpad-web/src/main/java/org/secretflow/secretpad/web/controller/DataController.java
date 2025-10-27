@@ -18,6 +18,8 @@ package org.secretflow.secretpad.web.controller;
 
 import org.secretflow.secretpad.common.annotation.resource.ApiResource;
 import org.secretflow.secretpad.common.annotation.resource.DataResource;
+import org.secretflow.secretpad.common.annotation.AdminLog;
+import org.secretflow.secretpad.common.constant.AdminLogCodeConstants;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.common.errorcode.SystemErrorCode;
@@ -52,7 +54,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  */
 @RestController
 @RequestMapping(value = "/api/v1alpha1/data")
-@Tag(name = "数据文件管理", description = "数据文件的上传、下载和创建功能，支持CSV等格式的数据文件处理")
+@Tag(name = "数据文件管理")
 public class DataController {
 
     private final static Logger LOGGER = LoggerFactory.getLogger(DataController.class);
@@ -73,7 +75,7 @@ public class DataController {
      */
     @ResponseBody
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "上传数据文件", description = "上传CSV等格式的数据文件到指定节点，用于后续创建数据表")
+    @Operation(summary = "上传数据文件")
     @ApiResource(code = ApiResourceCodeConstants.DATA_UPLOAD)
     public SecretPadResponse<UploadDataResultVO> upload(
             @RequestParam(value = "Node-Id") String nodeId,
@@ -91,7 +93,7 @@ public class DataController {
     @ResponseBody
     @Deprecated(forRemoval = true)
     @PostMapping(value = "/create", consumes = "application/json")
-    @Operation(summary = "创建数据", description = "【已弃用】基于数据源创建数据对象")
+    @Operation(summary = "创建数据")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.DATA_CREATE)
     public SecretPadResponse<String> createData(
@@ -108,9 +110,10 @@ public class DataController {
      */
     @ResponseBody
     @PostMapping(value = "/download")
-    @Operation(summary = "下载数据文件", description = "下载指定的数据文件，支持原始数据和计算结果的下载")
+    @Operation(summary = "下载数据文件")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.DATA_DOWNLOAD)
+    @AdminLog(value = AdminLogCodeConstants.DATA_DOWNLOAD, messageParams = {"projectName", "domainDataId"})
     public void download(HttpServletResponse response, @Valid @RequestBody DownloadDataRequest request) {
         DownloadInfo downloadInfo = dataService.download(request);
         response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);

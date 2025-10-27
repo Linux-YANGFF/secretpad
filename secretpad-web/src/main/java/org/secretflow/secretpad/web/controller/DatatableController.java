@@ -24,6 +24,8 @@ import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.service.DatatableService;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.datatable.*;
+import org.secretflow.secretpad.common.annotation.AdminLog;
+import org.secretflow.secretpad.common.constant.AdminLogCodeConstants;
 
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +62,7 @@ public class DatatableController {
     @Operation(summary = "创建数据表", description = "基于上传的数据文件创建新的数据表，支持字段类型推断和数据表元信息配置")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.DATATABLE_CREATE)
+    @AdminLog(value = AdminLogCodeConstants.DATATABLE_CREATE, messageParams = {"datatableName"})
     public SecretPadResponse<CreateDatatableVO> createDataTable(@RequestBody @Valid CreateDatatableRequest request) {
         return SecretPadResponse.success(datatableService.createDataTable(request));
     }
@@ -104,6 +107,7 @@ public class DatatableController {
     @Operation(summary = "删除数据表", description = "删除指定的数据表及其相关数据，此操作不可恢复，请谨慎使用")
     @DataResource(field = "nodeId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.DATATABLE_DELETE)
+    @AdminLog(value = AdminLogCodeConstants.DATATABLE_DELETE, messageParams = {"datatableName"})
     public SecretPadResponse<Void> deleteDatatable(@RequestBody @Valid DeleteDatatableRequest request) {
         datatableService.deleteDatatable(request);
         return SecretPadResponse.success();
@@ -117,6 +121,7 @@ public class DatatableController {
      */
     @PostMapping(value = "/pushToTee", consumes = "application/json")
     @Operation(summary = "推送数据表到TEE节点", description = "将数据表推送到可信执行环境(TEE)节点，用于可信计算")
+    @AdminLog(value = AdminLogCodeConstants.DATATABLE_PUSH_TO_TEE, messageParams = {"datatableName"})
     public SecretPadResponse<Void> pushDatatableToTeeNode(@RequestBody @Valid PushDatatableToTeeRequest request) {
         datatableService.pushDatatableToTeeNode(request);
         return SecretPadResponse.success();

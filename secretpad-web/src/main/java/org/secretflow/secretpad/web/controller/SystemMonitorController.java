@@ -67,7 +67,7 @@ public class SystemMonitorController {
     @ApiResponse(responseCode = "200", description = "成功",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = SystemMetricsVO.class)))
-    @ApiResource(code = ApiResourceCodeConstants.SYSTEM_METRICS_CURRENT)
+    @ApiResource(code = ApiResourceCodeConstants.SYSTEM_METRICS_HISTORY)
     public SecretPadResponse<SystemMetricsVO> getCurrentMetrics() {
         SystemMetricsVO metrics = systemMonitorService.getCurrentMetrics();
         return SecretPadResponse.success(metrics);
@@ -102,7 +102,7 @@ public class SystemMonitorController {
     @ApiResponse(responseCode = "200", description = "成功",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = TaskStatisticsVO.class)))
-    @ApiResource(code = ApiResourceCodeConstants.SYSTEM_METRICS_CURRENT)
+    @ApiResource(code = ApiResourceCodeConstants.SYSTEM_METRICS_HISTORY)
     public SecretPadResponse<List<TaskStatisticsVO>> getTaskStatistics(
             @RequestBody(required = false) TaskStatisticsRequest request) {
         if (request == null) {
@@ -127,7 +127,7 @@ public class SystemMonitorController {
     @ApiResponse(responseCode = "200", description = "成功",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = ResultStatisticsVO.class)))
-    @ApiResource(code = ApiResourceCodeConstants.SYSTEM_METRICS_CURRENT)
+    @ApiResource(code = ApiResourceCodeConstants.SYSTEM_METRICS_HISTORY)
     public SecretPadResponse<List<ResultStatisticsVO>> getResultStatistics(
             @RequestBody(required = false) ResultStatisticsRequest request) {
         if (request == null) {

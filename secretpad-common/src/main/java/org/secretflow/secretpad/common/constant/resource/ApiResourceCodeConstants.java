@@ -311,10 +311,6 @@ public class ApiResourceCodeConstants {
      */
     public static final String PSI_JOB_DETAIL_LOGS = "PSI_JOB_DETAIL_LOGS";
 
-    /**
-     * 系统监控 - 获取实时指标
-     */
-    public static final String SYSTEM_METRICS_CURRENT = "SYSTEM_METRICS_CURRENT";
 
     /**
      * 系统监控 - 获取历史指标

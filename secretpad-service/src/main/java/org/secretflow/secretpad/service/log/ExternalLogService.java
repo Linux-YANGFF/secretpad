@@ -94,9 +94,10 @@ public class ExternalLogService {
             Locale locale, String requestPath, String clientIp, Object... messageParams) {
         try {
             String message = resolveMessage(messageKey, locale, messageParams);
+            String loggerName = resolveLoggerName(messageKey, locale);
             String module = determineModule(messageKey, locale);
             AdminLogParams params = buildAdminLogParams(messageKey, request, status, userId, requestPath, clientIp, module);
-            writeEnhancedAdminLog(Thread.currentThread().getName(), "INFO", messageKey, message, params);
+            writeEnhancedAdminLog(Thread.currentThread().getName(), "INFO", loggerName, message, params);
         } catch (Exception e) {
             log.error("Failed to write admin log: messageKey={}, status={}", messageKey, status, e);
         }
@@ -197,6 +198,53 @@ public class ExternalLogService {
         }
     }
     
+    /**
+     * Resolve logger name from message key with explicit .LOGGER configuration support
+     * 
+     * Strategy:
+     * 1. First, try to find explicit logger configuration with ".LOGGER" suffix
+     * 2. If not found, fallback to extract from message template (simple colon split)
+     * 3. If all fails, return message key as-is
+     * 
+     * @param messageKey message key (e.g., "PSI_JOB.CREATE")
+     * @param locale target locale
+     * @return localized logger name (e.g., "创建PSI任务" or "Create PSI Job")
+     */
+    private String resolveLoggerName(String messageKey, Locale locale) {
+        try {
+            // Strategy 1: Try explicit .LOGGER configuration (recommended approach)
+            String loggerKey = messageKey + ".LOGGER";
+            try {
+                String loggerName = messageResolver.getMessage(locale, loggerKey);
+                if (loggerName != null && !loggerName.isEmpty()) {
+                    return loggerName;
+                }
+            } catch (Exception e) {
+                // .LOGGER configuration not found, continue to fallback
+                log.trace("No explicit logger configuration found for key: {}", loggerKey);
+            }
+            
+            // Strategy 2: Fallback - extract from message template (simple approach)
+            // For most cases like "操作描述: {0}", just take the part before colon
+            String messageTemplate = messageResolver.getMessage(locale, messageKey);
+            if (messageTemplate != null && !messageTemplate.isEmpty()) {
+                // Simple extraction: take content before colon (covers 90% of cases)
+                int colonIndex = Math.max(messageTemplate.indexOf(':'), messageTemplate.indexOf('：'));
+                if (colonIndex > 0) {
+                    return messageTemplate.substring(0, colonIndex).trim();
+                }
+                // If no colon, return the message as-is (rare case)
+                return messageTemplate;
+            }
+            
+        } catch (Exception e) {
+            log.debug("Failed to resolve logger name for key: {}, using key as fallback", messageKey, e);
+        }
+        
+        // Strategy 3: Final fallback - return message key
+        return messageKey;
+    }
+    
     
     private boolean isTerminalStatus(String status) {
         return "SUCCEEDED".equals(status) || "SUCCEED".equals(status) || "FAILED".equals(status);
@@ -238,14 +286,16 @@ public class ExternalLogService {
             moduleKey = "USER_MANAGEMENT";
         } else if (upper.startsWith("PROJECT")) {
             moduleKey = "PROJECT_MANAGEMENT";
-        } else if (upper.startsWith("PSI_JOB") || upper.startsWith("FI_JOB")) {
+        } else if (upper.startsWith("PSI") || upper.startsWith("FI")) {
             moduleKey = "JOB_MANAGEMENT";
         } else if (upper.startsWith("NODE")) {
             moduleKey = "NODE_MANAGEMENT";
-        } else if (upper.startsWith("VOTE")) {
+        } else if (upper.startsWith("VOTE") || upper.startsWith("APPROVAL")) {
             moduleKey = "APPROVAL_MANAGEMENT";
         } else if (upper.startsWith("MODEL")) {
             moduleKey = "MODEL_MANAGEMENT";
+        } else if (upper.startsWith("DATA") || upper.startsWith("DATATABLE")) {
+            moduleKey = "DATA_MANAGEMENT";
         } else {
             moduleKey = "SYSTEM";
         }
@@ -273,6 +323,7 @@ public class ExternalLogService {
                 case "NODE_MANAGEMENT": return "节点管理";
                 case "APPROVAL_MANAGEMENT": return "审批管理";
                 case "MODEL_MANAGEMENT": return "模型管理";
+                case "DATA_MANAGEMENT": return "数据管理";
                 case "SYSTEM": return "系统";
                 default: return moduleKey;
             }
@@ -285,6 +336,7 @@ public class ExternalLogService {
                 case "NODE_MANAGEMENT": return "Node Management";
                 case "APPROVAL_MANAGEMENT": return "Approval Management";
                 case "MODEL_MANAGEMENT": return "Model Management";
+                case "DATA_MANAGEMENT": return "Data Management";
                 case "SYSTEM": return "System";
                 default: return moduleKey;
             }

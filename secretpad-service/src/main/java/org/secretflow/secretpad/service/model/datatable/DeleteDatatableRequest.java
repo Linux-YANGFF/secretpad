@@ -66,6 +66,9 @@ public class DeleteDatatableRequest {
     @Schema(description = "relative uri")
     private String relativeUri;
 
+    @Schema(description = "table name")
+    private String datatableName;
+
     @Schema(description = "table type")
     @OneOfType(types = {DomainDataConstants.HTTP_DATATABLE_TYPE, DomainDataConstants.DEFAULT_DATATABLE_TYPE})
     private String type = DataTableTypeEnum.CSV.name();

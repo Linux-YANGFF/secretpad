@@ -23,6 +23,8 @@ import org.secretflow.secretpad.service.DatasourceService;
 import org.secretflow.secretpad.service.model.common.SecretPadResponse;
 import org.secretflow.secretpad.service.model.datasource.*;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
+import org.secretflow.secretpad.common.constant.AdminLogCodeConstants;
+import org.secretflow.secretpad.common.annotation.AdminLog;
 
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
@@ -49,6 +51,7 @@ public class DataSourceController {
     @Operation(summary = "创建数据源", description = "创建新的外部数据源连接配置，支持MySQL、PostgreSQL等多种数据库类型")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.DATA_SOURCE_CREATE)
+    @AdminLog(value = AdminLogCodeConstants.DATA_SOURCE_CREATE, messageParams = {"name", "type"})
     public SecretPadResponse<CreateDatasourceVO> create(@RequestBody @Valid CreateDatasourceRequest createDatasourceRequest) {
         return SecretPadResponse.success(datasourceService.createDatasource(createDatasourceRequest));
     }
@@ -57,6 +60,7 @@ public class DataSourceController {
     @Operation(summary = "删除数据源", description = "删除指定的数据源配置，同时会删除基于该数据源创建的数据表")
     @DataResource(field = "ownerId", resourceType = DataResourceTypeEnum.NODE_ID)
     @ApiResource(code = ApiResourceCodeConstants.DATA_SOURCE_DELETE)
+    @AdminLog(value = AdminLogCodeConstants.DATA_SOURCE_DELETE, messageParams = {"dataTableName"})
     public SecretPadResponse delete(@RequestBody @Valid DeleteDatasourceRequest deleteDatasourceRequest) {
         datasourceService.deleteDatasource(deleteDatasourceRequest);
         return SecretPadResponse.success();

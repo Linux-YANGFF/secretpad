@@ -18,6 +18,8 @@ package org.secretflow.secretpad.web.controller;
 
 import org.secretflow.secretpad.common.annotation.resource.ApiResource;
 import org.secretflow.secretpad.common.annotation.resource.DataResource;
+import org.secretflow.secretpad.common.annotation.AdminLog;
+import org.secretflow.secretpad.common.constant.AdminLogCodeConstants;
 import org.secretflow.secretpad.common.constant.resource.ApiResourceCodeConstants;
 import org.secretflow.secretpad.common.enums.DataResourceTypeEnum;
 import org.secretflow.secretpad.service.NodeRouterService;
@@ -84,6 +86,7 @@ public class NodeRouteController {
      */
     @PostMapping(value = "/update", consumes = "application/json")
     @ApiResource(code = ApiResourceCodeConstants.NODE_ROUTE_UPDATE)
+    @AdminLog(value = AdminLogCodeConstants.NODE_ROUTE_UPDATE, messageParams = {"routerId"})
     public SecretPadResponse<String> update(@Valid @RequestBody UpdateNodeRouterRequest request) {
         nodeRouterService.updateNodeRouter(request);
         return SecretPadResponse.success(request.getRouterId());
@@ -121,6 +124,7 @@ public class NodeRouteController {
      */
     @PostMapping(value = "/delete", consumes = "application/json")
     @ApiResource(code = ApiResourceCodeConstants.NODE_ROUTE_DELETE)
+    @AdminLog(value = AdminLogCodeConstants.NODE_ROUTE_DELETE, messageParams = {"routerId"})
     public SecretPadResponse<Void> delete(@Valid @RequestBody RouterIdRequest request) {
         nodeRouterService.deleteNodeRouter(request.getRouterId());
         return SecretPadResponse.success();

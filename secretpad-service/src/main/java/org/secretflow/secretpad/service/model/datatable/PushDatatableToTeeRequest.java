@@ -59,4 +59,8 @@ public class PushDatatableToTeeRequest {
      */
     @Schema(description = "relative uri")
     private String relativeUri;
+
+
+    @Schema(description = "datatable name")
+    private String datatableName;
 }
