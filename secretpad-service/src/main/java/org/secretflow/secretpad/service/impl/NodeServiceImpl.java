@@ -482,6 +482,17 @@ public class NodeServiceImpl implements NodeService {
             }
         });
 
+        // Sort results by gmtCreate in descending order (newest first)
+        rangeVOList.sort((vo1, vo2) -> {
+            String gmtCreate1 = vo1.getNodeResultsVO().getGmtCreate();
+            String gmtCreate2 = vo2.getNodeResultsVO().getGmtCreate();
+            // Handle null cases
+            if (gmtCreate1 == null && gmtCreate2 == null) return 0;
+            if (gmtCreate1 == null) return 1;
+            if (gmtCreate2 == null) return -1;
+            // Compare timestamps in RFC3339 format
+            return gmtCreate2.compareTo(gmtCreate1);
+        });
 
         return AllNodeResultsListVO.builder()
                 .nodeAllResultsVOList(rangeVOList)
