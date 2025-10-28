@@ -121,6 +121,7 @@ public class ApprovalServiceImpl implements ApprovalService {
                 LOGGER.debug("Center node {} validation passed without database check", initiatorId);
             } else {
                 // For regular nodes, check database
+                LOGGER.info("Checking database for node: {}, OwnerId: {}", initiatorId, UserContext.getUser().getOwnerId());
                 NodeDO nodeDO = nodeRepository.findByNodeId(initiatorId);
                 if (ObjectUtils.isEmpty(nodeDO)) {
                     LOGGER.error("Cannot find node by nodeId {}.", initiatorId);
@@ -222,6 +223,10 @@ public class ApprovalServiceImpl implements ApprovalService {
                 // For center node, skip database validation
                 LOGGER.debug("Center node {} validation passed", initiatorId);
                 return;
+            }
+            if (!StringUtils.equals(UserContext.getUser().getOwnerId(), initiatorId)) {
+                LOGGER.error("Non-self-initiated vote is not allowed, nodeId={}, ownerId={}", initiatorId, UserContext.getUser().getOwnerId());
+                throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED);
             }
             // For regular nodes, check database
             NodeDO nodeDO = nodeRepository.findByNodeId(initiatorId);

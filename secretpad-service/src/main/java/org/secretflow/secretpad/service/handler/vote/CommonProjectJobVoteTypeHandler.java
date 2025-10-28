@@ -10,6 +10,7 @@ import org.secretflow.secretpad.common.util.Base64Utils;
 import org.secretflow.secretpad.common.util.DateTimes;
 import org.secretflow.secretpad.common.util.EncryptUtils;
 import org.secretflow.secretpad.common.util.JsonUtils;
+import org.secretflow.secretpad.common.errorcode.ProjectErrorCode;
 import org.secretflow.secretpad.manager.integration.node.NodeManager;
 import org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO;
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
@@ -18,6 +19,7 @@ import org.secretflow.secretpad.persistence.entity.NodeDO;
 import org.secretflow.secretpad.persistence.entity.PsiProjectJobDO;
 import org.secretflow.secretpad.persistence.entity.VoteInviteDO;
 import org.secretflow.secretpad.persistence.entity.VoteRequestDO;
+import org.secretflow.secretpad.persistence.entity.ProjectDO;
 import org.secretflow.secretpad.persistence.model.CommonJobStatusEnum;
 import org.secretflow.secretpad.persistence.model.ParticipantNodeInstVO;
 import org.secretflow.secretpad.persistence.repository.CommonProjectApprovalConfigRepository;
@@ -64,6 +66,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -141,6 +144,9 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         private String projectId;
         private String action;
     }
+
+    @Value("${secretpad.node-id:}")
+    private String localNodeId;
     
     /**
      * 通用任务拒绝处理方法
@@ -430,9 +436,12 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
             initiatorName = initiatorInst.getName();
         }
         
+        ProjectDO projectDO = projectRepository.findById(configDO.getProjectId()).orElseThrow(() -> SecretpadException.of(ProjectErrorCode.PROJECT_NOT_EXISTS, configDO.getProjectId()));
         CommonJobDetailsMessage detailsMessage = CommonJobDetailsMessage.builder()
                 .jobId(configDO.getJobId())
                 .projectId(configDO.getProjectId())
+                .projectName(projectDO.getName())
+                .projectType(projectDO.getProjectType())
                 .jobName(getJobName(configDO.getJobId(), configDO.getProjectId()))
                 .initiatorId(initiatorId)
                 .initiatorName(initiatorName)
@@ -464,8 +473,11 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         }
         CommonProjectApprovalConfigDO config = configOptional.get();
         JobTypeResolver.JobType jobType = jobTypeResolver.determineJobType(config.getJobId());
+        ProjectDO projectDO = projectRepository.findById(config.getProjectId()).orElseThrow(() -> SecretpadException.of(ProjectErrorCode.PROJECT_NOT_EXISTS, config.getProjectId()));
         return CommonJobListMessage.builder()
                 .projectId(config.getProjectId())
+                .projectName(projectDO.getName())
+                .projectType(projectDO.getProjectType())
                 .jobId(config.getJobId())
                 .jobType(jobType.name())
                 .build();
@@ -758,6 +770,10 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         
         try {
             // Validate vote configuration object
+            if (!nodeId.equals(localNodeId)) {
+                LOGGER.error("Non-self-initiated vote is not allowed, nodeId={}, localNodeId={}", nodeId, localNodeId);
+                throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED, "Non-self-initiated vote is not allowed, nodeId=" + nodeId + ", localNodeId=" + localNodeId);
+            }
             if (voteConfig == null) {
                 LOGGER.error("Vote configuration is null for nodeId: {}", nodeId);
                 throw SecretpadException.of(VoteErrorCode.VOTE_CONFIG_IS_NULL);
