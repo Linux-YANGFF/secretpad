@@ -84,4 +84,14 @@ public class CommonJobDetailsMessage extends MessageDetailVO {
      * 参与节点实例信息
      */
     private List<ParticipantNodeInstVO> participantNodeInstVOS;
+
+    /**
+     * 项目名称
+     */
+    private String projectName;
+
+    /**
+     * 项目类型
+     */
+    private String projectType;
 } 

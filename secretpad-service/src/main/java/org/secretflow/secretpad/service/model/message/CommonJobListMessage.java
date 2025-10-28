@@ -18,7 +18,17 @@ public class CommonJobListMessage extends AbstractVoteTypeMessage {
      * 项目ID
      */
     private String projectId;
-    
+
+    /**
+     * 项目名称
+     */
+    private String projectName;
+
+    /**
+     * 项目类型
+     */
+    private String projectType;
+
     /**
      * 任务ID
      */
