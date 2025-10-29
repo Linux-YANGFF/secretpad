@@ -29,6 +29,7 @@ import org.secretflow.secretpad.manager.integration.model.*;
 import org.secretflow.secretpad.manager.integration.node.AbstractNodeManager;
 import org.secretflow.secretpad.manager.integration.noderoute.AbstractNodeRouteManager;
 import org.secretflow.secretpad.persistence.entity.*;
+import org.secretflow.secretpad.persistence.model.ResultKind;
 import org.secretflow.secretpad.persistence.model.TeeJobKind;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.*;
@@ -477,8 +478,20 @@ public class NodeServiceImpl implements NodeService {
             if(domainData!=null){
                 vo.getNodeResultsVO().setRelativeUri(domainData.getRelativeUri());
                 vo.getNodeResultsVO().setDatasourceId(domainData.getDatasourceId());
-                vo.getNodeResultsVO().setDatatableType(domainData.getType());
-                vo.getNodeResultsVO().setDatasourceType(DataSourceTypeEnum.kuscia2platform(datasourceIdTypeMap.get(domainData.getDatasourceId())));
+                // Map domainData.type to ResultKind if possible; otherwise keep existing (from DTO)
+                String mappedKind = null;
+                if (domainData.getType() != null) {
+                    ResultKind rk = ResultKind.fromDatatable(domainData.getType());
+                    mappedKind = rk != null ? rk.getName() : null;
+                }
+                if (mappedKind != null) {
+                    vo.getNodeResultsVO().setDatatableType(mappedKind);
+                }
+                // Only override datasourceType when we have a valid mapping
+                String dsTypeRaw = datasourceIdTypeMap.get(domainData.getDatasourceId());
+                if (org.apache.commons.lang3.StringUtils.isNotBlank(dsTypeRaw)) {
+                    vo.getNodeResultsVO().setDatasourceType(DataSourceTypeEnum.kuscia2platform(dsTypeRaw));
+                }
             }
         });
 
