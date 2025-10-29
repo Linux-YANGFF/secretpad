@@ -502,7 +502,9 @@ public class NodeManager extends AbstractNodeManager {
         int totalNodeResultNums = nodeResultDTOS.size();
         LOGGER.info("After filter, total node result nums = {}, now try to sort with the time sorting rule = {}", totalNodeResultNums, param.getTimeSortingRule());
         nodeResultDTOS = new ArrayList<>(nodeResultDTOS);
-        sortNodeResults(nodeResultDTOS, param.getTimeSortingRule());
+        // Regardless of the provided sorting rule, always sort by time descending (newest first)
+        sortNodeResults(nodeResultDTOS, DESCENDING_SORT_RULE);
+
 
         return NodeResultListDTO.builder()
                 .nodeResultDTOList(nodeResultDTOS)

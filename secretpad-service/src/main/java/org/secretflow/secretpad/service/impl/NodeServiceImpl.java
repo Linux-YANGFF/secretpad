@@ -29,6 +29,7 @@ import org.secretflow.secretpad.manager.integration.model.*;
 import org.secretflow.secretpad.manager.integration.node.AbstractNodeManager;
 import org.secretflow.secretpad.manager.integration.noderoute.AbstractNodeRouteManager;
 import org.secretflow.secretpad.persistence.entity.*;
+import org.secretflow.secretpad.persistence.model.ResultKind;
 import org.secretflow.secretpad.persistence.model.TeeJobKind;
 import org.secretflow.secretpad.persistence.repository.*;
 import org.secretflow.secretpad.service.*;
@@ -477,11 +478,34 @@ public class NodeServiceImpl implements NodeService {
             if(domainData!=null){
                 vo.getNodeResultsVO().setRelativeUri(domainData.getRelativeUri());
                 vo.getNodeResultsVO().setDatasourceId(domainData.getDatasourceId());
-                vo.getNodeResultsVO().setDatatableType(domainData.getType());
-                vo.getNodeResultsVO().setDatasourceType(DataSourceTypeEnum.kuscia2platform(datasourceIdTypeMap.get(domainData.getDatasourceId())));
+                // Map domainData.type to ResultKind if possible; otherwise keep existing (from DTO)
+                String mappedKind = null;
+                if (domainData.getType() != null) {
+                    ResultKind rk = ResultKind.fromDatatable(domainData.getType());
+                    mappedKind = rk != null ? rk.getName() : null;
+                }
+                if (mappedKind != null) {
+                    vo.getNodeResultsVO().setDatatableType(mappedKind);
+                }
+                // Only override datasourceType when we have a valid mapping
+                String dsTypeRaw = datasourceIdTypeMap.get(domainData.getDatasourceId());
+                if (org.apache.commons.lang3.StringUtils.isNotBlank(dsTypeRaw)) {
+                    vo.getNodeResultsVO().setDatasourceType(DataSourceTypeEnum.kuscia2platform(dsTypeRaw));
+                }
             }
         });
 
+        // Sort results by gmtCreate in descending order (newest first)
+        rangeVOList.sort((vo1, vo2) -> {
+            String gmtCreate1 = vo1.getNodeResultsVO().getGmtCreate();
+            String gmtCreate2 = vo2.getNodeResultsVO().getGmtCreate();
+            // Handle null cases
+            if (gmtCreate1 == null && gmtCreate2 == null) return 0;
+            if (gmtCreate1 == null) return 1;
+            if (gmtCreate2 == null) return -1;
+            // Compare timestamps in RFC3339 format
+            return gmtCreate2.compareTo(gmtCreate1);
+        });
 
         return AllNodeResultsListVO.builder()
                 .nodeAllResultsVOList(rangeVOList)
