@@ -15,6 +15,7 @@
  */
 package org.secretflow.secretpad.web.init;
 
+import org.secretflow.secretpad.common.constant.role.RoleCodeConstants;
 import org.secretflow.secretpad.common.enums.UserOwnerTypeEnum;
 import org.secretflow.secretpad.common.util.FileUtils;
 import org.secretflow.secretpad.common.util.Sha256Utils;
@@ -87,6 +88,9 @@ public class DbDataInit implements CommandLineRunner {
                 .passwordHash(Sha256Utils.hash(password))
                 .ownerType(UserOwnerTypeEnum.fromString(platformType))
                 .ownerId(nodeId)
+                .roleCode(RoleCodeConstants.ADMIN)
+                .status(Boolean.TRUE)
+                .description("Administrator")
                 .instId("")
                 .build();
         Optional<AccountsDO> accountsDOOptional = userAccountsRepository.findByName(accountsDO.getName());

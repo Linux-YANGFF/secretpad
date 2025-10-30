@@ -237,6 +237,7 @@ public class EdgeRequestFilter implements Filter, Ordered {
             // Get user info
             String userId = null;
             try {
+                log.info("UserContext.getUserName() = {}", UserContext.getUserName());
                 if (UserContext.getUserName() != null) {
                     userId = UserContext.getUserName();
                 }

@@ -326,7 +326,6 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         this.psiProjectJobRepository = psiProjectJobRepository;
         this.nodeManager = nodeManager;
         this.projectJobLogService = projectJobLogService;
-
         this.fiProjectJobRepository = fiProjectJobRepository;
         this.fiJobExecutor = fiJobExecutor;
         this.jobTypeResolver = jobTypeResolver;
@@ -436,12 +435,19 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
             initiatorName = initiatorInst.getName();
         }
         
-        ProjectDO projectDO = projectRepository.findById(configDO.getProjectId()).orElseThrow(() -> SecretpadException.of(ProjectErrorCode.PROJECT_NOT_EXISTS, configDO.getProjectId()));
+        String projectName = "";
+        String projectType = "";
+        ProjectDO projectDO = projectRepository.findByIdIncludingDeleted(configDO.getProjectId());
+        if (projectDO != null) {
+            projectName = projectDO.getName();
+            projectType = projectDO.getProjectType();
+        }
+        
         CommonJobDetailsMessage detailsMessage = CommonJobDetailsMessage.builder()
                 .jobId(configDO.getJobId())
                 .projectId(configDO.getProjectId())
-                .projectName(projectDO.getName())
-                .projectType(projectDO.getProjectType())
+                .projectName(projectName)
+                .projectType(projectType)
                 .jobName(getJobName(configDO.getJobId(), configDO.getProjectId()))
                 .initiatorId(initiatorId)
                 .initiatorName(initiatorName)
@@ -473,11 +479,17 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         }
         CommonProjectApprovalConfigDO config = configOptional.get();
         JobTypeResolver.JobType jobType = jobTypeResolver.determineJobType(config.getJobId());
-        ProjectDO projectDO = projectRepository.findById(config.getProjectId()).orElseThrow(() -> SecretpadException.of(ProjectErrorCode.PROJECT_NOT_EXISTS, config.getProjectId()));
+        String projectName = "";
+        String projectType = "";
+        ProjectDO projectDO = projectRepository.findByIdIncludingDeleted(config.getProjectId());
+        if (projectDO != null) {
+            projectName = projectDO.getName();
+            projectType = projectDO.getProjectType();
+        }
         return CommonJobListMessage.builder()
                 .projectId(config.getProjectId())
-                .projectName(projectDO.getName())
-                .projectType(projectDO.getProjectType())
+                .projectName(projectName)
+                .projectType(projectType)
                 .jobId(config.getJobId())
                 .jobType(jobType.name())
                 .build();

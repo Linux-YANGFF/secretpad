@@ -205,6 +205,8 @@ public class TeeResourceInit implements CommandLineRunner {
                     .dstNodeId(dstNodeId)
                     .srcNetAddress(srcNetAddress)
                     .dstNetAddress(dstNetAddress)
+                    .isTransit(false)
+                    .transitNodeId(null)
                     .build();
             
             try {

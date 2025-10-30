@@ -632,7 +632,7 @@ public class UserServiceImpl implements UserService {
         
         if (hasInstitutionAdminPermission) {
             if (RoleCodeConstants.ADMIN.equals(roleCode) || RoleCodeConstants.INSTITUTION_ADMIN.equals(roleCode)) {
-                throw SecretpadException.of(AuthErrorCode.AUTH_FAILED, 
+                throw SecretpadException.of(UserErrorCode.USER_NO_PERMISSIONS, 
                     "系统管理员/机构管理员不能创建超级管理员或同等级管理员用户");
             }
             log.info("Institution/System admin creating user with role: {}", roleCode);
@@ -640,7 +640,7 @@ public class UserServiceImpl implements UserService {
         }
         
         if (!RoleCodeConstants.MODELING_ENGINEER.equals(roleCode)) {
-            throw SecretpadException.of(AuthErrorCode.AUTH_FAILED, 
+            throw SecretpadException.of(UserErrorCode.USER_NO_PERMISSIONS, 
                 "当前用户只能创建建模工程师用户");
         }
         log.info("Regular user creating modeling engineer with role: {}", roleCode);
@@ -668,7 +668,7 @@ public class UserServiceImpl implements UserService {
 
         if (currentUserRoles.contains(RoleCodeConstants.ADMIN)) {
             if (currentUserName.equals(targetUser.getName())) {
-                throw SecretpadException.of(AuthErrorCode.AUTH_FAILED, "不能删除自己的账户");
+                throw SecretpadException.of(UserErrorCode.USER_NO_PERMISSIONS, "不能删除自己的账户");
             }
             return;
         }
@@ -678,19 +678,19 @@ public class UserServiceImpl implements UserService {
         if (hasInstitutionAdminPermission) {
             if (RoleCodeConstants.ADMIN.equals(targetUser.getRoleCode()) || 
                 RoleCodeConstants.INSTITUTION_ADMIN.equals(targetUser.getRoleCode())) {
-                throw SecretpadException.of(AuthErrorCode.AUTH_FAILED, 
+                throw SecretpadException.of(UserErrorCode.USER_NO_PERMISSIONS, 
                     "系统管理员/机构管理员不能删除超级管理员或同等级管理员用户");
             }
             
             if (currentUserName.equals(targetUser.getName())) {
-                throw SecretpadException.of(AuthErrorCode.AUTH_FAILED, "不能删除自己的账户");
+                throw SecretpadException.of(UserErrorCode.USER_NO_PERMISSIONS, "不能删除自己的账户");
             }
             
             log.info("Institution/System admin deleting user: {}", targetUser.getName());
             return;
         }
         
-        throw SecretpadException.of(AuthErrorCode.AUTH_FAILED, "当前用户没有删除用户的权限");
+        throw SecretpadException.of(UserErrorCode.USER_NO_PERMISSIONS, "当前用户没有删除用户的权限");
     }
 
     @Override

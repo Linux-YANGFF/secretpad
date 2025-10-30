@@ -148,7 +148,7 @@ public class ProjectController {
     @Operation(summary = "添加机构到项目")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_ADD_INST)
-    @AdminLog(value = AdminLogCodeConstants.PROJECT_ADD_INST, messageParams = {"instId", "name"})
+    @AdminLog(value = AdminLogCodeConstants.PROJECT_ADD_INST, messageParams = {"name", "instId"})
     public SecretPadResponse<Object> addProjectInst(@Valid @RequestBody AddInstToProjectRequest request) {
         projectService.addInstToProject(request);
         return SecretPadResponse.success();

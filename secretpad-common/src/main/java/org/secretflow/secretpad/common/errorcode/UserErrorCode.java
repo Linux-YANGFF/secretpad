@@ -48,6 +48,8 @@ public enum UserErrorCode implements ErrorCode {
      * User delete failed
      */
     USER_DELETE_FAILED(202012005),
+
+    USER_NO_PERMISSIONS(202012006),
     ;
 
     private final int code;
