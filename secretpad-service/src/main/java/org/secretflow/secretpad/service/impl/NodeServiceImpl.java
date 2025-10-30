@@ -719,9 +719,9 @@ public class NodeServiceImpl implements NodeService {
         // Use custom repository for real-time pagination
         Pageable pageable = PageRequest.of(request.getPage() - 1, request.getSize());
         List<ProjectDO> projects = projectResultCustomRepository.findProjectsWithResults(
-                masterNodeId, request.getProjectName(), request.getProjectType(), pageable);
+            request.getNodeId(), request.getProjectName(), request.getProjectType(), pageable);
         Long totalCount = projectResultCustomRepository.countProjectsWithResults(
-                masterNodeId, request.getProjectName(), request.getProjectType());
+            request.getNodeId(), request.getProjectName(), request.getProjectType());
 
         List<ProjectResultVO> resultVOs = projects.stream()
                 .map(project -> {

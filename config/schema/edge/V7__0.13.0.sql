@@ -124,7 +124,6 @@ VALUES ('MENU', 'MENU_PSI', '隐私求交', 'MENU_PRIVACY_COMPUTING');
 INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name)
 VALUES ('MENU', 'MENU_DATA_SOURCE', '数据源管理');
 
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
 -- ========== Data Management Permission Reorganization ==========
 -- My Data APIs under MENU_MY_DATA
 UPDATE sys_resource SET parent_id = 'MENU_MY_DATA' 
@@ -243,6 +242,7 @@ INSERT OR IGNORE INTO sys_role_resource_rel VALUES(208,'DATA_ADMIN','MENU_HOME',
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(209,'DATA_ADMIN','NODE_GET','2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(210,'DATA_ADMIN','NODE_ROUTE_PAGE','2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(211,'DATA_ADMIN','MENU_DATA_SOURCE','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(212,'DATA_ADMIN','PRIVACY_COMPUTING_TASK_DETAIL','2024-03-22 08:07:37','2024-03-22 08:07:37');
 
 -- MODELING_ENGINEER 建模工程师权限配置 - 具备所有项目和job相关权限
 -- 基础权限

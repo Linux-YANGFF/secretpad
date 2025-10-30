@@ -56,4 +56,15 @@ public interface ProjectRepository extends BaseRepository<ProjectDO, String> {
     @Modifying
     @Transactional
     void deleteAllAuthentic();
+
+    /**
+     * Find project by id including soft deleted ones
+     * This method is specifically designed for scenarios where we need to display
+     * historical information even after project deletion, such as in message center
+     *
+     * @param projectId project id
+     * @return project info including soft deleted ones
+     */
+    @Query(nativeQuery = true, value = "select * from project where project_id = :projectId")
+    ProjectDO findByIdIncludingDeleted(@Param("projectId") String projectId);
 }

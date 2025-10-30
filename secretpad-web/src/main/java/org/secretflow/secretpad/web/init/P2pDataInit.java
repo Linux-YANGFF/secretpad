@@ -16,6 +16,7 @@
 package org.secretflow.secretpad.web.init;
 
 import org.secretflow.secretpad.common.constant.SystemConstants;
+import org.secretflow.secretpad.common.constant.role.RoleCodeConstants;
 import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
 import org.secretflow.secretpad.common.errorcode.AuthErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
@@ -117,6 +118,9 @@ public class P2pDataInit implements CommandLineRunner {
         String ownerId = nodeRepository.findByNodeId(nodeId).getInstId();
         accountsDO.setOwnerId(ownerId);
         accountsDO.setInstId(ownerId);
+        accountsDO.setRoleCode(RoleCodeConstants.ADMIN);
+        accountsDO.setStatus(Boolean.TRUE);
+        accountsDO.setDescription("Administrator");
         userAccountsRepository.save(accountsDO);
         p2pPaddingNodeService.supInstInfo(accountsDO);
         InstServiceImpl.INST_ID = accountsDO.getInstId();

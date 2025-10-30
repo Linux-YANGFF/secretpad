@@ -34,6 +34,9 @@ import lombok.ToString;
 @ToString
 public class ProjectResultPageRequest extends SecretPadPageRequest {
 
+    @Schema(description = "node id")
+    private String nodeId;
+
     /**
      * Project name for search
      */
