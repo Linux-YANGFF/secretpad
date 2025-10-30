@@ -249,14 +249,8 @@ data:
     - org.secretflow.secretpad.persistence.entity.ProjectScheduleDO
     - org.secretflow.secretpad.persistence.entity.ProjectScheduleJobDO
     - org.secretflow.secretpad.persistence.entity.ProjectScheduleTaskDO
-    - org.secretflow.secretpad.persistence.entity.PsiFeatureDatatableDO
-    - org.secretflow.secretpad.persistence.entity.PsiDatatableDO
-    - org.secretflow.secretpad.persistence.entity.CommonDatatableConfigDO
-    - org.secretflow.secretpad.persistence.entity.CommonFeatureDatatableConfigDO
     - org.secretflow.secretpad.persistence.entity.PsiProjectJobDO
     - org.secretflow.secretpad.persistence.entity.CommonProjectApprovalConfigDO
-    - org.secretflow.secretpad.persistence.entity.FiDatatableDO
-    - org.secretflow.secretpad.persistence.entity.FiFeatureDatatableDO
     - org.secretflow.secretpad.persistence.entity.FiProjectJobDO
     - org.secretflow.secretpad.persistence.entity.CommonProjectJobTaskLogDO
 

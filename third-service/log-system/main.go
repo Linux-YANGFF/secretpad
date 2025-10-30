@@ -130,7 +130,9 @@ func startGRPCServer() {
 	if envListenAddr := os.Getenv("LOG_SERVICE_PORT"); envListenAddr != "" { // Corrected variable name
 		listenAddr = fmt.Sprintf(":%s", envListenAddr)
 	}
-	server := grpc.NewServer()
+	server := grpc.NewServer(
+		grpc.ChainUnaryInterceptor(service.TenantUnaryServerInterceptor()),
+	)
 
 	// 注册GRPC服务
 	pb.RegisterLogServiceServer(server, logService)

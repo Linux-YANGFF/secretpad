@@ -237,6 +237,7 @@ func (s *LogService) flushSysLogs(logs []*pb.SysLog) {
 			ClientIp:    log.ClientIp,
 			RequestPath: log.RequestPath,
 			HostInfo:    log.HostInfo,
+			TenantID:    log.TenantId,
 		}
 
 		if log.TraceId != "" {
@@ -293,6 +294,7 @@ func (s *LogService) flushAdminLogs(logs []*pb.AdminLog) {
 			ClientIp:      log.ClientIp,
 			Module:        log.Module,
 			RequestPath:   log.RequestPath,
+			TenantID:      log.TenantId,
 		}
 
 		if log.RequestParams != "" {
@@ -329,6 +331,12 @@ func (s *LogService) WriteSysLog(ctx context.Context, req *pb.WriteSysLogRequest
 			ToGRPCError()
 	}
 
+	tenantID, err := resolveTenantID(ctx, req.Log.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	req.Log.TenantId = tenantID
+
 	if s.isRunning.Load() {
 		select {
 		case s.sysLogChan <- req.Log:
@@ -345,6 +353,11 @@ func (s *LogService) WriteSysLog(ctx context.Context, req *pb.WriteSysLogRequest
 }
 
 func (s *LogService) writeSysLogSync(ctx context.Context, log *pb.SysLog) (*pb.WriteSysLogResponse, error) {
+	tenantID, err := resolveTenantID(ctx, log.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	log.TenantId = tenantID
 	params := model.WriteSysLogParams{
 		Thread:      log.Thread,
 		Level:       log.Level,
@@ -357,6 +370,7 @@ func (s *LogService) writeSysLogSync(ctx context.Context, log *pb.SysLog) (*pb.W
 		ClientIp:    log.ClientIp,
 		RequestPath: log.RequestPath,
 		HostInfo:    log.HostInfo,
+		TenantID:    tenantID,
 	}
 
 	if log.TraceId != "" {
@@ -369,7 +383,7 @@ func (s *LogService) writeSysLogSync(ctx context.Context, log *pb.SysLog) (*pb.W
 		params.ResourceUsage = &log.ResourceUsage
 	}
 
-	err := utils.WithRetry(ctx, func() error {
+	err = utils.WithRetry(ctx, func() error {
 		return s.logModel.BatchWriteSysLogs(ctx, []model.WriteSysLogParams{params})
 	}, utils.WithMaxRetries(defaultRetries))
 
@@ -404,6 +418,12 @@ func (s *LogService) WriteAdminLog(ctx context.Context, req *pb.WriteAdminLogReq
 			ToGRPCError()
 	}
 
+	tenantID, err := resolveTenantID(ctx, req.Log.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	req.Log.TenantId = tenantID
+
 	if s.isRunning.Load() {
 		select {
 		case s.adminLogChan <- req.Log:
@@ -420,6 +440,11 @@ func (s *LogService) WriteAdminLog(ctx context.Context, req *pb.WriteAdminLogReq
 }
 
 func (s *LogService) writeAdminLogSync(ctx context.Context, log *pb.AdminLog) (*pb.WriteAdminLogResponse, error) {
+	tenantID, err := resolveTenantID(ctx, log.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	log.TenantId = tenantID
 	params := model.WriteAdminLogParams{
 		Thread:        log.Thread,
 		Level:         log.Level,
@@ -431,6 +456,7 @@ func (s *LogService) writeAdminLogSync(ctx context.Context, log *pb.AdminLog) (*
 		ClientIp:      log.ClientIp,
 		Module:        log.Module,
 		RequestPath:   log.RequestPath,
+		TenantID:      tenantID,
 	}
 
 	if log.RequestParams != "" {
@@ -443,7 +469,7 @@ func (s *LogService) writeAdminLogSync(ctx context.Context, log *pb.AdminLog) (*
 		params.SessionId = &log.SessionId
 	}
 
-	err := utils.WithRetry(ctx, func() error {
+	err = utils.WithRetry(ctx, func() error {
 		return s.logModel.BatchWriteAdminLogs(ctx, []model.WriteAdminLogParams{params})
 	}, utils.WithMaxRetries(defaultRetries))
 
@@ -470,6 +496,12 @@ func (s *LogService) QuerySysLogs(ctx context.Context, req *pb.QuerySysLogsReque
 		return nil, errcode.New(errcode.ErrInvalidParam).SetLanguage(lang).ToGRPCError()
 	}
 
+	tenantID, err := resolveTenantID(ctx, req.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	req.TenantId = tenantID
+
 	params := model.QuerySysLogParams{
 		Level:       req.Level,
 		Thread:      req.Thread,
@@ -486,6 +518,7 @@ func (s *LogService) QuerySysLogs(ctx context.Context, req *pb.QuerySysLogsReque
 		ServiceName: req.ServiceName,
 		HostInfo:    req.HostInfo,
 		TraceId:     req.TraceId,
+		TenantID:    tenantID,
 	}
 
 	if params.Page <= 0 {
@@ -560,6 +593,7 @@ func (s *LogService) QuerySysLogs(ctx context.Context, req *pb.QuerySysLogsReque
 		if log.ResourceUsage.Valid {
 			sysLog.ResourceUsage = log.ResourceUsage.String
 		}
+		sysLog.TenantId = log.TenantId
 
 		response.Logs = append(response.Logs, sysLog)
 	}
@@ -573,6 +607,12 @@ func (s *LogService) QueryAdminLogs(ctx context.Context, req *pb.QueryAdminLogsR
 		lang := getLanguageFromContext(ctx)
 		return nil, errcode.New(errcode.ErrInvalidParam).SetLanguage(lang).ToGRPCError()
 	}
+
+	tenantID, err := resolveTenantID(ctx, req.GetTenantId())
+	if err != nil {
+		return nil, err
+	}
+	req.TenantId = tenantID
 
 	params := model.QueryAdminLogParams{
 		Level:         req.Level,
@@ -589,6 +629,7 @@ func (s *LogService) QueryAdminLogs(ctx context.Context, req *pb.QueryAdminLogsR
 		Module:        req.Module,
 		RequestPath:   req.RequestPath,
 		SessionId:     req.SessionId,
+		TenantID:      tenantID,
 	}
 
 	if params.Page <= 0 {
@@ -653,6 +694,7 @@ func (s *LogService) QueryAdminLogs(ctx context.Context, req *pb.QueryAdminLogsR
 		if log.SessionId.Valid {
 			adminLog.SessionId = log.SessionId.String
 		}
+		adminLog.TenantId = log.TenantId
 
 		response.Logs = append(response.Logs, adminLog)
 	}

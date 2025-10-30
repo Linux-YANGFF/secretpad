@@ -22,12 +22,23 @@ import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.util.CollectionUtils;
 
+import io.grpc.CallOptions;
+import io.grpc.Channel;
+import io.grpc.ClientCall;
+import io.grpc.ClientInterceptor;
+import io.grpc.ForwardingClientCall;
+import io.grpc.Metadata;
+import io.grpc.MethodDescriptor;
+import io.grpc.stub.MetadataUtils;
+
 @Service
 public class LogServiceImpl implements LogService {
     @Value("${secretpad.node-id:}")
     private String localNodeId;
 
     private static final Logger logger = LoggerFactory.getLogger(LogServiceImpl.class);
+    private static final Metadata.Key<String> TENANT_HEADER_KEY = Metadata.Key.of("x-tenant-id", Metadata.ASCII_STRING_MARSHALLER);
+    private static final String DEFAULT_TENANT_ID = "default";
 
     public static Logger getLogger() {
         return logger;
@@ -42,12 +53,14 @@ public class LogServiceImpl implements LogService {
     @Override
     public QueryAdminLogsResponse queryAdminLogs(final QueryAdminLogsRequest request) {
         return goApiClient.callGrpc(GoServiceEnum.LOG_SERVICE, channel -> {
-            final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel);
+            final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel)
+                    .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(buildTenantMetadata()));
 
             final org.secretflow.v1alpha1.log.QueryAdminLogsRequest.Builder grpcRequestBuilder =
                     org.secretflow.v1alpha1.log.QueryAdminLogsRequest.newBuilder()
                     .setPage(request.getPage())
                     .setPageSize(request.getPageSize());
+            grpcRequestBuilder.setTenantId(getEffectiveTenantId());
             if (request.getLevel() != null) grpcRequestBuilder.setLevel(request.getLevel());
             if (request.getThread() != null) grpcRequestBuilder.setThread(request.getThread());
             if (request.getLogger() != null) grpcRequestBuilder.setLogger(request.getLogger());
@@ -114,12 +127,14 @@ public class LogServiceImpl implements LogService {
     @Override
     public QuerySysLogsResponse querySysLogs(final QuerySysLogsRequest request) {
         return goApiClient.callGrpc(GoServiceEnum.LOG_SERVICE, channel -> {
-            final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel);
+            final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel)
+                    .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(buildTenantMetadata()));
 
             final org.secretflow.v1alpha1.log.QuerySysLogsRequest.Builder grpcRequestBuilder =
                     org.secretflow.v1alpha1.log.QuerySysLogsRequest.newBuilder()
                     .setPage(request.getPage())
                     .setPageSize(request.getPageSize());
+            grpcRequestBuilder.setTenantId(getEffectiveTenantId());
             if (request.getLevel() != null) grpcRequestBuilder.setLevel(request.getLevel());
             if (request.getThread() != null) grpcRequestBuilder.setThread(request.getThread());
             if (request.getLogger() != null) grpcRequestBuilder.setLogger(request.getLogger());
@@ -179,13 +194,15 @@ public class LogServiceImpl implements LogService {
                 .build();
         }
         return goApiClient.callGrpc(GoServiceEnum.LOG_SERVICE, channel -> {
-            final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel);
+            final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel)
+                    .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(buildTenantMetadata()));
             
             // 从批量请求中获取第一个日志条目进行处理
             WriteAdminLogRequest.AdminLogEntry entry = request.getLogEntries().get(0);
             
             // 创建单条日志请求
             org.secretflow.v1alpha1.log.AdminLog.Builder logBuilder = org.secretflow.v1alpha1.log.AdminLog.newBuilder();
+            logBuilder.setTenantId(getEffectiveTenantId());
             
             // 标准化日志级别
             String level = normalizeLogLevel(entry.getLevel());
@@ -272,13 +289,15 @@ public class LogServiceImpl implements LogService {
                 .build();
         }
         return goApiClient.callGrpc(GoServiceEnum.LOG_SERVICE, channel -> {
-            final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel);
+            final LogServiceGrpc.LogServiceBlockingStub stub = LogServiceGrpc.newBlockingStub(channel)
+                    .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(buildTenantMetadata()));
             
             // 从批量请求中获取第一个日志条目进行处理
             WriteSysLogRequest.SysLogEntry entry = request.getLogEntries().get(0);
             
             // 创建单条日志对象
             org.secretflow.v1alpha1.log.SysLog.Builder logBuilder = org.secretflow.v1alpha1.log.SysLog.newBuilder();
+            logBuilder.setTenantId(getEffectiveTenantId());
             
             // 标准化日志级别
             String level = normalizeLogLevel(entry.getLevel());
@@ -362,5 +381,18 @@ public class LogServiceImpl implements LogService {
 
     public GoApiClient getGoApiClient() {
         return goApiClient;
+    }
+
+    private Metadata buildTenantMetadata() {
+        Metadata metadata = new Metadata();
+        metadata.put(TENANT_HEADER_KEY, getEffectiveTenantId());
+        return metadata;
+    }
+
+    private String getEffectiveTenantId() {
+        if (localNodeId != null && !localNodeId.isEmpty()) {
+            return localNodeId;
+        }
+        return DEFAULT_TENANT_ID;
     }
 }

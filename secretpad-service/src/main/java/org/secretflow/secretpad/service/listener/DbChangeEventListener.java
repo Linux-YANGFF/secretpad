@@ -77,7 +77,6 @@ public class DbChangeEventListener {
             }
             ((ProjectFeatureTableDO) r).setFeatureTable(featureTableDOOptional.get());
         }
-        // Removed PsiFeatureDatatableDO handling as this entity has been deprecated
         if (event.getSource() instanceof NodeDO) {
             log.debug("*** get data sync , filter {} will be send", SseSession.sessionMap.keySet());
             SseSession.sendAll(SyncDataDTO.builder()

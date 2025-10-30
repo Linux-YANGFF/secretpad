@@ -781,11 +781,6 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
         LOGGER.info("Starting job approval pre-check validation: nodeId={}", nodeId);
         
         try {
-            // Validate vote configuration object
-            if (!nodeId.equals(localNodeId)) {
-                LOGGER.error("Non-self-initiated vote is not allowed, nodeId={}, localNodeId={}", nodeId, localNodeId);
-                throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED, "Non-self-initiated vote is not allowed, nodeId=" + nodeId + ", localNodeId=" + localNodeId);
-            }
             if (voteConfig == null) {
                 LOGGER.error("Vote configuration is null for nodeId: {}", nodeId);
                 throw SecretpadException.of(VoteErrorCode.VOTE_CONFIG_IS_NULL);
