@@ -658,6 +658,10 @@ public class MessageServiceImpl implements MessageService {
             CommonJobListMessage commonJobMessage = (CommonJobListMessage) voteTypeMessage;
             isJobExists = checkJobExists(commonJobMessage.getJobId());
         }
+
+        if (initiator.equals("kuscia-system")) {
+            initiatorNodeName = centerNodeService.getCenterNodeName();
+        }
         
         return MessageVO.builder()
                 .createTime(DateTimes.toRfc3339(inviteDO.getGmtCreate()))

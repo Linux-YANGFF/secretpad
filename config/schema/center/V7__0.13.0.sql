@@ -18,113 +18,80 @@ ALTER TABLE node_route_approval_config ADD COLUMN is_transit boolean default fal
 ALTER TABLE node_route_approval_config ADD COLUMN transit_node_id VARCHAR(256) DEFAULT NULL;
 
 -- Insert API permissions
-INSERT OR IGNORE INTO sys_resource VALUES(80,'API','PSI_JOB_CREATE','PSI_JOB_CREATE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(81,'API','PSI_JOB_START','PSI_JOB_START',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(82,'API','PSI_JOB_LIST','PSI_JOB_LIST',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(83,'API','PSI_DATATABLE_LIST','PSI_DATATABLE_LIST',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(84,'API','PSI_JOB_STATUS','PSI_JOB_STATUS',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(85,'API','PSI_JOB_CANCEL','PSI_JOB_CANCEL',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(86,'API','PSI_JOB_STOP','PSI_JOB_STOP',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(87,'API','PSI_JOB_RESTART','PSI_JOB_RESTART',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(88,'API','PSI_JOB_DELETE','PSI_JOB_DELETE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(89,'API','PSI_DOWNLOAD_RESULT','PSI_DOWNLOAD_RESULT',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(90,'API','PSI_JOB_LOGS','PSI_JOB_LOGS',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(91,'API','FI_DATATABLE_GRANT','FI_DATATABLE_GRANT',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(92,'API','FI_DATATABLE_DELETE','FI_DATATABLE_DELETE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(93,'API','FI_DATATABLE_CONFIG_UPDATE','FI_DATATABLE_CONFIG_UPDATE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(94,'API','FI_DATATABLE_LIST','FI_DATATABLE_LIST',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(95,'API','FI_DATATABLE_GRANTED_LIST','FI_DATATABLE_GRANTED_LIST',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(96,'API','FI_JOB_CREATE','FI_JOB_CREATE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(97,'API','FI_JOB_LIST','FI_JOB_LIST',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(98,'API','FI_JOB_STATUS','FI_JOB_STATUS',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(99,'API','FI_JOB_DELETE','FI_JOB_DELETE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(100,'API','FI_JOB_CANCEL','FI_JOB_CANCEL',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(101,'API','FI_JOB_DETAIL_LOGS','FI_JOB_DETAIL_LOGS',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(102,'API','PSI_JOB_DETAIL_LOGS','PSI_JOB_DETAIL_LOGS',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(103,'API','FI_JOB_LOGS','FI_JOB_LOGS',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(104,'API','ALL_INTERFACE_RESOURCE_INSTITUTION','ALL_INTERFACE_RESOURCE_INSTITUTION',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(105,'API','USER_DELETE','USER_DELETE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(106,'API','MODEL_SERVING_DETAIL','MODEL_SERVING_DETAIL',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(107,'API','MODEL_SERVING_DELETE','MODEL_SERVING_DELETE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(108,'API','MESSAGE_JOB_DETAIL','MESSAGE_JOB_DETAIL',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(109,'API','MESSAGE_PENDING','MESSAGE_PENDING',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(110,'API','MESSAGE_REPLY','MESSAGE_REPLY',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(111,'API','MESSAGE_DETAIL','MESSAGE_DETAIL',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(112,'API','MESSAGE_LIST','MESSAGE_LIST',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(113,'API','USER_LIST','USER_LIST',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(114,'API','LOG_SYSTEM','LOG_SYSTEM',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(115,'API','LOG_ADMIN','LOG_ADMIN',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(116,'API','PRIVACY_COMPUTING_TASK_LIST','PRIVACY_COMPUTING_TASK_LIST',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(117,'API','PRIVACY_COMPUTING_TASK_DETAIL','PRIVACY_COMPUTING_TASK_DETAIL',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(118,'API','APPROVAL_CREATE','APPROVAL_CREATE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(119,'API','APPROVAL_STATUS','APPROVAL_STATUS',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(120,'API','DATA_SOURCE_CREATE','DATA_SOURCE_CREATE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(121,'API','DATA_SOURCE_DELETE','DATA_SOURCE_DELETE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(122,'API','DATA_SOURCE_LIST','DATA_SOURCE_LIST',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(123,'API','DATA_SOURCE_DETAIL','DATA_SOURCE_DETAIL',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(124,'API','DATA_SOURCE_NODES','DATA_SOURCE_NODES',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(125,'API','NODE_RESULT_DELETE','NODE_RESULT_DELETE',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(126,'API','FI_JOB_RERUN','FI_JOB_RERUN',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(127,'API','FI_JOB_STOP','FI_JOB_STOP',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(128,'API','FI_JOB_RESTART','FI_JOB_RESTART',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(129,'API','PSI_JOB_RERUN','PSI_JOB_RERUN',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(130,'API','MODEL_SERVING_DISCARD','MODEL_SERVING_DISCARD',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_resource VALUES(131,'API','SYSTEM_METRICS_HISTORY','SYSTEM_METRICS_HISTORY',0,'2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_CREATE','PSI_JOB_CREATE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_START','PSI_JOB_START');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_LIST','PSI_JOB_LIST');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_DATATABLE_LIST','PSI_DATATABLE_LIST');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_STATUS','PSI_JOB_STATUS');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_CANCEL','PSI_JOB_CANCEL');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_STOP','PSI_JOB_STOP');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_RESTART','PSI_JOB_RESTART');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_DELETE','PSI_JOB_DELETE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_DOWNLOAD_RESULT','PSI_DOWNLOAD_RESULT');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_LOGS','PSI_JOB_LOGS');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_DATATABLE_GRANT','FI_DATATABLE_GRANT');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_DATATABLE_DELETE','FI_DATATABLE_DELETE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_DATATABLE_CONFIG_UPDATE','FI_DATATABLE_CONFIG_UPDATE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_DATATABLE_LIST','FI_DATATABLE_LIST');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_DATATABLE_GRANTED_LIST','FI_DATATABLE_GRANTED_LIST');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_JOB_CREATE','FI_JOB_CREATE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_JOB_LIST','FI_JOB_LIST');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_JOB_STATUS','FI_JOB_STATUS');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_JOB_DELETE','FI_JOB_DELETE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_JOB_CANCEL','FI_JOB_CANCEL');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_JOB_DETAIL_LOGS','FI_JOB_DETAIL_LOGS');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_DETAIL_LOGS','PSI_JOB_DETAIL_LOGS');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_JOB_LOGS','FI_JOB_LOGS');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','ALL_INTERFACE_RESOURCE_INSTITUTION','ALL_INTERFACE_RESOURCE_INSTITUTION');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','USER_DELETE','USER_DELETE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_SERVING_DETAIL','MODEL_SERVING_DETAIL');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_SERVING_DELETE','MODEL_SERVING_DELETE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MESSAGE_JOB_DETAIL','MESSAGE_JOB_DETAIL');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MESSAGE_PENDING','MESSAGE_PENDING');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MESSAGE_REPLY','MESSAGE_REPLY');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MESSAGE_DETAIL','MESSAGE_DETAIL');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MESSAGE_LIST','MESSAGE_LIST');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','USER_LIST','USER_LIST');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','LOG_SYSTEM','LOG_SYSTEM');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','LOG_ADMIN','LOG_ADMIN');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PRIVACY_COMPUTING_TASK_LIST','PRIVACY_COMPUTING_TASK_LIST');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PRIVACY_COMPUTING_TASK_DETAIL','PRIVACY_COMPUTING_TASK_DETAIL');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','APPROVAL_CREATE','APPROVAL_CREATE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','APPROVAL_STATUS','APPROVAL_STATUS');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','DATA_SOURCE_CREATE','DATA_SOURCE_CREATE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','DATA_SOURCE_DELETE','DATA_SOURCE_DELETE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','DATA_SOURCE_LIST','DATA_SOURCE_LIST');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','DATA_SOURCE_DETAIL','DATA_SOURCE_DETAIL');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','DATA_SOURCE_NODES','DATA_SOURCE_NODES');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','NODE_RESULT_DELETE','NODE_RESULT_DELETE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_JOB_RERUN','FI_JOB_RERUN');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_JOB_STOP','FI_JOB_STOP');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','FI_JOB_RESTART','FI_JOB_RESTART');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_RERUN','PSI_JOB_RERUN');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_SERVING_DISCARD','MODEL_SERVING_DISCARD');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','SYSTEM_METRICS_HISTORY','SYSTEM_METRICS_HISTORY');
 
 -- Add hierarchy support to sys_resource table
 ALTER TABLE sys_resource ADD COLUMN parent_id VARCHAR(64) DEFAULT NULL;
-
--- Create index for parent_id
 CREATE INDEX IF NOT EXISTS idx_sys_resource_parent_id ON sys_resource(parent_id);
 
 -- Insert first level menu permissions
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name)
-VALUES ('MENU', 'MENU_HOME', '首页');
+INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name) VALUES ('MENU', 'MENU_HOME', '首页');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES ('MENU', 'MENU_DATA_MANAGEMENT', '数据管理');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES ('MENU', 'MENU_PROJECT_CENTER', '项目中心');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES ('MENU', 'MENU_COOPERATION_NODE', '合作节点');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES ('MENU', 'MENU_MESSAGE_CENTER', '消息中心');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES ('MENU', 'MENU_RESULT_MANAGER', '结果管理');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES ('MENU', 'MENU_LOG_CENTER', '日志中心');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES ('MENU', 'MENU_USER_MANAGEMENT', '用户管理');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES ('MENU', 'MENU_DATA_SOURCE', '数据源管理');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name, parent_id) VALUES ('MENU', 'MENU_MY_DATA', '我的数据', 'MENU_DATA_MANAGEMENT');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name, parent_id) VALUES ('MENU', 'MENU_EXTERNAL_DATA', '外部数据', 'MENU_DATA_MANAGEMENT');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name, parent_id) VALUES ('MENU', 'MENU_FEDERATED_MODELING', '联合建模', 'MENU_PROJECT_CENTER');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name, parent_id) VALUES ('MENU', 'MENU_PRIVACY_COMPUTING', '隐私计算专有项目', 'MENU_PROJECT_CENTER');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name, parent_id) VALUES ('MENU', 'MENU_FEDERATED_PREDICTION', '联合预测', 'MENU_PRIVACY_COMPUTING');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name, parent_id) VALUES ('MENU', 'MENU_PSI', '隐私求交', 'MENU_PRIVACY_COMPUTING');
 
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name)
-VALUES ('MENU', 'MENU_DATA_MANAGEMENT', '数据管理');
-
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name)
-VALUES ('MENU', 'MENU_PROJECT_CENTER', '项目中心');
-
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name)
-VALUES ('MENU', 'MENU_COOPERATION_NODE', '合作节点');
-
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name)
-VALUES ('MENU', 'MENU_MESSAGE_CENTER', '消息中心');
-
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name)
-VALUES ('MENU', 'MENU_RESULT_MANAGER', '结果管理');
-
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name)
-VALUES ('MENU', 'MENU_LOG_CENTER', '日志中心');
-
-INSERT INTO sys_resource (resource_type, resource_code, resource_name) 
-VALUES ('MENU', 'MENU_USER_MANAGEMENT', '用户管理');
-
--- Insert second level menu permissions
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
-VALUES ('MENU', 'MENU_MY_DATA', '我的数据', 'MENU_DATA_MANAGEMENT');
-
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
-VALUES ('MENU', 'MENU_EXTERNAL_DATA', '外部数据', 'MENU_DATA_MANAGEMENT');
-
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
-VALUES ('MENU', 'MENU_FEDERATED_MODELING', '联合建模', 'MENU_PROJECT_CENTER');
-
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
-VALUES ('MENU', 'MENU_PRIVACY_COMPUTING', '隐私计算专有项目', 'MENU_PROJECT_CENTER');
-
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
-VALUES ('MENU', 'MENU_FEDERATED_PREDICTION', '联合预测', 'MENU_PRIVACY_COMPUTING');
-
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name, parent_id)
-VALUES ('MENU', 'MENU_PSI', '隐私求交', 'MENU_PRIVACY_COMPUTING');
-
-INSERT OR IGNORE INTO sys_resource(resource_type, resource_code, resource_name)
-VALUES ('MENU', 'MENU_DATA_SOURCE', '数据源管理');
-
--- ========== Data Management Permission Reorganization ==========
 -- My Data APIs under MENU_MY_DATA
 UPDATE sys_resource SET parent_id = 'MENU_MY_DATA' 
 WHERE resource_code IN (
@@ -139,7 +106,6 @@ WHERE resource_code IN (
 UPDATE sys_resource SET parent_id = 'MENU_EXTERNAL_DATA' 
 WHERE resource_code IN ('DATATABLE_GRANTED_LIST', 'FI_DATATABLE_GRANTED_LIST');
 
--- ========== Cooperation Node Permission Reorganization ==========
 -- Node Management and Node Route APIs under MENU_COOPERATION_NODE
 UPDATE sys_resource SET parent_id = 'MENU_COOPERATION_NODE' 
 WHERE resource_code IN (
@@ -150,7 +116,6 @@ WHERE resource_code IN (
     'NODE_ROUTE_LIST_NODE', 'NODE_ROUTE_REFRESH', 'NODE_ROUTE_DELETE'
 );
 
--- ========== Project Center Permission Reorganization ==========
 -- Federated Modeling APIs under MENU_FEDERATED_MODELING
 UPDATE sys_resource SET parent_id = 'MENU_FEDERATED_MODELING' 
 WHERE resource_code IN (
@@ -164,7 +129,7 @@ WHERE resource_code IN (
     'PRJ_JOB_LIST', 'PRJ_JOB_GET', 'PRJ_JOB_STOP', 'PRJ_TASK_LOGS', 'PRJ_TASK_OUTPUT',
     'SCHEDULED_ID', 'SCHEDULED_CREATE', 'SCHEDULED_PAGE', 'SCHEDULED_OFFLINE',
     'SERV_CREATE', 'SERV_DELETE', 'MODEL_SERVING_DETAIL', 'MODEL_SERVING_DELETE',
-    'MODEL_SERVING_DISCARD'
+    'MODEL_SERVING_DISCARD', 'GRAPH_NODE_OUTPUT'
 );
 
 UPDATE sys_resource SET parent_id = 'MENU_RESULT_MANAGER' 
@@ -188,7 +153,6 @@ WHERE resource_code IN (
     'FI_JOB_CANCEL', 'FI_JOB_LOGS', 'FI_JOB_DETAIL_LOGS', 'FI_JOB_RESTART', 'FI_JOB_RERUN', 'FI_JOB_STOP'
 );
 
--- ========== User Management Permission Reorganization ==========
 -- User Management APIs under MENU_USER_MANAGEMENT
 UPDATE sys_resource SET parent_id = 'MENU_USER_MANAGEMENT' 
 WHERE resource_code IN (
@@ -198,7 +162,6 @@ WHERE resource_code IN (
     'REMOTE_USER_RESET_PWD', 'REMOTE_USER_CREATE', 'REMOTE_USER_LIST_BY_NODE'
 );
 
--- ========== Message Center Permission Reorganization ==========
 -- Message Center APIs under MENU_MESSAGE_CENTER
 UPDATE sys_resource SET parent_id = 'MENU_MESSAGE_CENTER' 
 WHERE resource_code IN (
@@ -206,7 +169,6 @@ WHERE resource_code IN (
     'APPROVAL_CREATE', 'APPROVAL_STATUS'
 );
 
--- ========== Home Menu Permission Reorganization ==========
 -- Basic and System APIs under MENU_HOME
 UPDATE sys_resource SET parent_id = 'MENU_HOME' 
 WHERE resource_code IN (
@@ -224,7 +186,6 @@ WHERE resource_code IN (
     'PRIVACY_COMPUTING_TASK_LIST', 'PRIVACY_COMPUTING_TASK_DETAIL'
 );
 
--- 数据源管理 APIs under MENU_DATA_SOURCE
 UPDATE sys_resource SET parent_id = 'MENU_DATA_SOURCE' 
 WHERE resource_code IN (
     'DATA_SOURCE_CREATE', 'DATA_SOURCE_DELETE', 'DATA_SOURCE_LIST', 'DATA_SOURCE_DETAIL', 'DATA_SOURCE_NODES'
@@ -253,15 +214,16 @@ INSERT OR IGNORE INTO sys_role_resource_rel VALUES(404,'MODELING_ENGINEER','USER
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(405,'MODELING_ENGINEER','MENU_DATA_MANAGEMENT','2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(406,'MODELING_ENGINEER','MENU_PROJECT_CENTER','2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(407,'MODELING_ENGINEER','MESSAGE_PENDING','2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_role_resource_rel VALUES(407,'MODELING_ENGINEER','MENU_RESULT_MANAGER','2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_role_resource_rel VALUES(408,'MODELING_ENGINEER','NODE_GET','2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_role_resource_rel VALUES(409,'MODELING_ENGINEER','MENU_MESSAGE_CENTER','2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_role_resource_rel VALUES(410,'MODELING_ENGINEER','APPROVAL_CREATE','2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_role_resource_rel VALUES(411,'MODELING_ENGINEER','MENU_PRIVACY_COMPUTING','2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_role_resource_rel VALUES(412,'MODELING_ENGINEER','PRIVACY_COMPUTING_TASK_LIST','2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_role_resource_rel VALUES(413,'MODELING_ENGINEER','PRIVACY_COMPUTING_TASK_DETAIL','2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_role_resource_rel VALUES(414,'MODELING_ENGINEER','NODE_ROUTE_PAGE','2024-03-22 08:07:37','2024-03-22 08:07:37');
-INSERT OR IGNORE INTO sys_role_resource_rel VALUES(415,'MODELING_ENGINEER','MENU_DATA_SOURCE','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(408,'MODELING_ENGINEER','MENU_RESULT_MANAGER','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(409,'MODELING_ENGINEER','NODE_GET','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(410,'MODELING_ENGINEER','MENU_MESSAGE_CENTER','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(411,'MODELING_ENGINEER','APPROVAL_CREATE','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(412,'MODELING_ENGINEER','MENU_PRIVACY_COMPUTING','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(413,'MODELING_ENGINEER','PRIVACY_COMPUTING_TASK_LIST','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(414,'MODELING_ENGINEER','PRIVACY_COMPUTING_TASK_DETAIL','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(415,'MODELING_ENGINEER','NODE_ROUTE_PAGE','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(416,'MODELING_ENGINEER','MENU_DATA_SOURCE','2024-03-22 08:07:37','2024-03-22 08:07:37');
+
 
 -- INSTITUTION_ADMIN 机构管理员权限配置 - 拥有除创建删除同等级管理员外的所有权限
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(800,'INSTITUTION_ADMIN','ALL_INTERFACE_RESOURCE_INSTITUTION','2024-03-22 08:07:37','2024-03-22 08:07:37');
