@@ -247,8 +247,6 @@ public class JpaSyncDataService {
                             }
                             ((ProjectFeatureTableDO) r).setFeatureTable(featureTableDOOptional.get());
                         }
-                        // Removed deprecated feature datatable handling for PsiFeatureDatatableDO and FiFeatureDatatableDO
-                        // as these entities have been removed from the system
                         if (SseSendFlag(r, nodeId)) {
                             log.info("here nodeId is {}, action is {}", nodeId, DbChangeAction.CREATE.val);
                             SseSession.send(nodeId, SyncDataDTO.builder()

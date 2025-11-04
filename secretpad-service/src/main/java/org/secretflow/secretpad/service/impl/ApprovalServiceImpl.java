@@ -224,10 +224,6 @@ public class ApprovalServiceImpl implements ApprovalService {
                 LOGGER.debug("Center node {} validation passed", initiatorId);
                 return;
             }
-            if (!StringUtils.equals(UserContext.getUser().getOwnerId(), initiatorId)) {
-                LOGGER.error("Non-self-initiated vote is not allowed, nodeId={}, ownerId={}", initiatorId, UserContext.getUser().getOwnerId());
-                throw SecretpadException.of(VoteErrorCode.VOTE_CHECK_FAILED);
-            }
             // For regular nodes, check database
             NodeDO nodeDO = nodeRepository.findByNodeId(initiatorId);
             if (ObjectUtils.isEmpty(nodeDO)) {

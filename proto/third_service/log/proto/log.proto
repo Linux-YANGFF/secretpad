@@ -40,6 +40,7 @@ message AdminLog {
   string session_id = 13; // 会话 ID
   int64 timestamp = 14; // Unix毫秒时间戳
   int64 id = 15; // 日志唯一标识
+  string tenant_id = 16; // 平台/租户标识
 }
 
 // 写管理日志请求
@@ -69,6 +70,7 @@ message QueryAdminLogsRequest {
   string module = 12;
   string request_path = 13;
   string session_id = 14;
+  string tenant_id = 15; // 租户过滤条件
 }
 
 // 查询管理日志响应
@@ -97,6 +99,7 @@ message SysLog {
   string resource_usage = 14; // 资源消耗 (JSON)
   int64 timestamp = 15; // Unix毫秒时间戳
   int64 id = 16; // 日志唯一标识
+  string tenant_id = 17; // 平台/租户标识
 }
 
 // 写系统日志请求
@@ -127,6 +130,7 @@ message QuerySysLogsRequest {
   string service_name = 13;
   string host_info = 14;
   string trace_id = 15;
+  string tenant_id = 16; // 租户过滤条件
 }
 
 // 查询系统日志响应

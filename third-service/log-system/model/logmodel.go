@@ -20,7 +20,7 @@ const (
 		SELECT 
 			id, log_time, thread, level, logger, message, userId, 
 			event_type, error_code, service_name, trace_id,
-			client_ip, request_path, stack_trace, host_info, resource_usage
+			client_ip, request_path, stack_trace, host_info, resource_usage, tenant_id
 		FROM syslog %s
 		WHERE %s
 		ORDER BY log_time DESC
@@ -29,7 +29,7 @@ const (
 		SELECT 
 			id, log_time, thread, level, logger, message, userId, 
 			operation_type, result_status, client_ip, module, request_path,
-			request_params, response_data, session_id
+			request_params, response_data, session_id, tenant_id
 		FROM adminlog %s
 		WHERE %s
 		ORDER BY log_time DESC
@@ -43,6 +43,7 @@ const (
 	defaultPageSize = 20
 	maxPageSize     = 1000
 	partitionPrefix = "p"
+	defaultTenantID = "default"
 )
 
 // LogModel 封装所有日志相关数据库操作
@@ -77,6 +78,7 @@ type SysLogEntry struct {
 	StackTrace    sql.NullString `db:"stack_trace"`    // 堆栈信息
 	HostInfo      sql.NullString `db:"host_info"`      // 主机信息
 	ResourceUsage sql.NullString `db:"resource_usage"` // 资源使用情况
+	TenantId      string         `db:"tenant_id"`      // 租户标识
 }
 
 // WriteSysLogParams 系统日志写入参数
@@ -95,6 +97,7 @@ type WriteSysLogParams struct {
 	StackTrace    *string // 堆栈信息，可选
 	HostInfo      string  // 主机信息
 	ResourceUsage *string // 资源使用情况，可选
+	TenantID      string  // 租户标识
 }
 
 // QuerySysLogParams 系统日志查询参数
@@ -114,6 +117,7 @@ type QuerySysLogParams struct {
 	ServiceName string // 服务名称过滤
 	HostInfo    string // 主机信息过滤
 	TraceId     string // 链路追踪ID过滤
+	TenantID    string // 租户过滤
 }
 
 // BatchWriteSysLogs 批量写入系统日志
@@ -127,10 +131,10 @@ func (m *LogModel) BatchWriteSysLogs(ctx context.Context, logs []WriteSysLogPara
 		// 准备插入系统日志表的SQL
 		var builder strings.Builder
 		builder.WriteString("INSERT INTO syslog (log_time, thread, level, logger, message, userId, event_type, " +
-			"error_code, service_name, trace_id, client_ip, request_path, stack_trace, host_info, resource_usage) VALUES ")
+			"error_code, service_name, trace_id, client_ip, request_path, stack_trace, host_info, resource_usage, tenant_id) VALUES ")
 
 		// 准备数据
-		vals := make([]interface{}, 0, len(logs)*15) // 15个字段
+		vals := make([]interface{}, 0, len(logs)*16) // 16个字段
 		currentTime := time.Now()
 
 		// 构建插入语句
@@ -138,7 +142,7 @@ func (m *LogModel) BatchWriteSysLogs(ctx context.Context, logs []WriteSysLogPara
 			if i > 0 {
 				builder.WriteString(",")
 			}
-			builder.WriteString("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+			builder.WriteString("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 
 			// 确保 userId 有默认值
 			userId := logEntry.UserId
@@ -147,6 +151,10 @@ func (m *LogModel) BatchWriteSysLogs(ctx context.Context, logs []WriteSysLogPara
 			}
 
 			// 添加字段值
+			tenantID := logEntry.TenantID
+			if tenantID == "" {
+				tenantID = defaultTenantID
+			}
 			vals = append(vals,
 				currentTime,
 				logEntry.Thread,
@@ -163,6 +171,7 @@ func (m *LogModel) BatchWriteSysLogs(ctx context.Context, logs []WriteSysLogPara
 				nullableString(logEntry.StackTrace),
 				logEntry.HostInfo,
 				nullableJSONString(logEntry.ResourceUsage),
+				tenantID,
 			)
 		}
 
@@ -330,6 +339,10 @@ func (m *LogModel) buildSysQueryConditions(params QuerySysLogParams) ([]string, 
 	if params.HostInfo != "" {
 		conditions = append(conditions, "host_info = ?")
 		args = append(args, params.HostInfo)
+	}
+	if params.TenantID != "" {
+		conditions = append(conditions, "tenant_id = ?")
+		args = append(args, params.TenantID)
 	}
 
 	// 添加默认条件
@@ -504,6 +517,7 @@ type AdminLogEntry struct {
 	RequestParams sql.NullString `db:"request_params"`
 	ResponseData  sql.NullString `db:"response_data"`
 	SessionId     sql.NullString `db:"session_id"`
+	TenantId      string         `db:"tenant_id"`
 }
 
 // WriteAdminLogParams 管理日志写入参数
@@ -521,6 +535,7 @@ type WriteAdminLogParams struct {
 	RequestParams *string // 可选字段
 	ResponseData  *string
 	SessionId     *string
+	TenantID      string
 }
 
 // QueryAdminLogParams 管理日志查询参数
@@ -539,6 +554,7 @@ type QueryAdminLogParams struct {
 	Module        string
 	RequestPath   string
 	SessionId     string
+	TenantID      string
 }
 
 // BatchWriteAdminLogs 批量写入管理日志
@@ -552,10 +568,10 @@ func (m *LogModel) BatchWriteAdminLogs(ctx context.Context, logs []WriteAdminLog
 		// 准备插入SQL
 		var builder strings.Builder
 		builder.WriteString("INSERT INTO adminlog (log_time, thread, level, logger, message, userId, " +
-			"operation_type, result_status, client_ip, module, request_path, request_params, response_data, session_id) VALUES ")
+			"operation_type, result_status, client_ip, module, request_path, request_params, response_data, session_id, tenant_id) VALUES ")
 
 		// 准备数据
-		vals := make([]interface{}, 0, len(logs)*14) // 14个字段
+		vals := make([]interface{}, 0, len(logs)*15) // 15个字段
 		currentTime := time.Now()
 
 		// 构建插入语句
@@ -563,9 +579,13 @@ func (m *LogModel) BatchWriteAdminLogs(ctx context.Context, logs []WriteAdminLog
 			if i > 0 {
 				builder.WriteString(",")
 			}
-			builder.WriteString("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+			builder.WriteString("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 
 			// 添加字段值
+			tenantID := logEntry.TenantID
+			if tenantID == "" {
+				tenantID = defaultTenantID
+			}
 			vals = append(vals,
 				currentTime,
 				logEntry.Thread,
@@ -581,6 +601,7 @@ func (m *LogModel) BatchWriteAdminLogs(ctx context.Context, logs []WriteAdminLog
 				nullableString(logEntry.RequestParams),
 				nullableString(logEntry.ResponseData),
 				nullableString(logEntry.SessionId),
+				tenantID,
 			)
 		}
 
@@ -739,6 +760,10 @@ func (m *LogModel) buildAdminQueryConditions(params QueryAdminLogParams) ([]stri
 	if params.SessionId != "" {
 		conditions = append(conditions, "session_id = ?")
 		args = append(args, params.SessionId)
+	}
+	if params.TenantID != "" {
+		conditions = append(conditions, "tenant_id = ?")
+		args = append(args, params.TenantID)
 	}
 
 	// 添加默认条件

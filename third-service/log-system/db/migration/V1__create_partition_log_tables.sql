@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS syslog (
     stack_trace TEXT DEFAULT NULL COMMENT '堆栈信息',
     host_info VARCHAR(100) DEFAULT NULL COMMENT '主机信息',
     resource_usage JSON DEFAULT NULL COMMENT '资源使用情况',
+    tenant_id VARCHAR(100) NOT NULL DEFAULT 'default' COMMENT '租户标识',
     PRIMARY KEY (id, log_time),
     KEY idx_time_service_level (log_time, service_name, level),
     KEY idx_time_user_level (log_time, userId, level),
@@ -33,7 +34,9 @@ CREATE TABLE IF NOT EXISTS syslog (
     KEY idx_time_logger (log_time, logger(50)),
     KEY idx_client_ip (client_ip),
     KEY idx_host_info (host_info),
-    KEY idx_request_path (request_path(100))
+    KEY idx_request_path (request_path(100)),
+    KEY idx_tenant_time (tenant_id, log_time),
+    KEY idx_tenant_service (tenant_id, service_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 PARTITION BY RANGE (TO_DAYS(log_time)) (
     PARTITION p_history VALUES LESS THAN (TO_DAYS('2024-05-01')),
@@ -72,6 +75,7 @@ CREATE TABLE IF NOT EXISTS adminlog (
     request_params TEXT DEFAULT NULL COMMENT '请求参数',
     response_data TEXT DEFAULT NULL COMMENT '响应数据',
     session_id VARCHAR(100) DEFAULT NULL COMMENT '会话ID',
+    tenant_id VARCHAR(100) NOT NULL DEFAULT 'default' COMMENT '租户标识',
     PRIMARY KEY (id, log_time),
     INDEX idx_time_module (log_time, module),
     INDEX idx_time_user_operation (log_time, userId, operation_type),
@@ -82,7 +86,8 @@ CREATE TABLE IF NOT EXISTS adminlog (
     INDEX idx_operation_type (operation_type),
     INDEX idx_result_status (result_status),
     INDEX idx_module (module),
-    INDEX idx_session_id (session_id)
+    INDEX idx_session_id (session_id),
+    INDEX idx_admin_tenant_time (tenant_id, log_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 PARTITION BY RANGE (TO_DAYS(log_time)) (
     PARTITION p_history VALUES LESS THAN (TO_DAYS('2024-05-01')),
