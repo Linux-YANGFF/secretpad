@@ -26,13 +26,25 @@ type MySQLConfig struct {
 	ConnMaxLifetime time.Duration `yaml:"connMaxLifetime"`
 }
 
+// TenantDBConfig 多租户数据库配置
+type TenantDBConfig struct {
+	Enabled           bool        `yaml:"enabled"`           // 是否启用多租户模式
+	ControlDB         MySQLConfig `yaml:"controlDB"`         // 主控数据库
+	TenantTemplate    MySQLConfig `yaml:"tenantTemplate"`    // 租户数据库模板
+	DatabasePrefix    string      `yaml:"databasePrefix"`    // 数据库名前缀，默认 "logs_tenant_"
+	AutoCreateDB      bool        `yaml:"autoCreateDB"`      // 自动创建租户数据库
+	SyslogRetention   int         `yaml:"syslogRetention"`   // 系统日志保留天数，默认90天
+	AdminlogRetention int         `yaml:"adminlogRetention"` // 管理日志保留天数，默认180天
+}
+
 // Config 配置结构体
 type Config struct {
-	MySQL         MySQLConfig   `yaml:"mysql"`
-	EncryptionKey string        `yaml:"encryptionKey"`
-	Rest          rest.RestConf `yaml:"rest"` // 将 RestConf 集成到 Config 结构中
-	LogLevel      string        `yaml:"logLevel"`
-	ListenOn      string        `yaml:"ListenOn"`
+	MySQL         MySQLConfig    `yaml:"mysql"`              // 保留向后兼容单库模式
+	TenantDB      TenantDBConfig `yaml:"tenantDB,omitempty"` // 新增多租户配置
+	EncryptionKey string         `yaml:"encryptionKey"`
+	Rest          rest.RestConf  `yaml:"rest"` // 将 RestConf 集成到 Config 结构中
+	LogLevel      string         `yaml:"logLevel"`
+	ListenOn      string         `yaml:"ListenOn"`
 }
 
 // LoadConfig 加载并解密配置
@@ -72,6 +84,40 @@ func LoadConfig(filePath string) (*Config, error) {
 		return nil, fmt.Errorf("failed to decrypt password: %w", err)
 	}
 	cfg.MySQL.Password = decryptedPassword
+
+	// 解密多租户数据库密码（如果启用）
+	if cfg.TenantDB.Enabled {
+		// 解密主控数据库密码
+		if cfg.TenantDB.ControlDB.Password != "" {
+			controlPassword, err := util.Decrypt(cfg.EncryptionKey, cfg.TenantDB.ControlDB.Password)
+			if err != nil {
+				return nil, fmt.Errorf("failed to decrypt control DB password: %w", err)
+			}
+			cfg.TenantDB.ControlDB.Password = controlPassword
+		}
+
+		// 解密租户模板数据库密码
+		if cfg.TenantDB.TenantTemplate.Password != "" {
+			tenantPassword, err := util.Decrypt(cfg.EncryptionKey, cfg.TenantDB.TenantTemplate.Password)
+			if err != nil {
+				return nil, fmt.Errorf("failed to decrypt tenant template DB password: %w", err)
+			}
+			cfg.TenantDB.TenantTemplate.Password = tenantPassword
+		}
+
+		// 设置默认值
+		if cfg.TenantDB.DatabasePrefix == "" {
+			cfg.TenantDB.DatabasePrefix = "logs_tenant_"
+		}
+		if cfg.TenantDB.SyslogRetention == 0 {
+			cfg.TenantDB.SyslogRetention = 90
+		}
+		if cfg.TenantDB.AdminlogRetention == 0 {
+			cfg.TenantDB.AdminlogRetention = 180
+		}
+
+		log.Printf("Multi-tenant mode enabled with prefix: %s", cfg.TenantDB.DatabasePrefix)
+	}
 
 	log.Printf("Configuration loaded successfully.")
 	return &cfg, nil

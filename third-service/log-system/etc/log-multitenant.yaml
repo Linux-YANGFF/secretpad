@@ -1,0 +1,70 @@
+---
+# Log-System 多租户模式配置示例
+
+# 单数据库配置（向后兼容）
+mysql:
+  host: "localhost"
+  port: "3306"
+  user: "root"
+  password: "mxFAThKLYCXrt2wDo0Cgbg=="  # 加密后的密码
+  database: "logs"
+  charset: "utf8mb4"
+  parseTime: true
+  loc: "Local"
+  maxOpenConns: 10
+  maxIdleConns: 5
+  connMaxLifetime: "60s"
+
+# 多租户数据库配置
+tenantDB:
+  enabled: true  # 启用多租户模式
+  
+  # 主控数据库（管理租户注册信息）
+  controlDB:
+    host: "${MYSQL_HOST:-localhost}"
+    port: "${MYSQL_PORT:-3306}"
+    user: "${MYSQL_USER:-root}"
+    password: "${MYSQL_PASSWORD_ENCRYPTED:-mxFAThKLYCXrt2wDo0Cgbg==}"
+    database: "logs_control"
+    charset: "utf8mb4"
+    parseTime: true
+    loc: "Local"
+    maxOpenConns: 10
+    maxIdleConns: 5
+    connMaxLifetime: "60s"
+  
+  # 租户数据库模板（每个租户独立数据库）
+  tenantTemplate:
+    host: "${MYSQL_HOST:-localhost}"
+    port: "${MYSQL_PORT:-3306}"
+    user: "${MYSQL_USER:-root}"
+    password: "${MYSQL_PASSWORD_ENCRYPTED:-mxFAThKLYCXrt2wDo0Cgbg==}"
+    database: ""  # 动态生成，格式为 {databasePrefix}{tenant_id}
+    charset: "utf8mb4"
+    parseTime: true
+    loc: "Local"
+    maxOpenConns: 10
+    maxIdleConns: 5
+    connMaxLifetime: "60s"
+  
+  databasePrefix: "logs_tenant_"  # 租户数据库名前缀
+  autoCreateDB: true              # 首次访问时自动创建租户数据库
+  syslogRetention: 90             # 系统日志保留天数
+  adminlogRetention: 180          # 管理日志保留天数
+
+# 加密密钥（用于加密/解密数据库密码）
+encryptionKey: "${ENCRYPTION_KEY:-my-secret-key-123456789-}"
+
+# REST API配置
+rest:
+  host: "0.0.0.0"
+  port: 9001
+
+# 日志级别
+logLevel: "${LOG_LEVEL:-info}"
+
+# gRPC监听地址
+ListenOn: "${GRPC_LISTEN_ON:-0.0.0.0:50052}"
+
+
+

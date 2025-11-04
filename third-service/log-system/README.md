@@ -1,4 +1,52 @@
-# Log-System 部署指南
+# Log-System
+
+一个高性能的分布式日志管理系统，支持多租户隔离、证书+Token双重认证、自动日志分区和清理。
+
+## 📚 文档导航
+
+- **[部署指南](docs/DEPLOYMENT.md)** - 完整的部署流程和配置说明
+- **[安全配置](docs/SECURITY.md)** - 认证机制、租户隔离和安全最佳实践
+- **[日志保留策略](docs/LOG_RETENTION.md)** - 日志保留期配置和分区管理
+
+## ✨ 核心特性
+
+- 🔐 **双重认证**：支持mTLS证书认证和Token认证，可组合使用
+- 🏢 **多租户隔离**：基于tenant_id的逻辑隔离，支持独立数据库隔离
+- 🗂️ **自动分区管理**：MySQL分区表自动创建和清理过期数据
+- 📊 **日志分类**：系统日志(syslog)和管理日志(adminlog)分开存储
+- ⚡ **高性能**：基于go-zero框架，支持高并发日志写入
+- 🐳 **容器化部署**：Docker镜像打包，一键部署
+
+## 🚀 快速开始
+
+### 前提条件
+
+- Go 1.18+
+- Docker
+- MySQL 8.0+
+
+### 本地开发
+
+```bash
+# 克隆代码
+git clone <repository_url>
+cd third-service/log-system
+
+# 启动开发环境
+docker-compose up -d
+
+# 运行测试
+make test
+
+# 构建Docker镜像
+make build-all
+```
+
+### 生产部署
+
+详细的部署步骤请参考 [部署指南](docs/DEPLOYMENT.md)。
+
+## 📖 完整部署指南
 
 本文档提供了完整的 log-system 服务打包与部署流程，包括在开发环境中构建 Docker 镜像并打包，以及在生产环境中部署并连接到本地 MySQL 数据库。
 

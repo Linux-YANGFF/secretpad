@@ -47,7 +47,11 @@ const (
 )
 
 // LogModel 封装所有日志相关数据库操作
+// 支持多租户数据库路由
 type LogModel struct {
+	// 使用租户数据库管理器进行动态路由
+	dbManager *TenantDBManager
+	// 保留单一连接用于向后兼容（deprecated）
 	conn sqlx.SqlConn
 }
 
@@ -56,6 +60,25 @@ func NewLogModel(conn sqlx.SqlConn) *LogModel {
 	return &LogModel{
 		conn: conn,
 	}
+}
+
+// NewLogModelWithTenantDB 创建支持多租户的日志模型实例
+func NewLogModelWithTenantDB(dbManager *TenantDBManager) *LogModel {
+	return &LogModel{
+		dbManager: dbManager,
+	}
+}
+
+// getTenantConn 获取租户数据库连接
+func (m *LogModel) getTenantConn(tenantID string) (sqlx.SqlConn, error) {
+	if m.dbManager != nil {
+		return m.dbManager.GetTenantDB(tenantID)
+	}
+	// 向后兼容：如果没有dbManager，使用单一连接
+	if m.conn != nil {
+		return m.conn, nil
+	}
+	return nil, fmt.Errorf("no database connection available")
 }
 
 // --- 系统日志模型 ---
@@ -120,14 +143,20 @@ type QuerySysLogParams struct {
 	TenantID    string // 租户过滤
 }
 
-// BatchWriteSysLogs 批量写入系统日志
-func (m *LogModel) BatchWriteSysLogs(ctx context.Context, logs []WriteSysLogParams) error {
+// BatchWriteSysLogs 批量写入系统日志（支持多租户）
+func (m *LogModel) BatchWriteSysLogs(ctx context.Context, tenantID string, logs []WriteSysLogParams) error {
 	if len(logs) == 0 {
 		return nil
 	}
 
+	// 获取租户数据库连接
+	tenantConn, err := m.getTenantConn(tenantID)
+	if err != nil {
+		return fmt.Errorf("failed to get tenant database connection: %w", err)
+	}
+
 	// 使用TransactCtx事务处理
-	err := m.conn.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) error {
+	err = tenantConn.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) error {
 		// 准备插入系统日志表的SQL
 		var builder strings.Builder
 		builder.WriteString("INSERT INTO syslog (log_time, thread, level, logger, message, userId, event_type, " +
@@ -194,10 +223,16 @@ func (m *LogModel) BatchWriteSysLogs(ctx context.Context, logs []WriteSysLogPara
 	return nil
 }
 
-// GetFilteredSysLogsWithCount 查询系统日志
-func (m *LogModel) GetFilteredSysLogsWithCount(ctx context.Context, params QuerySysLogParams) ([]SysLogEntry, int, error) {
+// GetFilteredSysLogsWithCount 查询系统日志（支持多租户）
+func (m *LogModel) GetFilteredSysLogsWithCount(ctx context.Context, tenantID string, params QuerySysLogParams) ([]SysLogEntry, int, error) {
 	var totalCount int
 	var logs []SysLogEntry
+
+	// 获取租户数据库连接
+	tenantConn, err := m.getTenantConn(tenantID)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get tenant database connection: %w", err)
+	}
 
 	// 分页参数默认值
 	if params.Page <= 0 {
@@ -225,7 +260,7 @@ func (m *LogModel) GetFilteredSysLogsWithCount(ctx context.Context, params Query
 
 	// 构建总数查询
 	countQuery := fmt.Sprintf(sqlCountTable, "syslog", strings.Join(conditions, " AND "))
-	if err := m.conn.QueryRowCtx(ctx, &totalCount, countQuery, args...); err != nil {
+	if err := tenantConn.QueryRowCtx(ctx, &totalCount, countQuery, args...); err != nil {
 		log.Printf("Error executing count query for syslog: %v\nQuery: %s\nArgs: %v", err, countQuery, args)
 		return nil, 0, fmt.Errorf("failed to count sys logs: %w", err)
 	}
@@ -251,7 +286,7 @@ func (m *LogModel) GetFilteredSysLogsWithCount(ctx context.Context, params Query
 
 	log.Printf("Executing syslog query: %s with args: %v", dataQuery, args)
 
-	if err := m.conn.QueryRowsCtx(ctx, &logs, dataQuery, args...); err != nil {
+	if err := tenantConn.QueryRowsCtx(ctx, &logs, dataQuery, args...); err != nil {
 		log.Printf("Error executing query for syslog: %v\nQuery: %s\nArgs: %v", err, dataQuery, args)
 		return nil, 0, fmt.Errorf("failed to query sys logs: %w", err)
 	}
@@ -557,14 +592,20 @@ type QueryAdminLogParams struct {
 	TenantID      string
 }
 
-// BatchWriteAdminLogs 批量写入管理日志
-func (m *LogModel) BatchWriteAdminLogs(ctx context.Context, logs []WriteAdminLogParams) error {
+// BatchWriteAdminLogs 批量写入管理日志（支持多租户）
+func (m *LogModel) BatchWriteAdminLogs(ctx context.Context, tenantID string, logs []WriteAdminLogParams) error {
 	if len(logs) == 0 {
 		return nil
 	}
 
+	// 获取租户数据库连接
+	tenantConn, err := m.getTenantConn(tenantID)
+	if err != nil {
+		return fmt.Errorf("failed to get tenant database connection: %w", err)
+	}
+
 	// 使用TransactCtx替代BeginTx
-	err := m.conn.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) error {
+	err = tenantConn.TransactCtx(ctx, func(ctx context.Context, session sqlx.Session) error {
 		// 准备插入SQL
 		var builder strings.Builder
 		builder.WriteString("INSERT INTO adminlog (log_time, thread, level, logger, message, userId, " +
@@ -624,10 +665,16 @@ func (m *LogModel) BatchWriteAdminLogs(ctx context.Context, logs []WriteAdminLog
 	return nil
 }
 
-// GetFilteredAdminLogsWithCount 查询管理日志
-func (m *LogModel) GetFilteredAdminLogsWithCount(ctx context.Context, params QueryAdminLogParams) ([]AdminLogEntry, int, error) {
+// GetFilteredAdminLogsWithCount 查询管理日志（支持多租户）
+func (m *LogModel) GetFilteredAdminLogsWithCount(ctx context.Context, tenantID string, params QueryAdminLogParams) ([]AdminLogEntry, int, error) {
 	var totalCount int
 	var logs []AdminLogEntry
+
+	// 获取租户数据库连接
+	tenantConn, err := m.getTenantConn(tenantID)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get tenant database connection: %w", err)
+	}
 
 	if params.Page <= 0 {
 		params.Page = 1
@@ -653,7 +700,7 @@ func (m *LogModel) GetFilteredAdminLogsWithCount(ctx context.Context, params Que
 
 	// 构建总数查询
 	countQuery := fmt.Sprintf(sqlCountTable, "adminlog", strings.Join(conditions, " AND "))
-	if err := m.conn.QueryRowCtx(ctx, &totalCount, countQuery, args...); err != nil {
+	if err := tenantConn.QueryRowCtx(ctx, &totalCount, countQuery, args...); err != nil {
 		log.Printf("Error executing count query for adminlog: %v\nQuery: %s\nArgs: %v", err, countQuery, args)
 		return nil, 0, fmt.Errorf("failed to count admin logs: %w", err)
 	}
@@ -678,7 +725,7 @@ func (m *LogModel) GetFilteredAdminLogsWithCount(ctx context.Context, params Que
 
 	log.Printf("Executing admin log query: %s with args: %v", dataQuery, args)
 
-	if err := m.conn.QueryRowsCtx(ctx, &logs, dataQuery, args...); err != nil {
+	if err := tenantConn.QueryRowsCtx(ctx, &logs, dataQuery, args...); err != nil {
 		log.Printf("Error executing query for adminlog: %v\nQuery: %s\nArgs: %v", err, dataQuery, args)
 		return nil, 0, fmt.Errorf("failed to query admin logs: %w", err)
 	}

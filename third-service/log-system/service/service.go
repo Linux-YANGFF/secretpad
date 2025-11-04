@@ -27,10 +27,10 @@ const (
 	maxBatchBytes  = 5 * 1024 * 1024 // 5MB批量写入上限
 
 	// 重试与并发
-	defaultRetries = 3  // 默认重试次数
-	minWorkers     = 4  // 最小工作协程数
-	maxWorkers     = 32 // 最大工作协程数
-	workerMultiple = 2  // CPU核心倍数
+	defaultRetries  = 3  // 默认重试次数
+	minWorkers      = 4  // 最小工作协程数
+	maxWorkersLimit = 32 // 最大工作协程数上限
+	workerMultiple  = 2  // CPU核心倍数
 
 	// 性能监控相关
 	metricsBatchSize      = 1000                   // 性能指标批次大小
@@ -61,8 +61,8 @@ func NewLogService(logModel *model.LogModel, maxWorkers int) *LogService {
 		maxWorkers = runtime.NumCPU() * workerMultiple
 		if maxWorkers < minWorkers {
 			maxWorkers = minWorkers
-		} else if maxWorkers > maxWorkers {
-			maxWorkers = maxWorkers
+		} else if maxWorkers > maxWorkersLimit {
+			maxWorkers = maxWorkersLimit
 		}
 	}
 
@@ -254,8 +254,14 @@ func (s *LogService) flushSysLogs(logs []*pb.SysLog) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	// 获取租户ID（从context或使用默认值）
+	tenantID := tenantFromContext(ctx)
+	if tenantID == "" {
+		tenantID = "default"
+	}
+
 	err := utils.WithRetry(ctx, func() error {
-		return s.logModel.BatchWriteSysLogs(ctx, params)
+		return s.logModel.BatchWriteSysLogs(ctx, tenantID, params)
 	}, utils.WithMaxRetries(3), utils.WithDelay(100*time.Millisecond))
 
 	elapsed := time.Since(startTime)
@@ -311,8 +317,14 @@ func (s *LogService) flushAdminLogs(logs []*pb.AdminLog) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	// 获取租户ID（从context或使用默认值）
+	tenantID := tenantFromContext(ctx)
+	if tenantID == "" {
+		tenantID = "default"
+	}
+
 	err := utils.WithRetry(ctx, func() error {
-		return s.logModel.BatchWriteAdminLogs(ctx, params)
+		return s.logModel.BatchWriteAdminLogs(ctx, tenantID, params)
 	}, utils.WithMaxRetries(3), utils.WithDelay(100*time.Millisecond))
 
 	if err != nil {
@@ -383,8 +395,18 @@ func (s *LogService) writeSysLogSync(ctx context.Context, log *pb.SysLog) (*pb.W
 		params.ResourceUsage = &log.ResourceUsage
 	}
 
+	// 获取租户ID
+	tenantID, err = resolveTenantID(ctx, log.TenantId)
+	if err != nil {
+		logx.Errorf("解析租户ID失败: %v", err)
+		return &pb.WriteSysLogResponse{
+			Success: false,
+			Error:   "租户ID解析失败",
+		}, err
+	}
+
 	err = utils.WithRetry(ctx, func() error {
-		return s.logModel.BatchWriteSysLogs(ctx, []model.WriteSysLogParams{params})
+		return s.logModel.BatchWriteSysLogs(ctx, tenantID, []model.WriteSysLogParams{params})
 	}, utils.WithMaxRetries(defaultRetries))
 
 	if err != nil {
@@ -469,8 +491,18 @@ func (s *LogService) writeAdminLogSync(ctx context.Context, log *pb.AdminLog) (*
 		params.SessionId = &log.SessionId
 	}
 
+	// 获取租户ID
+	tenantID, err = resolveTenantID(ctx, log.TenantId)
+	if err != nil {
+		logx.Errorf("解析租户ID失败: %v", err)
+		return &pb.WriteAdminLogResponse{
+			Success: false,
+			Error:   "租户ID解析失败",
+		}, err
+	}
+
 	err = utils.WithRetry(ctx, func() error {
-		return s.logModel.BatchWriteAdminLogs(ctx, []model.WriteAdminLogParams{params})
+		return s.logModel.BatchWriteAdminLogs(ctx, tenantID, []model.WriteAdminLogParams{params})
 	}, utils.WithMaxRetries(defaultRetries))
 
 	if err != nil {
@@ -530,7 +562,17 @@ func (s *LogService) QuerySysLogs(ctx context.Context, req *pb.QuerySysLogsReque
 		params.PageSize = defaultMaxPageSize
 	}
 
-	logs, total, err := s.logModel.GetFilteredSysLogsWithCount(ctx, params)
+	// 获取租户ID
+	tenantID, tenantErr := resolveTenantID(ctx, req.TenantId)
+	if tenantErr != nil {
+		logx.Errorf("解析租户ID失败: %v", tenantErr)
+		return &pb.QuerySysLogsResponse{
+			Logs:  []*pb.SysLog{},
+			Total: 0,
+		}, tenantErr
+	}
+
+	logs, total, err := s.logModel.GetFilteredSysLogsWithCount(ctx, tenantID, params)
 	if err != nil {
 		logx.Errorf("查询系统日志失败: %v", err)
 		lang := getLanguageFromContext(ctx)
@@ -641,7 +683,17 @@ func (s *LogService) QueryAdminLogs(ctx context.Context, req *pb.QueryAdminLogsR
 		params.PageSize = 1000
 	}
 
-	logs, total, err := s.logModel.GetFilteredAdminLogsWithCount(ctx, params)
+	// 获取租户ID
+	tenantID, tenantErr := resolveTenantID(ctx, req.TenantId)
+	if tenantErr != nil {
+		logx.Errorf("解析租户ID失败: %v", tenantErr)
+		return &pb.QueryAdminLogsResponse{
+			Logs:  []*pb.AdminLog{},
+			Total: 0,
+		}, tenantErr
+	}
+
+	logs, total, err := s.logModel.GetFilteredAdminLogsWithCount(ctx, tenantID, params)
 	if err != nil {
 		logx.Errorf("查询管理日志失败: %v", err)
 		lang := getLanguageFromContext(ctx)

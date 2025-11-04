@@ -13,6 +13,12 @@ import lombok.Data;
 public class GoApiConfig {
 
     private Map<String, ApiDetails> services;
+    
+    // TLS配置
+    private String tlsCertPath;
+    private String tlsKeyPath;
+    private String tlsCaPath;
+    private String token;
 
     public Map<String, ApiDetails> getServices() {
         return services;
@@ -20,6 +26,38 @@ public class GoApiConfig {
 
     public void setServices(Map<String, ApiDetails> services) {
         this.services = services;
+    }
+    
+    public String getTlsCertPath() {
+        return tlsCertPath;
+    }
+    
+    public void setTlsCertPath(String tlsCertPath) {
+        this.tlsCertPath = tlsCertPath;
+    }
+    
+    public String getTlsKeyPath() {
+        return tlsKeyPath;
+    }
+    
+    public void setTlsKeyPath(String tlsKeyPath) {
+        this.tlsKeyPath = tlsKeyPath;
+    }
+    
+    public String getTlsCaPath() {
+        return tlsCaPath;
+    }
+    
+    public void setTlsCaPath(String tlsCaPath) {
+        this.tlsCaPath = tlsCaPath;
+    }
+    
+    public String getToken() {
+        return token;
+    }
+    
+    public void setToken(String token) {
+        this.token = token;
     }
 
     public static class ApiDetails {

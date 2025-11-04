@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "crypto/tls" // 用于main_auth_helpers.go中的TLS配置
 	"flag"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"third-service/common/config"
 	"third-service/common/db"
 	"third-service/common/rest"
+	_ "third-service/log-system/auth" // 用于main_auth_helpers.go中的认证管理器
 	"third-service/log-system/initializer"
 	"third-service/log-system/model"
 	pb "third-service/log-system/proto/pb"
@@ -24,7 +26,9 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/stores/sqlx"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/reflection"
 )
@@ -100,16 +104,55 @@ func startGRPCServer() {
 	// 配置日志级别
 	configLogLevel(c.LogLevel)
 
-	// 数据库连接
-	dbConn, err := db.NewMysqlConnFromConfig(&c.MySQL)
-	if err != nil {
-		logErr := errcode.Wrap(errcode.ErrDatabaseConnect, err).SetLanguage(errcode.GetDefaultLanguage())
-		logx.Errorf("无法连接数据库：%v", logErr)
-		os.Exit(1)
-	}
+	// 创建日志模型（支持单库和多租户模式）
+	var logModel *model.LogModel
+	var healthCheckConn sqlx.SqlConn // 用于健康检查的数据库连接
 
-	// 创建日志模型
-	logModel := model.NewLogModel(dbConn)
+	if c.TenantDB.Enabled {
+		logx.Info("启用多租户数据库隔离模式")
+
+		// 创建TenantDBManager配置
+		tenantDBConfig := &model.TenantDBConfig{
+			ControlDBConfig:          c.TenantDB.ControlDB,
+			TenantDBTemplate:         c.TenantDB.TenantTemplate,
+			DatabasePrefix:           c.TenantDB.DatabasePrefix,
+			AutoCreateDB:             c.TenantDB.AutoCreateDB,
+			DefaultSyslogRetention:   c.TenantDB.SyslogRetention,
+			DefaultAdminlogRetention: c.TenantDB.AdminlogRetention,
+		}
+
+		// 初始化TenantDBManager
+		tenantDBManager, err := model.NewTenantDBManager(tenantDBConfig)
+		if err != nil {
+			logErr := errcode.Wrap(errcode.ErrDatabaseConnect, err).SetLanguage(errcode.GetDefaultLanguage())
+			logx.Errorf("初始化TenantDBManager失败：%v", logErr)
+			os.Exit(1)
+		}
+
+		// 使用多租户模式创建LogModel
+		logModel = model.NewLogModelWithTenantDB(tenantDBManager)
+		logx.Infof("多租户模式已启用，已加载 %d 个租户", len(tenantDBManager.ListTenants()))
+
+		// 使用主控数据库连接进行健康检查
+		healthCheckConn, err = db.NewMysqlConnFromConfig(&c.TenantDB.ControlDB)
+		if err != nil {
+			logErr := errcode.Wrap(errcode.ErrDatabaseConnect, err).SetLanguage(errcode.GetDefaultLanguage())
+			logx.Errorf("无法连接主控数据库：%v", logErr)
+			os.Exit(1)
+		}
+	} else {
+		logx.Info("使用单数据库模式（向后兼容）")
+
+		// 单数据库模式（向后兼容）
+		dbConn, err := db.NewMysqlConnFromConfig(&c.MySQL)
+		if err != nil {
+			logErr := errcode.Wrap(errcode.ErrDatabaseConnect, err).SetLanguage(errcode.GetDefaultLanguage())
+			logx.Errorf("无法连接数据库：%v", logErr)
+			os.Exit(1)
+		}
+		logModel = model.NewLogModel(dbConn)
+		healthCheckConn = dbConn
+	}
 
 	// 线程管理
 	concurrency := 10
@@ -123,16 +166,76 @@ func startGRPCServer() {
 	logService := service.NewLogService(logModel, concurrency)
 
 	// 创建健康检查服务
-	healthService := service.NewHealthService(dbConn)
+	healthService := service.NewHealthService(healthCheckConn)
+
+	// 初始化认证系统
+	authMode := getAuthMode()
+	var authInterceptor *service.AuthInterceptor
+	var tlsCredentials credentials.TransportCredentials
+
+	if authMode != service.AuthModeDisabled {
+		// 初始化证书管理器
+		certManager, err := initCertManager()
+		if err != nil && authMode != service.AuthModeTokenOnly {
+			logx.Errorf("初始化证书管理器失败: %v", err)
+			os.Exit(1)
+		}
+
+		// 初始化Token管理器
+		tokenManager, err := initTokenManager()
+		if err != nil && authMode != service.AuthModeCertOnly {
+			logx.Errorf("初始化Token管理器失败: %v", err)
+			os.Exit(1)
+		}
+
+		// 创建认证拦截器
+		authInterceptor = service.NewAuthInterceptor(service.AuthConfig{
+			Mode:                authMode,
+			CertManager:         certManager,
+			TokenManager:        tokenManager,
+			AllowTenantMismatch: getBoolEnv("LOG_SYSTEM_ALLOW_TENANT_MISMATCH", false),
+		})
+
+		// 配置mTLS（如果需要证书认证）
+		if authMode == service.AuthModeCertOnly || authMode == service.AuthModeBoth {
+			tlsConfig, err := certManager.CreateTLSConfig(
+				getEnv("LOG_SYSTEM_SERVER_CERT", "/etc/log-system-certs/server/server.crt"),
+				getEnv("LOG_SYSTEM_SERVER_KEY", "/etc/log-system-certs/server/server.key"),
+			)
+			if err != nil {
+				logx.Errorf("创建TLS配置失败: %v", err)
+				os.Exit(1)
+			}
+			tlsCredentials = credentials.NewTLS(tlsConfig)
+			logx.Info("mTLS已启用")
+		}
+	}
 
 	// 创建GRPC服务器
 	listenAddr := c.ListenOn
-	if envListenAddr := os.Getenv("LOG_SERVICE_PORT"); envListenAddr != "" { // Corrected variable name
+	if envListenAddr := os.Getenv("LOG_SERVICE_PORT"); envListenAddr != "" {
 		listenAddr = fmt.Sprintf(":%s", envListenAddr)
 	}
-	server := grpc.NewServer(
-		grpc.ChainUnaryInterceptor(service.TenantUnaryServerInterceptor()),
-	)
+
+	// 构建服务器选项
+	serverOpts := []grpc.ServerOption{}
+
+	// 添加TLS凭证（如果启用）
+	if tlsCredentials != nil {
+		serverOpts = append(serverOpts, grpc.Creds(tlsCredentials))
+	}
+
+	// 添加拦截器链
+	interceptors := []grpc.UnaryServerInterceptor{
+		service.TenantUnaryServerInterceptor(),
+	}
+	if authInterceptor != nil {
+		interceptors = append(interceptors, authInterceptor.UnaryServerInterceptor())
+	}
+	serverOpts = append(serverOpts, grpc.ChainUnaryInterceptor(interceptors...))
+
+	// 创建服务器
+	server := grpc.NewServer(serverOpts...)
 
 	// 注册GRPC服务
 	pb.RegisterLogServiceServer(server, logService)
@@ -143,6 +246,19 @@ func startGRPCServer() {
 
 	// 启动健康检查服务
 	go startHealthCheckServer()
+
+	// 启动日志自动清理服务
+	if getBoolEnv("LOG_SYSTEM_ENABLE_CLEANUP", true) {
+		if c.TenantDB.Enabled {
+			// 多租户模式：暂时禁用日志清理
+			// TODO: 实现针对每个租户数据库的日志清理
+			logx.Info("多租户模式下日志清理功能暂未启用，请手动管理分区")
+		} else {
+			// 单库模式：使用原有的日志清理
+			dbConn, _ := db.NewMysqlConnFromConfig(&c.MySQL)
+			startLogCleanup(dbConn)
+		}
+	}
 
 	// 启动服务
 	logx.Infof("启动gRPC服务，监听 %s", listenAddr)

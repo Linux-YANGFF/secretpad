@@ -38,6 +38,7 @@ public class LogServiceImpl implements LogService {
 
     private static final Logger logger = LoggerFactory.getLogger(LogServiceImpl.class);
     private static final Metadata.Key<String> TENANT_HEADER_KEY = Metadata.Key.of("x-tenant-id", Metadata.ASCII_STRING_MARSHALLER);
+    private static final Metadata.Key<String> TOKEN_HEADER_KEY = Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER);
     private static final String DEFAULT_TENANT_ID = "default";
 
     public static Logger getLogger() {
@@ -383,10 +384,35 @@ public class LogServiceImpl implements LogService {
         return goApiClient;
     }
 
-    private Metadata buildTenantMetadata() {
+    /**
+     * 构建认证元数据（包含租户ID和Token）
+     */
+    private Metadata buildAuthMetadata() {
         Metadata metadata = new Metadata();
+        
+        // 添加租户ID
         metadata.put(TENANT_HEADER_KEY, getEffectiveTenantId());
+        
+        // 添加Token认证
+        String token = goApiClient.getGoApiConfig().getToken();
+        if (token != null && !token.isEmpty()) {
+            // 如果token已包含"Bearer "前缀，直接使用；否则添加前缀
+            if (!token.startsWith("Bearer ")) {
+                token = "Bearer " + token;
+            }
+            metadata.put(TOKEN_HEADER_KEY, token);
+            logger.debug("Added authorization token for tenant: {}", getEffectiveTenantId());
+        }
+        
         return metadata;
+    }
+    
+    /**
+     * @deprecated Use buildAuthMetadata() instead
+     */
+    @Deprecated
+    private Metadata buildTenantMetadata() {
+        return buildAuthMetadata();
     }
 
     private String getEffectiveTenantId() {
