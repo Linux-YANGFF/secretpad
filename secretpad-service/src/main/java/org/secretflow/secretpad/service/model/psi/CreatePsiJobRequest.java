@@ -77,5 +77,10 @@ public class CreatePsiJobRequest {
      * Domain data id
      */
     @Schema(description = "domain data id")
-    private String domainDataId;
+    private String domainDataId;/**
+
+     * Domain data id
+     */
+    @Schema(description = "rerun flag")
+    private Integer rerunFlag;
 }

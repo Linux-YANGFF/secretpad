@@ -202,19 +202,28 @@ public class PsiJobSyncProcessor {
      */
     private void handleDeletedPsiEvent(final PsiProjectJobDO psiJob) {
         final String oldStatus = psiJob.getStatus();
-        final String newStatus = CommonJobStatusEnum.DELETED.name();
-        
+        String newStatus = psiJob.getRerunFlag() == 1 ? CommonJobStatusEnum.RUNNING.name() : CommonJobStatusEnum.DELETED.name();
+
+        log.info("----区分是否为调参重跑");
+
+        if (psiJob.getRerunFlag() == 1) {
+            log.info("----是调参重跑");
+        } else {
+            log.info("----不是调参重跑");
+        }
+
         // 发布状态变更事件
         if (!oldStatus.equals(newStatus)) {
             final PsiProjectJobDO.StatusChangeEvent event = 
                 new PsiProjectJobDO.StatusChangeEvent(psiJob, oldStatus, newStatus, null);
             eventPublisher.publishEvent(event);
-            log.debug("已发布PSI任务状态变更事件: jobId={}, fromStatus={}, toStatus={}", 
+            log.debug("已发布PSI任务状态变更事件: jobId={}, fromStatus={}, toStatus={}",
                     psiJob.getUpk().getJobId(), oldStatus, newStatus);
         }
 
         psiJob.setStatus(newStatus);
         psiJob.setGmtModified(LocalDateTime.now());
+        psiJob.setRerunFlag(0);
         psiProjectJobRepository.save(psiJob);
         
         log.info("PSI任务已停止: jobId={}", psiJob.getUpk().getJobId());
