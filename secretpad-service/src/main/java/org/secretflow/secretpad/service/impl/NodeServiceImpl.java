@@ -716,18 +716,14 @@ public class NodeServiceImpl implements NodeService {
         return nodeRepository.findInstIdsByNodeIds(nodeIds);
     }
 
-    @Value("${secretpad.node-id}")
-    private String node_id;
 
     @Override
     public SecretPadPageResponse<ProjectResultVO> queryProjectResults(ProjectResultPageRequest request) {
 
-        log.info("打印nodeId：{}",node_id);
-
         // Use custom repository for real-time pagination
         Pageable pageable = PageRequest.of(request.getPage() - 1, request.getSize());
         List<ProjectDO> projects = projectResultCustomRepository.findProjectsWithResults(
-                node_id, request.getProjectName(), request.getProjectType(), pageable);
+                masterNodeId, request.getProjectName(), request.getProjectType(), pageable);
         Long totalCount = projectResultCustomRepository.countProjectsWithResults(
             request.getNodeId(), request.getProjectName(), request.getProjectType());
 
