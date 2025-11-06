@@ -22,15 +22,19 @@ import org.secretflow.secretpad.persistence.repository.PsiProjectJobRepository;
 import org.secretflow.secretpad.persistence.repository.VoteRequestRepository;
 import org.secretflow.secretpad.persistence.repository.ProjectModelServiceRepository;
 import org.secretflow.secretpad.service.PrivacyComputingService;
+import org.secretflow.secretpad.service.constant.PrivacyComputingConstants;
+import org.secretflow.secretpad.service.helper.NodeInstHelper;
+import org.secretflow.secretpad.service.helper.PartiesInfoBuilder;
 import org.secretflow.secretpad.service.model.privacy.PrivacyComputingTaskDetailRequest;
 import org.secretflow.secretpad.service.model.privacy.PrivacyComputingTaskDetailVO;
 import org.secretflow.secretpad.service.model.privacy.PrivacyComputingTaskListRequest;
 import org.secretflow.secretpad.service.model.privacy.PrivacyComputingTaskListVO;
+import org.secretflow.secretpad.service.model.privacy.info.*;
 import org.secretflow.secretpad.service.PsiJobService;
 import org.secretflow.secretpad.service.FiProjectJobService;
 import org.secretflow.secretpad.manager.integration.datatable.AbstractDatatableManager;
-import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,23 +42,10 @@ import org.springframework.stereotype.Service;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+
+import static org.secretflow.secretpad.service.constant.PrivacyComputingConstants.*;
 
 /**
  * Privacy computing service implementation
@@ -66,62 +57,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @Service
 public class PrivacyComputingServiceImpl implements PrivacyComputingService {
 
-    // 常量定义
-    private static final String PSI_TASK_TYPE = "PSI";
-    private static final String FI_TASK_TYPE = "FI";
-    private static final String PARTIES_FIELD = "parties";
-    private static final String DATATABLE_ID_FIELD = "datatableId";
-    private static final String DATATABLES_FIELD = "datatables";
-    private static final String NODE_ID_FIELD = "nodeId";
-    private static final String NODE_NAME_FIELD = "nodeName";
-    private static final String DATATABLE_NAME_FIELD = "datatableName";
-    private static final String INST_ID_FIELD = "instId";
-    private static final String INST_NAME_FIELD = "instName";
-    private static final String FEATURES_FIELD = "features";
-    private static final String KEYS_FIELD = "keys";
-    private static final String RESULT_COLUMNS_FIELD = "resultColumns";
-    private static final String MODEL_ID_FIELD = "modelId";
-    private static final String EMPTY_STRING = "";
-    private static final int DEFAULT_PAGE_SIZE = 20;
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    
-    // TaskDetailBuilder字段常量
-    private static final String JOB_ID_FIELD = "jobId";
-    private static final String JOB_NAME_FIELD = "jobName";
-    private static final String DESCRIPTION_FIELD = "description";
-    private static final String STATUS_FIELD = "status";
-    private static final String CREATE_TIME_FIELD = "createTime";
-    private static final String START_TIME_FIELD = "startTime";
-    private static final String FINISHED_TIME_FIELD = "finishedTime";
-    private static final String ERROR_FIELD = "error";
-    private static final String NODE_DEF_FIELD = "nodeDef";
-    private static final String NODES_FIELD = "nodes";
-    private static final String INSTS_FIELD = "insts";
-    private static final String RECEIVER_PARTIES_FIELD = "receiverParties";
-    private static final String PARTY_VOTE_INFOS_FIELD = "partyVoteInfos";
-    private static final String DOMAIN_DATA_ID_FIELD = "domainDataId";
-    private static final String VOTE_ID_FIELD = "voteId";
-    private static final String SOURCE_PROJECT_ID_FIELD = "sourceProjectId";
-    private static final String SOURCE_PROJECT_NAME_FIELD = "sourceProjectName";
-    private static final String MODEL_NAME_FIELD = "modelName";
-    private static final String MODEL_STATS_FIELD = "modelStats";
-    private static final String SERVING_ID_FIELD = "servingId";
-    private static final String SERVING_INPUT_CONFIG_FIELD = "servingInputConfig";
-    private static final String PROJECT_ID_FIELD = "projectId";
-    private static final String PARTY_ENDPOINTS_FIELD = "partyEndpoints";
-    private static final String PARTY_CONFIG_FIELD = "partyConfig";
-    private static final String MODEL_INFO_FIELD = "modelInfo";
-    private static final String SERVING_INFO_FIELD = "servingInfo";
-    private static final String DATATABLE_NAME_MAP_FIELD = "datatableNameMap";
-    private static final String INITIATOR_DT_NAME_FIELD = "initiatorDtName";
-    private static final String PARTNER_DT_NAME_FIELD = "partnerDtName";
-    
-    // Domain data ID prefixes and suffixes
-    private static final String PSI_DOMAIN_DATA_PREFIX = "psi-";
-    private static final String FI_DOMAIN_DATA_PREFIX = "fi-result-";
-    private static final String DOMAIN_DATA_SUFFIX = "-output";
-    private static final String RESULT_OUTPUT_SUFFIX = "-result-output";
-    
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     
     /**
@@ -279,6 +214,11 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
             taskDetail.put(PARTIES_FIELD, parties);
             return this;
         }
+
+        public TaskDetailBuilder initiatorName(String initiatorName) {
+            taskDetail.put(INITIATOR_NAME_FIELD, initiatorName);
+            return this;
+        }
         
         public Map<String, Object> build() {
             return taskDetail;
@@ -323,6 +263,12 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
     
     @Autowired
     private ProjectModelServiceRepository projectModelServiceRepository;
+    
+    @Autowired
+    private NodeInstHelper nodeInstHelper;
+    
+    @Autowired
+    private PartiesInfoBuilder partiesInfoBuilder;
     
     @Value("${secretpad.node-id:}")
     private String localNodeId;
@@ -558,63 +504,7 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
         return buildPsiTaskDetailMap(psiJob, jobId, nodeInstInfo, datatableInfo, voteInfo);
     }
     
-    /**
-     * PSI节点机构信息内部类
-     */
-    private static class PsiNodeInstInfo {
-        private List<Map<String, Object>> nodeVOs;
-        private List<Map<String, Object>> instVOs;
-        private String initiator;
-        private String initiatorName;
-        private List<String> receiverParties;
-        
-        // getters and setters
-        public List<Map<String, Object>> getNodeVOs() { return nodeVOs; }
-        public void setNodeVOs(List<Map<String, Object>> nodeVOs) { this.nodeVOs = nodeVOs; }
-        public List<Map<String, Object>> getInstVOs() { return instVOs; }
-        public void setInstVOs(List<Map<String, Object>> instVOs) { this.instVOs = instVOs; }
-        public String getInitiator() { return initiator; }
-        public void setInitiator(String initiator) { this.initiator = initiator; }
-        public String getInitiatorName() { return initiatorName; }
-        public void setInitiatorName(String initiatorName) { this.initiatorName = initiatorName; }
-        public List<String> getReceiverParties() { return receiverParties; }
-        public void setReceiverParties(List<String> receiverParties) { this.receiverParties = receiverParties; }
-    }
     
-    /**
-     * PSI数据表信息内部类
-     */
-    private static class PsiDatatableInfo {
-        private String initiatorDtName;
-        private String partnerDtName;
-        private List<Map<String, Object>> parties;
-        
-        // getters and setters
-        public String getInitiatorDtName() { return initiatorDtName; }
-        public void setInitiatorDtName(String initiatorDtName) { this.initiatorDtName = initiatorDtName; }
-        public String getPartnerDtName() { return partnerDtName; }
-        public void setPartnerDtName(String partnerDtName) { this.partnerDtName = partnerDtName; }
-        public List<Map<String, Object>> getParties() { return parties; }
-        public void setParties(List<Map<String, Object>> parties) { this.parties = parties; }
-    }
-    
-    /**
-     * PSI投票信息内部类
-     */
-    private static class PsiVoteInfo {
-        private Set<Map<String, Object>> partyVoteInfos;
-        private String voteId;
-        
-        // getters and setters
-        public Set<Map<String, Object>> getPartyVoteInfos() { return partyVoteInfos; }
-        public void setPartyVoteInfos(Set<Map<String, Object>> partyVoteInfos) { this.partyVoteInfos = partyVoteInfos; }
-        public String getVoteId() { return voteId; }
-        public void setVoteId(String voteId) { this.voteId = voteId; }
-    }
-    
-    /**
-     * 构建PSI节点机构信息
-     */
     /**
      * Build PSI node and institution information from PSI job
      * 
@@ -625,68 +515,78 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
         String initiatorNodeId = psiJob.getInitiatorNodeId();
         String partnerNodeId = psiJob.getPartnerNodeId();
         List<String> nodeIds = Arrays.asList(initiatorNodeId, partnerNodeId);
+        String jobId = psiJob.getUpk().getJobId();
         
-        // Use common method to build node and institution information
-        CommonNodeInstInfo commonInfo = buildCommonNodeInstInfo(nodeIds, initiatorNodeId);
+        // Build common node and institution information
+        CommonNodeInstInfo commonInfo = nodeInstHelper.buildCommonNodeInstInfo(nodeIds, initiatorNodeId);
         
         // Build PSI-specific node VOs with additional fields
         List<Map<String, Object>> nodeVOs = new ArrayList<>();
         for (Map<String, Object> nodeVO : commonInfo.getNodeVOs()) {
             Map<String, Object> psiNodeVO = new HashMap<>(nodeVO);
-            // Add PSI-specific fields
-            psiNodeVO.put("nodeType", null); // Will be set from actual node data if needed
+            psiNodeVO.put("nodeType", null);
             psiNodeVO.put("datatables", null);
             nodeVOs.add(psiNodeVO);
         }
         
-        // Get receiver parties from job
+        // Parse receiver party IDs from job entity and convert to node names
+        List<String> receiverPartyIds = psiJob.getReceiverPartyIds();
         List<String> receiverParties = new ArrayList<>();
-        if (psiJob.getReceiverParties() != null) {
-            receiverParties = Arrays.asList(psiJob.getReceiverParties().split(","));
+        
+        if (!receiverPartyIds.isEmpty()) {
+            try {
+                Map<String, NodeDO> receiverNodeMap = nodeInstHelper.queryNodeMap(receiverPartyIds);
+                if (!receiverNodeMap.isEmpty()) {
+                    receiverParties = nodeInstHelper.convertNodeIdsToNames(receiverPartyIds, receiverNodeMap);
+                } else {
+                    log.warn("未找到PSI任务接收方节点信息: jobId={}, nodeIds={}", jobId, receiverPartyIds);
+                    receiverParties = receiverPartyIds; // Fallback to node IDs
+                }
+            } catch (Exception e) {
+                log.error("查询PSI任务接收方节点名称失败: jobId={}, nodeIds={}, error={}", 
+                    jobId, receiverPartyIds, e.getMessage(), e);
+                receiverParties = receiverPartyIds; // Fallback to node IDs
+            }
         }
         
         // Get initiator institution ID
-        String initiator = null;
-        try {
-            List<NodeDO> nodes = nodeRepository.findAllById(nodeIds);
-            for (NodeDO node : nodes) {
-                if (node.getNodeId().equals(initiatorNodeId)) {
-                    initiator = node.getInstId();
-                    break;
-                }
-            }
-        } catch (Exception e) {
-            log.error("Failed to get initiator institution ID for PSI job: {}, error: {}", 
-                    psiJob.getUpk().getJobId(), e.getMessage(), e);
+        String initiator = EMPTY_STRING;
+        Map<String, NodeDO> nodeMap = nodeInstHelper.queryNodeMap(nodeIds);
+        NodeDO initiatorNode = nodeMap.get(initiatorNodeId);
+        if (initiatorNode != null) {
+            initiator = initiatorNode.getInstId();
         }
         
-        PsiNodeInstInfo nodeInstInfo = new PsiNodeInstInfo();
-        nodeInstInfo.setNodeVOs(nodeVOs);
-        nodeInstInfo.setInstVOs(commonInfo.getInstVOs());
-        nodeInstInfo.setInitiator(initiator);
-        nodeInstInfo.setInitiatorName(commonInfo.getInitiatorName());
-        nodeInstInfo.setReceiverParties(receiverParties);
+        // Resolve initiator name
+        String initiatorName = nodeInstHelper.resolveInitiatorName(jobId, nodeMap);
         
-        return nodeInstInfo;
+        return PsiNodeInstInfo.builder()
+            .nodeVOs(nodeVOs)
+            .instVOs(commonInfo.getInstVOs())
+            .initiator(initiator)
+            .initiatorName(initiatorName)
+            .receiverParties(receiverParties)
+            .build();
     }
     
     /**
-     * 构建PSI数据表信息
+     * Build PSI datatable information
      */
     private PsiDatatableInfo buildPsiDatatableInfo(PsiProjectJobDO psiJob) {
         String initiatorNodeId = psiJob.getInitiatorNodeId();
         String partnerNodeId = psiJob.getPartnerNodeId();
         
-        // 使用通用方法构建parties信息
-        PartiesInfo partiesInfo = buildPartiesInfo(psiJob.getParties(), psiJob.getUpk().getJobId(), PSI_TASK_TYPE);
+        // Build parties info using helper
+        PartiesInfo partiesInfo = partiesInfoBuilder.buildPartiesInfo(
+            psiJob.getParties(), psiJob.getUpk().getJobId(), PSI_TASK_TYPE);
         
-        // 保持向后兼容性 - 根据节点ID分配initiatorDtName和partnerDtName
+        // Extract datatable names for initiator and partner
         String initiatorDtName = EMPTY_STRING;
         String partnerDtName = EMPTY_STRING;
         
         for (Map<String, Object> party : partiesInfo.getParties()) {
             String nodeId = (String) party.get(NODE_ID_FIELD);
-            String datatableName = (String) party.get("datatableName");
+            String datatableName = (String) party.get(DATATABLE_NAME_FIELD);
             
             if (nodeId.equals(initiatorNodeId)) {
                 initiatorDtName = datatableName;
@@ -695,23 +595,24 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
             }
         }
         
-        PsiDatatableInfo datatableInfo = new PsiDatatableInfo();
-        datatableInfo.setInitiatorDtName(initiatorDtName);
-        datatableInfo.setPartnerDtName(partnerDtName);
-        datatableInfo.setParties(partiesInfo.getParties());
-        
-        return datatableInfo;
+        return PsiDatatableInfo.builder()
+            .initiatorDtName(initiatorDtName)
+            .partnerDtName(partnerDtName)
+            .parties(partiesInfo.getParties())
+            .build();
     }
     
     /**
-     * 构建PSI投票信息
+     * Build PSI vote information
      */
     private PsiVoteInfo buildPsiVoteInfo(String jobId) {
         Set<Map<String, Object>> partyVoteInfos = new HashSet<>();
         String voteId = null;
         
         try {
-            List<CommonProjectApprovalConfigDO> approvalConfigs = commonProjectApprovalConfigRepository.findByJobId(jobId);
+            List<CommonProjectApprovalConfigDO> approvalConfigs = 
+                commonProjectApprovalConfigRepository.findByJobId(jobId);
+            
             if (!approvalConfigs.isEmpty()) {
                 CommonProjectApprovalConfigDO config = approvalConfigs.get(0);
                 voteId = config.getVoteId();
@@ -724,6 +625,7 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
                         voteInfo.put("action", voteRequest.getType());
                         voteInfo.put("partyId", voteRequest.getInitiator());
                         voteInfo.put("reason", voteRequest.getDesc());
+                        voteInfo.put("initiator", voteRequest.getInitiator());
                         partyVoteInfos.add(voteInfo);
                     }
                 }
@@ -732,11 +634,10 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
             log.error("获取PSI任务投票信息失败: jobId={}, error={}", jobId, e.getMessage(), e);
         }
         
-        PsiVoteInfo voteInfo = new PsiVoteInfo();
-        voteInfo.setPartyVoteInfos(partyVoteInfos);
-        voteInfo.setVoteId(voteId);
-        
-        return voteInfo;
+        return PsiVoteInfo.builder()
+            .partyVoteInfos(partyVoteInfos)
+            .voteId(voteId)
+            .build();
     }
     
     /**
@@ -763,6 +664,7 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
                 .domainDataId(domainDataID)
                 .voteId(voteInfo.getVoteId())
                 .parties(datatableInfo.getParties())
+                .initiatorName(nodeInstInfo.getInitiatorName())
                 .build();
     }
     
@@ -802,430 +704,51 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
         return buildFiTaskDetailMap(fiJob, jobId, nodeInstInfo, datatableInfo, modelServingInfo, receiverParties);
     }
     
-    /**
-     * FI节点机构信息内部类
-     */
-    private static class FiNodeInstInfo {
-        private List<Map<String, Object>> nodeVOs;
-        private List<Map<String, Object>> instVOs;
-        private String initiatorNodeId;
-        private String partnerNodeId;
-        
-        // getters and setters
-        public List<Map<String, Object>> getNodeVOs() { return nodeVOs; }
-        public void setNodeVOs(List<Map<String, Object>> nodeVOs) { this.nodeVOs = nodeVOs; }
-        public List<Map<String, Object>> getInstVOs() { return instVOs; }
-        public void setInstVOs(List<Map<String, Object>> instVOs) { this.instVOs = instVOs; }
-        public String getInitiatorNodeId() { return initiatorNodeId; }
-        public void setInitiatorNodeId(String initiatorNodeId) { this.initiatorNodeId = initiatorNodeId; }
-        public String getPartnerNodeId() { return partnerNodeId; }
-        public void setPartnerNodeId(String partnerNodeId) { this.partnerNodeId = partnerNodeId; }
-    }
     
     /**
-     * FI数据表信息内部类
-     */
-    private static class FiDatatableInfo {
-        private Map<String, String> datatableNameMap;
-        private String initiatorTableId;
-        private String partnerTableId;
-        private String initiatorKeyColumns;
-        private String partnerKeyColumns;
-        private List<Map<String, Object>> parties;
-        private String initiatorDtName;
-        private String partnerDtName;
-        
-        // getters and setters
-        public Map<String, String> getDatatableNameMap() { return datatableNameMap; }
-        public void setDatatableNameMap(Map<String, String> datatableNameMap) { this.datatableNameMap = datatableNameMap; }
-        public String getInitiatorTableId() { return initiatorTableId; }
-        public void setInitiatorTableId(String initiatorTableId) { this.initiatorTableId = initiatorTableId; }
-        public String getPartnerTableId() { return partnerTableId; }
-        public void setPartnerTableId(String partnerTableId) { this.partnerTableId = partnerTableId; }
-        public String getInitiatorKeyColumns() { return initiatorKeyColumns; }
-        public void setInitiatorKeyColumns(String initiatorKeyColumns) { this.initiatorKeyColumns = initiatorKeyColumns; }
-        public String getPartnerKeyColumns() { return partnerKeyColumns; }
-        public void setPartnerKeyColumns(String partnerKeyColumns) { this.partnerKeyColumns = partnerKeyColumns; }
-        public List<Map<String, Object>> getParties() { return parties; }
-        public void setParties(List<Map<String, Object>> parties) { this.parties = parties; }
-        public String getInitiatorDtName() { return initiatorDtName; }
-        public void setInitiatorDtName(String initiatorDtName) { this.initiatorDtName = initiatorDtName; }
-        public String getPartnerDtName() { return partnerDtName; }
-        public void setPartnerDtName(String partnerDtName) { this.partnerDtName = partnerDtName; }
-    }
-    
-    /**
-     * FI模型服务信息内部类
-     */
-    private static class FiModelServingInfo {
-        private Map<String, String> modelInfoMap;
-        private Map<String, String> servingInfoMap;
-        
-        // getters and setters
-        public Map<String, String> getModelInfoMap() { return modelInfoMap; }
-        public void setModelInfoMap(Map<String, String> modelInfoMap) { this.modelInfoMap = modelInfoMap; }
-        public Map<String, String> getServingInfoMap() { return servingInfoMap; }
-        public void setServingInfoMap(Map<String, String> servingInfoMap) { this.servingInfoMap = servingInfoMap; }
-    }
-    
-    /**
-     * 通用的Parties信息封装类
-     */
-    private static class PartiesInfo {
-        private List<Map<String, Object>> parties;
-        private Map<String, String> datatableNameMap;
-        
-        public PartiesInfo() {
-            this.parties = new ArrayList<>();
-            this.datatableNameMap = new HashMap<>();
-        }
-        
-        public List<Map<String, Object>> getParties() { return parties; }
-        public void setParties(List<Map<String, Object>> parties) { this.parties = parties; }
-        public Map<String, String> getDatatableNameMap() { return datatableNameMap; }
-        public void setDatatableNameMap(Map<String, String> datatableNameMap) { this.datatableNameMap = datatableNameMap; }
-    }
-    
-    /**
-     * 通用的parties信息构建方法
-     * @param partiesJson parties的JSON字符串
-     * @param jobId 任务ID，用于日志记录
-     * @param taskType 任务类型（PSI或FI），用于日志记录
-     * @return PartiesInfo对象，包含parties列表和数据表名称映射
-     */
-    /**
-     * Build parties information from JSON string for both PSI and FI tasks
-     * 
-     * @param partiesJson JSON string containing parties configuration
-     * @param jobId job identifier for logging
-     * @param taskType task type (PSI or FI) for logging
-     * @return parties information with node and datatable details
-     */
-    private PartiesInfo buildPartiesInfo(String partiesJson, String jobId, String taskType) {
-        PartiesInfo partiesInfo = new PartiesInfo();
-        
-        if (StringUtils.isBlank(partiesJson)) {
-            return partiesInfo;
-        }
-        
-        try {
-            Map<String, Object> partiesMap = parsePartiesJson(partiesJson);
-            List<DatatableDTO.NodeDatatableId> nodeDatatableIds = extractNodeDatatableIds(partiesMap);
-            
-            // Build datatable name mapping
-            Map<String, String> datatableNameMap = buildDatatableNameMap(nodeDatatableIds);
-            partiesInfo.setDatatableNameMap(datatableNameMap);
-            
-            // Build node and institution mappings
-            List<String> nodeIds = new ArrayList<>(partiesMap.keySet()); 
-            Map<String, NodeDO> nodeMap = buildNodeMap(nodeIds);
-            Map<String, InstDO> instMap = buildInstMap(nodeMap.values());
-            
-            // Build parties list
-            List<Map<String, Object>> parties = buildPartiesList(partiesMap, datatableNameMap, nodeMap, instMap);
-            partiesInfo.setParties(parties);
-            
-        } catch (JsonProcessingException e) {
-            log.error("Failed to parse {} task parties JSON: jobId={}, error={}", taskType, jobId, e.getMessage(), e);
-        } catch (Exception e) {
-            log.error("Failed to build {} task parties info: jobId={}, error={}", taskType, jobId, e.getMessage(), e);
-        }
-        
-        return partiesInfo;
-    }
-    
-    /**
-     * Parse parties JSON string to map, supporting both PSI and FI formats
-     * PSI format: {"nodeId": "datatableId"}
-     * FI format: [{"nodeId": "node1", "tableId": "table1", ...}, ...]
-     * 
-     * @param partiesJson JSON string to parse
-     * @return parsed parties map
-     * @throws JsonProcessingException if JSON parsing fails
-     */
-    private Map<String, Object> parsePartiesJson(String partiesJson) throws JsonProcessingException {
-        JsonNode jsonNode = objectMapper.readTree(partiesJson);
-        
-        if (jsonNode.isArray()) {
-            // FI format: convert array to map
-            Map<String, Object> partiesMap = new HashMap<>();
-            for (JsonNode partyNode : jsonNode) {
-                if (partyNode.has("nodeId") && partyNode.has("tableId")) {
-                    String nodeId = partyNode.get("nodeId").asText();
-                    String tableId = partyNode.get("tableId").asText();
-                    partiesMap.put(nodeId, tableId);
-                }
-            }
-            return partiesMap;
-        } else if (jsonNode.isObject()) {
-            // PSI format: direct map parsing
-            return objectMapper.readValue(partiesJson, new TypeReference<Map<String, Object>>() {});
-        } else {
-            throw new JsonProcessingException("Invalid parties JSON format: expected array or object") {};
-        }
-    }
-    
-    /**
-     * Extract node datatable IDs from parties map
-     * Supports both PSI and FI formats:
-     * - PSI format: {"nodeId": "datatableId"}
-     * - FI format: {"nodeId": "tableId"} (converted from array format)
-     * 
-     * @param partiesMap parties configuration map
-     * @return list of node datatable IDs
-     */
-    private List<DatatableDTO.NodeDatatableId> extractNodeDatatableIds(Map<String, Object> partiesMap) {
-        List<DatatableDTO.NodeDatatableId> nodeDatatableIds = new ArrayList<>();
-        
-        for (Map.Entry<String, Object> entry : partiesMap.entrySet()) {
-            String nodeId = entry.getKey();
-            Object nodeData = entry.getValue();
-            
-            if (nodeData instanceof String) {
-                // Both PSI and FI formats: {"nodeId": "datatableId/tableId"}
-                String datatableId = (String) nodeData;
-                nodeDatatableIds.add(DatatableDTO.NodeDatatableId.from(nodeId, datatableId));
-            } else if (nodeData instanceof Map) {
-                // Legacy FI format: {"nodeId": {"datatables": [...]}}
-                extractFiDatatableIds(nodeId, (Map<String, Object>) nodeData, nodeDatatableIds);
-            }
-        }
-        
-        return nodeDatatableIds;
-    }
-    
-    /**
-     * Extract datatable IDs from FI format node data
-     * 
-     * @param nodeId node identifier
-     * @param nodeDataMap node data map
-     * @param nodeDatatableIds list to add extracted IDs
-     */
-    private void extractFiDatatableIds(String nodeId, Map<String, Object> nodeDataMap, 
-                                      List<DatatableDTO.NodeDatatableId> nodeDatatableIds) {
-        if (nodeDataMap.containsKey(DATATABLES_FIELD) && nodeDataMap.get(DATATABLES_FIELD) instanceof List) {
-            List<Map<String, Object>> datatables = (List<Map<String, Object>>) nodeDataMap.get(DATATABLES_FIELD);
-            for (Map<String, Object> datatable : datatables) {
-                if (datatable.containsKey(DATATABLE_ID_FIELD)) {
-                    String datatableId = (String) datatable.get(DATATABLE_ID_FIELD);
-                    nodeDatatableIds.add(DatatableDTO.NodeDatatableId.from(nodeId, datatableId));
-                }
-            }
-        }
-    }
-    
-    /**
-     * Build datatable name mapping
-     * 
-     * @param nodeDatatableIds list of node datatable IDs
-     * @return datatable name mapping
-     */
-    private Map<String, String> buildDatatableNameMap(List<DatatableDTO.NodeDatatableId> nodeDatatableIds) {
-        if (nodeDatatableIds.isEmpty()) {
-            return new HashMap<>();
-        }
-        return datatableManager.getDatatableNameMap(nodeDatatableIds, (currentNodeId, extra) -> currentNodeId);
-    }
-    
-    /**
-     * Build node mapping from node IDs
-     * 
-     * @param nodeIds list of node IDs
-     * @return node mapping
-     */
-    private Map<String, NodeDO> buildNodeMap(List<String> nodeIds) {
-        List<NodeDO> nodes = nodeRepository.findAllById(nodeIds);
-        return nodes.stream().collect(Collectors.toMap(NodeDO::getNodeId, node -> node));
-    }
-    
-    /**
-     * Build institution mapping from nodes
-     * 
-     * @param nodes collection of nodes
-     * @return institution mapping
-     */
-    private Map<String, InstDO> buildInstMap(Collection<NodeDO> nodes) {
-        List<String> instIds = nodes.stream()
-            .map(NodeDO::getInstId)
-            .filter(Objects::nonNull)
-            .collect(Collectors.toList());
-        
-        if (instIds.isEmpty()) {
-            return new HashMap<>();
-        }
-        
-        List<InstDO> insts = instRepository.findByInstIdIn(instIds);
-        return insts.stream().collect(Collectors.toMap(InstDO::getInstId, inst -> inst));
-    }
-    
-    /**
-     * Build parties list from configuration
-     * 
-     * @param partiesMap parties configuration map
-     * @param datatableNameMap datatable name mapping
-     * @param nodeMap node mapping
-     * @param instMap institution mapping
-     * @return list of party information maps
-     */
-    private List<Map<String, Object>> buildPartiesList(Map<String, Object> partiesMap, 
-                                                       Map<String, String> datatableNameMap,
-                                                       Map<String, NodeDO> nodeMap, 
-                                                       Map<String, InstDO> instMap) {
-        List<Map<String, Object>> parties = new ArrayList<>();
-        
-        for (Map.Entry<String, Object> entry : partiesMap.entrySet()) {
-            String nodeId = entry.getKey();
-            Object nodeData = entry.getValue();
-            
-            if (nodeData instanceof String) {
-                // PSI format processing
-                processPsiParty(nodeId, (String) nodeData, datatableNameMap, nodeMap, instMap, parties);
-            } else if (nodeData instanceof Map) {
-                // FI format processing
-                processFiParty(nodeId, (Map<String, Object>) nodeData, datatableNameMap, nodeMap, instMap, parties);
-            }
-        }
-        
-        return parties;
-    }
-    
-    /**
-     * Process PSI format party data
-     * 
-     * @param nodeId node identifier
-     * @param datatableId datatable identifier
-     * @param datatableNameMap datatable name mapping
-     * @param nodeMap node mapping
-     * @param instMap institution mapping
-     * @param parties list to add party information
-     */
-    private void processPsiParty(String nodeId, String datatableId, Map<String, String> datatableNameMap,
-                                Map<String, NodeDO> nodeMap, Map<String, InstDO> instMap, 
-                                List<Map<String, Object>> parties) {
-        String datatableKey = nodeId + ":" + datatableId;
-        String datatableName = datatableNameMap.getOrDefault(datatableKey, datatableId);
-        NodeDO node = nodeMap.get(nodeId);
-        if (node != null) {
-            Map<String, Object> party = createPartyInfo(nodeId, node, datatableId, datatableName, instMap);
-            parties.add(party);
-        }
-    }
-    
-    /**
-     * Process FI format party data
-     * 
-     * @param nodeId node identifier
-     * @param nodeDataMap node data map
-     * @param datatableNameMap datatable name mapping
-     * @param nodeMap node mapping
-     * @param instMap institution mapping
-     * @param parties list to add party information
-     */
-    private void processFiParty(String nodeId, Map<String, Object> nodeDataMap, Map<String, String> datatableNameMap,
-                               Map<String, NodeDO> nodeMap, Map<String, InstDO> instMap, 
-                               List<Map<String, Object>> parties) {
-        if (!nodeDataMap.containsKey(DATATABLES_FIELD) || !(nodeDataMap.get(DATATABLES_FIELD) instanceof List)) {
-            return;
-        }
-        
-        List<Map<String, Object>> datatables = (List<Map<String, Object>>) nodeDataMap.get(DATATABLES_FIELD);
-        NodeDO node = nodeMap.get(nodeId);
-        
-        if (node == null) {
-            return;
-        }
-        
-        for (Map<String, Object> datatable : datatables) {
-            if (datatable.containsKey(DATATABLE_ID_FIELD)) {
-                String datatableId = (String) datatable.get(DATATABLE_ID_FIELD);
-                String datatableKey = nodeId + ":" + datatableId;
-                String datatableName = datatableNameMap.getOrDefault(datatableKey, datatableId);
-                
-                Map<String, Object> party = createPartyInfo(nodeId, node, datatableId, datatableName, instMap);
-                
-                // Add FI-specific features and keys information
-                addFiSpecificFields(datatable, party);
-                
-                parties.add(party);
-            }
-        }
-    }
-    
-    /**
-     * Add FI-specific fields to party information
-     * 
-     * @param datatable datatable configuration
-     * @param party party information map to update
-     */
-    private void addFiSpecificFields(Map<String, Object> datatable, Map<String, Object> party) {
-        if (datatable.containsKey(FEATURES_FIELD)) {
-            party.put(FEATURES_FIELD, datatable.get(FEATURES_FIELD));
-        }
-        if (datatable.containsKey(KEYS_FIELD)) {
-            party.put(KEYS_FIELD, datatable.get(KEYS_FIELD));
-        }
-    }
-    
-    /**
-     * 创建单个party信息
-     */
-    private Map<String, Object> createPartyInfo(String nodeId, NodeDO node, String datatableId, 
-                                                String datatableName, Map<String, InstDO> instMap) {
-        Map<String, Object> party = new HashMap<>();
-        party.put(NODE_ID_FIELD, nodeId);
-        party.put(NODE_NAME_FIELD, node.getName());
-        party.put(DATATABLE_ID_FIELD, datatableId);
-        party.put(DATATABLE_NAME_FIELD, datatableName);
-        
-        // 添加机构信息
-        if (node.getInstId() != null) {
-            InstDO inst = instMap.get(node.getInstId());
-            if (inst != null) {
-                party.put(INST_ID_FIELD, inst.getInstId());
-                party.put(INST_NAME_FIELD, inst.getName());
-            }
-        }
-        
-        return party;
-    }
-    
-    /**
-     * 构建FI节点机构信息
+     * Build FI node and institution information
      */
     private FiNodeInstInfo buildFiNodeInstInfo(FiProjectJobDO fiJob) {
         String initiatorNodeId = fiJob.getInitiatorNodeIdFromParties();
         String partnerNodeId = fiJob.getPartnerNodeIdFromParties();
         List<String> nodeIds = Arrays.asList(initiatorNodeId, partnerNodeId);
+        String jobId = fiJob.getUpk().getJobId();
         
-        // Use common method to build node and institution information
-        CommonNodeInstInfo commonInfo = buildCommonNodeInstInfo(nodeIds, initiatorNodeId);
+        // Build common node and institution information
+        CommonNodeInstInfo commonInfo = nodeInstHelper.buildCommonNodeInstInfo(nodeIds, initiatorNodeId);
         
-        FiNodeInstInfo nodeInstInfo = new FiNodeInstInfo();
-        nodeInstInfo.setNodeVOs(commonInfo.getNodeVOs());
-        nodeInstInfo.setInstVOs(commonInfo.getInstVOs());
-        nodeInstInfo.setInitiatorNodeId(initiatorNodeId);
-        nodeInstInfo.setPartnerNodeId(partnerNodeId);
+        // Resolve initiator name using node map
+        Map<String, NodeDO> nodeMap = nodeInstHelper.queryNodeMap(nodeIds);
+        String initiatorName = nodeInstHelper.resolveInitiatorName(jobId, nodeMap);
         
-        return nodeInstInfo;
+        return FiNodeInstInfo.builder()
+            .nodeVOs(commonInfo.getNodeVOs())
+            .instVOs(commonInfo.getInstVOs())
+            .initiatorNodeId(initiatorNodeId)
+            .partnerNodeId(partnerNodeId)
+            .initiatorName(initiatorName)
+            .build();
     }
     
     /**
-     * 构建FI数据表信息
+     * Build FI datatable information
      */
     private FiDatatableInfo buildFiDatatableInfo(FiProjectJobDO fiJob) {
         String initiatorTableId = fiJob.getInitiatorTableIdFromParties();
         String partnerTableId = fiJob.getPartnerTableIdFromParties();
-        String initiatorKeyColumns = String.join(",", fiJob.getInitiatorKeyColumnsFromParties());
+        String initiatorKeyColumns = String.join(",", fiJob.getInitiatorNodeIdFromParties());
         String partnerKeyColumns = String.join(",", fiJob.getPartnerKeyColumnsFromParties());
+        
+        // Build parties info using helper
+        PartiesInfo partiesInfo = partiesInfoBuilder.buildPartiesInfo(
+            fiJob.getParties(), fiJob.getUpk().getJobId(), FI_TASK_TYPE);
+        
+        // Extract datatable names by order (for backward compatibility)
         String initiatorDtName = EMPTY_STRING;
         String partnerDtName = EMPTY_STRING;
         
-        // 使用通用方法构建parties信息
-        PartiesInfo partiesInfo = buildPartiesInfo(fiJob.getParties(), fiJob.getUpk().getJobId(), FI_TASK_TYPE);
-        
-        // 保持向后兼容性 - 按添加顺序分配
         for (Map<String, Object> party : partiesInfo.getParties()) {
-            String datatableName = (String) party.get("datatableName");
+            String datatableName = (String) party.get(DATATABLE_NAME_FIELD);
             if (initiatorDtName.equals(EMPTY_STRING)) {
                 initiatorDtName = datatableName;
             } else if (partnerDtName.equals(EMPTY_STRING)) {
@@ -1233,64 +756,73 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
             }
         }
         
-        FiDatatableInfo datatableInfo = new FiDatatableInfo();
-        datatableInfo.setDatatableNameMap(partiesInfo.getDatatableNameMap());
-        datatableInfo.setInitiatorTableId(initiatorTableId);
-        datatableInfo.setPartnerTableId(partnerTableId);
-        datatableInfo.setInitiatorKeyColumns(initiatorKeyColumns);
-        datatableInfo.setPartnerKeyColumns(partnerKeyColumns);
-        datatableInfo.setParties(partiesInfo.getParties());
-        datatableInfo.setInitiatorDtName(initiatorDtName);
-        datatableInfo.setPartnerDtName(partnerDtName);
-        
-        return datatableInfo;
+        return FiDatatableInfo.builder()
+            .datatableNameMap(partiesInfo.getDatatableNameMap())
+            .initiatorTableId(initiatorTableId)
+            .partnerTableId(partnerTableId)
+            .initiatorKeyColumns(initiatorKeyColumns)
+            .partnerKeyColumns(partnerKeyColumns)
+            .parties(partiesInfo.getParties())
+            .initiatorDtName(initiatorDtName)
+            .partnerDtName(partnerDtName)
+            .build();
     }
     
     /**
-     * 构建FI模型服务信息
+     * Build FI model serving information
      */
     private FiModelServingInfo buildFiModelServingInfo(FiProjectJobDO fiJob, String jobId) {
-        // 获取模型信息映射
+        // Build model info map
         Map<String, String> modelInfoMap = new HashMap<>();
         if (StringUtils.isNotBlank(fiJob.getModelId())) {
-            Optional<ProjectModelPackDO> modelPackOpt = projectModelPackRepository.findByModelId(fiJob.getModelId());
+            Optional<ProjectModelPackDO> modelPackOpt = 
+                projectModelPackRepository.findByModelId(fiJob.getModelId());
             if (modelPackOpt.isPresent()) {
                 ProjectModelPackDO modelPack = modelPackOpt.get();
                 modelInfoMap.put(modelPack.getModelId(), modelPack.getModelName());
             }
         }
         
-        // 获取服务信息映射
+        // Build serving info map
         Map<String, String> servingInfoMap = new HashMap<>();
         if (StringUtils.isNotBlank(fiJob.getJobId())) {
-            // 在FI任务中，jobId通常作为servingId使用
             servingInfoMap.put(fiJob.getJobId(), "Serving-" + fiJob.getJobId());
         }
         
-        FiModelServingInfo modelServingInfo = new FiModelServingInfo();
-        modelServingInfo.setModelInfoMap(modelInfoMap);
-        modelServingInfo.setServingInfoMap(servingInfoMap);
-        
-        return modelServingInfo;
+        return FiModelServingInfo.builder()
+            .modelInfoMap(modelInfoMap)
+            .servingInfoMap(servingInfoMap)
+            .build();
     }
     
     /**
-     * 构建FI接收方信息
+     * Build FI receiver parties (returns node name list)
      */
     private List<String> buildFiReceiverParties(FiProjectJobDO fiJob) {
-        List<String> receiverParties = new ArrayList<>();
-        if (fiJob.getReceiverParties() != null) {
-            try {
-                receiverParties = objectMapper.readValue(fiJob.getReceiverParties(), new TypeReference<List<String>>() {});
-            } catch (JsonProcessingException e) {
-                log.error("解析FI任务接收方列表JSON失败: jobId={}, error={}", fiJob.getUpk().getJobId(), e.getMessage(), e);
-                receiverParties = Arrays.asList(fiJob.getReceiverParties().split(","));
-            } catch (Exception e) {
-                log.error("处理FI任务接收方列表失败: jobId={}, error={}", fiJob.getUpk().getJobId(), e.getMessage(), e);
-                receiverParties = new ArrayList<>();
-            }
+        String jobId = fiJob.getUpk().getJobId();
+        // Parse receiver party IDs from job entity
+        List<String> receiverPartyIds = fiJob.getReceiverPartyIds();
+        
+        if (receiverPartyIds.isEmpty()) {
+            return new ArrayList<>();
         }
-        return receiverParties;
+        
+        try {
+            // Query node map
+            Map<String, NodeDO> nodeMap = nodeInstHelper.queryNodeMap(receiverPartyIds);
+            
+            if (nodeMap.isEmpty()) {
+                log.warn("未找到FI任务接收方节点信息: jobId={}, nodeIds={}", jobId, receiverPartyIds);
+                return receiverPartyIds; // Fallback to node IDs
+            }
+            
+            // Convert IDs to names
+            return nodeInstHelper.convertNodeIdsToNames(receiverPartyIds, nodeMap);
+        } catch (Exception e) {
+            log.error("查询FI任务接收方节点名称失败: jobId={}, nodeIds={}, error={}", 
+                jobId, receiverPartyIds, e.getMessage(), e);
+            return receiverPartyIds; // Fallback to node IDs
+        }
     }
     
     /**
@@ -1313,120 +845,6 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
         }
     }
     
-    /**
-     * Common node and institution information container
-     */
-    private static class CommonNodeInstInfo {
-        private List<Map<String, Object>> nodeVOs;
-        private List<Map<String, Object>> instVOs;
-        private String initiatorNodeId;
-        private String initiatorName;
-        
-        public CommonNodeInstInfo() {
-            this.nodeVOs = new ArrayList<>();
-            this.instVOs = new ArrayList<>();
-        }
-        
-        // Getters and setters
-        public List<Map<String, Object>> getNodeVOs() { return nodeVOs; }
-        public void setNodeVOs(List<Map<String, Object>> nodeVOs) { this.nodeVOs = nodeVOs; }
-        public List<Map<String, Object>> getInstVOs() { return instVOs; }
-        public void setInstVOs(List<Map<String, Object>> instVOs) { this.instVOs = instVOs; }
-        public String getInitiatorNodeId() { return initiatorNodeId; }
-        public void setInitiatorNodeId(String initiatorNodeId) { this.initiatorNodeId = initiatorNodeId; }
-        public String getInitiatorName() { return initiatorName; }
-        public void setInitiatorName(String initiatorName) { this.initiatorName = initiatorName; }
-    }
-    
-    /**
-     * Build common node and institution information
-     * 
-     * @param parties parties JSON string
-     * @return common node and institution information
-     */
-    /**
-     * Build common node and institution information from node IDs
-     * 
-     * @param nodeIds list of node IDs
-     * @param initiatorNodeId the initiator node ID
-     * @return common node and institution information
-     */
-    private CommonNodeInstInfo buildCommonNodeInstInfo(List<String> nodeIds, String initiatorNodeId) {
-        CommonNodeInstInfo commonInfo = new CommonNodeInstInfo();
-        
-        if (nodeIds == null || nodeIds.isEmpty()) {
-            return commonInfo;
-        }
-        
-        try {
-            // Query node information
-            List<NodeDO> nodes = nodeRepository.findByNodeIdIn(nodeIds);
-            Map<String, NodeDO> nodeMap = nodes.stream()
-                    .collect(Collectors.toMap(NodeDO::getNodeId, node -> node));
-            
-            // Collect institution IDs from nodes
-            Set<String> instIds = new HashSet<>();
-            for (NodeDO node : nodes) {
-                if (StringUtils.isNotBlank(node.getInstId())) {
-                    instIds.add(node.getInstId());
-                }
-            }
-            
-            // Query institution information
-            List<InstDO> insts = instRepository.findByInstIdIn(new ArrayList<>(instIds));
-            Map<String, InstDO> instMap = insts.stream()
-                    .collect(Collectors.toMap(InstDO::getInstId, inst -> inst));
-            
-            // Build node VOs
-            List<Map<String, Object>> nodeVOs = new ArrayList<>();
-            for (String nodeId : nodeIds) {
-                NodeDO node = nodeMap.get(nodeId);
-                if (node != null) {
-                    Map<String, Object> nodeVO = new HashMap<>();
-                    nodeVO.put(NODE_ID_FIELD, node.getNodeId());
-                    nodeVO.put(NODE_NAME_FIELD, node.getName());
-                    nodeVO.put(INST_ID_FIELD, node.getInstId());
-                    nodeVOs.add(nodeVO);
-                }
-            }
-            
-            // Build institution VOs
-            List<Map<String, Object>> instVOs = new ArrayList<>();
-            for (String instId : instIds) {
-                InstDO inst = instMap.get(instId);
-                if (inst != null) {
-                    Map<String, Object> instVO = new HashMap<>();
-                    instVO.put(INST_ID_FIELD, inst.getInstId());
-                    instVO.put(INST_NAME_FIELD, inst.getName());
-                    instVOs.add(instVO);
-                }
-            }
-            
-            // Set initiator information
-            commonInfo.setInitiatorNodeId(initiatorNodeId);
-            if (StringUtils.isNotBlank(initiatorNodeId)) {
-                NodeDO initiatorNode = nodeMap.get(initiatorNodeId);
-                if (initiatorNode != null) {
-                    // For PSI, use institution name as initiator name
-                    String instId = initiatorNode.getInstId();
-                    InstDO initiatorInst = instMap.get(instId);
-                    if (initiatorInst != null) {
-                        commonInfo.setInitiatorName(initiatorInst.getName());
-                    } else {
-                        commonInfo.setInitiatorName(initiatorNode.getName());
-                    }
-                }
-            }
-            
-            commonInfo.setNodeVOs(nodeVOs);
-            commonInfo.setInstVOs(instVOs);
-            
-        } catch (Exception e) {
-            log.error("Failed to build common node inst info from nodeIds: {}, error: {}", nodeIds, e.getMessage(), e);
-        }
-        
-        return commonInfo;
-    }
     
     /**
      * 构建FI任务详情Map
@@ -1447,6 +865,9 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
             servingInputConfig = formatJsonString(servingOpt.get().getServingInputConfig());
         }
         
+        // Remove surrounding quotes from resultColumns if present
+        String resultColumns = removeQuotes(fiJob.getResultColumns());
+        
         return new TaskDetailBuilder()
                 .jobId(jobId)
                 .jobName(fiJob.getName())
@@ -1459,7 +880,7 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
                 .sourceProjectId(fiJob.getSourceProjectId())
                 .sourceProjectName(sourceProjectName)
                 .modelId(fiJob.getModelId())
-                .resultColumns(fiJob.getResultColumns())
+                .resultColumns(resultColumns)
                 .partyConfig(fiJob.getPartyConfigs())
                 .modelName(EMPTY_STRING)
                 .modelStats(0)
@@ -1476,6 +897,7 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
                 .modelInfo(modelServingInfo.getModelInfoMap())
                 .servingInfo(modelServingInfo.getServingInfoMap())
                 .parties(datatableInfo.getParties())
+                .initiatorName(nodeInstInfo.getInitiatorName())
                 .build();
     }
 
@@ -1516,5 +938,26 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
         result = result.replaceAll("\\[\\s+", "[").replaceAll("\\s+\\]", "]");
         
         return result;
+    }
+    
+    /**
+     * Remove surrounding quotes from a string
+     * Removes leading and trailing double quotes if present
+     * 
+     * @param str original string
+     * @return string without surrounding quotes
+     */
+    private static String removeQuotes(String str) {
+        if (StringUtils.isEmpty(str)) {
+            return str;
+        }
+        
+        String trimmed = str.trim();
+        // Remove leading and trailing quotes
+        if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+            return trimmed.substring(1, trimmed.length() - 1);
+        }
+        
+        return str;
     }
 }

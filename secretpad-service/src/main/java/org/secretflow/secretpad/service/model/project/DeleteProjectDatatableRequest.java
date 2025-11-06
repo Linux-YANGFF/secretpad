@@ -26,7 +26,7 @@ public class DeleteProjectDatatableRequest {
     private String nodeId;
 
     @Schema(description = "project name")
-    private String name;
+    private String projectName;
 
     /**
      * Datatable id, it can not be blank

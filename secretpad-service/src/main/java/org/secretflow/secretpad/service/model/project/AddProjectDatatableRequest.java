@@ -46,7 +46,7 @@ public class AddProjectDatatableRequest {
     private String projectId;
 
     @Schema(description = "project name")
-    private String name;
+    private String projectName;
     /**
      * Node id, it can not be blank
      */

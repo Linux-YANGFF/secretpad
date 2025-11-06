@@ -300,19 +300,19 @@ public class EdgeRequestFilter implements Filter, Ordered {
                 // messageParams = {"datatableId", "name"}
                 return new Object[]{
                     requestBody.getOrDefault("datatableName", ""),
-                    requestBody.getOrDefault("name", ""),
+                    requestBody.getOrDefault("projectName", ""),
                 };
             case "PROJECT_DELETE_DATATABLE":
                 // messageParams = {"datatableId", "projectId"}
                 return new Object[]{
                     requestBody.getOrDefault("datatableName", ""),
-                    requestBody.getOrDefault("name", "")
+                    requestBody.getOrDefault("projectName", "")
                 };
             case "PROJECT_DATATABLE_CONFIG_UPDATE":
                 // messageParams = {"datatableName", "name"}
                 return new Object[]{
                     requestBody.getOrDefault("datatableName", ""),
-                    requestBody.getOrDefault("name", "")
+                    requestBody.getOrDefault("projectName", "")
                 };
             case "NODE_UPDATE":
                 // messageParams = {"nodeId"}

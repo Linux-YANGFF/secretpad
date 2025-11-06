@@ -175,6 +175,52 @@ public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
         String partnerNodeId = getPartnerNodeId();
         return partnerNodeId != null ? partiesMap.get(partnerNodeId) : null;
     }
+    
+    /**
+     * Parse receiver party IDs from receiverParties JSON array string
+     * Supports JSON array format like ["node1", "node2"] and comma-separated format
+     * 
+     * @return list of receiver party node IDs
+     */
+    @JsonIgnore
+    public List<String> getReceiverPartyIds() {
+        List<String> receiverPartyIds = new ArrayList<>();
+        
+        if (receiverParties == null || receiverParties.trim().isEmpty()) {
+            return receiverPartyIds;
+        }
+        
+        try {
+            // Try to parse as JSON array first
+            receiverPartyIds = OBJECT_MAPPER.readValue(receiverParties, new TypeReference<List<String>>() {});
+        } catch (Exception e) {
+            // If JSON parsing fails, try comma-separated format
+            try {
+                String[] parts = receiverParties.split(",");
+                for (String part : parts) {
+                    String trimmed = part.trim();
+                    if (!trimmed.isEmpty()) {
+                        receiverPartyIds.add(trimmed);
+                    }
+                }
+            } catch (Exception ex) {
+                // Return empty list if both parsing methods fail
+            }
+        }
+        
+        return receiverPartyIds;
+    }
+    
+    /**
+     * Get first receiver party ID as initiator
+     * 
+     * @return first receiver party node ID or null if not found
+     */
+    @JsonIgnore
+    public String getFirstReceiverPartyId() {
+        List<String> receiverPartyIds = getReceiverPartyIds();
+        return receiverPartyIds.isEmpty() ? null : receiverPartyIds.get(0);
+    }
 
     @Getter
     @Setter
