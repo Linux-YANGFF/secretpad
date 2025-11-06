@@ -345,11 +345,6 @@ public class ProjectServiceImpl implements ProjectService {
             result.setIsDeleted(true);
             projectResultRepository.save(result);
         }
-        
-        // Logic delete the project
-        project.setIsDeleted(true);
-        projectRepository.save(project);
-
     }
 
     @Override
