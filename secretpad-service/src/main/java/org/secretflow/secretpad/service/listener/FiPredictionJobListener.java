@@ -156,10 +156,12 @@ public class FiPredictionJobListener implements DisposableBean {
                 fiJobExecutor.execute(job.getJobId(), FiJobExecutor.ExecuteStage.PREDICTION_CREATE_SERVING);
             } else {
                 String currentNodeId = envService.getPlatformNodeId();
+                
+                // Get initiator node ID from parties (first party is initiator)
                 String initiatorNodeId = job.getInitiatorNodeIdFromParties();
                 
                 // 特殊处理：中心节点(kuscia-system)始终被认为是发起方
-                boolean isCenter =  envService.isCenter();
+                boolean isCenter = envService.isCenter();
                 if (isCenter) {
                     log.info("Center mode: initiator creating serving: jobId={}, nodeId={}, initiatorFromParties={}", 
                             job.getJobId(), currentNodeId, initiatorNodeId);

@@ -183,7 +183,7 @@ public class ProjectController {
     @Operation(summary = "添加数据表到项目")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_ADD_TABLE)
-    @AdminLog(value = AdminLogCodeConstants.PROJECT_ADD_DATATABLE, messageParams = {"datatableName", "name"})
+    @AdminLog(value = AdminLogCodeConstants.PROJECT_ADD_DATATABLE, messageParams = {"datatableName", "projectName"})
     public SecretPadResponse<Object> addProjectDatatable(@Valid @RequestBody AddProjectDatatableRequest request) {
         projectService.addDatatableToProject(request);
         return SecretPadResponse.success();
@@ -200,7 +200,7 @@ public class ProjectController {
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_DATATABLE_DELETE)
     @Operation(summary = "从项目中移除数据表")
-    @AdminLog(value = AdminLogCodeConstants.PROJECT_DELETE_DATATABLE, messageParams = {"datatableName", "name"})
+    @AdminLog(value = AdminLogCodeConstants.PROJECT_DELETE_DATATABLE, messageParams = {"datatableName", "projectName"})
     public SecretPadResponse<Object> deleteProjectDatatable(@Valid @RequestBody DeleteProjectDatatableRequest request) {
         projectService.deleteDatatableToProject(request);
         return SecretPadResponse.success();
@@ -347,7 +347,7 @@ public class ProjectController {
     @Operation(summary = "更新项目数据表配置")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
     @ApiResource(code = ApiResourceCodeConstants.PRJ_UPDATE)
-    @AdminLog(value = AdminLogCodeConstants.PROJECT_DATATABLE_CONFIG_UPDATE, messageParams = {"name", "datatableName"})
+    @AdminLog(value = AdminLogCodeConstants.PROJECT_DATATABLE_CONFIG_UPDATE, messageParams = {"projectName", "datatableName"})
     public SecretPadResponse<Void> updateProjectTableConfig(@Valid @RequestBody AddProjectDatatableRequest request) {
         projectService.updateProjectTableConfig(request);
         return SecretPadResponse.success();
