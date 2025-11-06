@@ -35,6 +35,7 @@ import org.secretflow.secretpad.service.listener.FiPredictionJobListener;
 import org.secretflow.secretpad.service.model.fi.StopFiJobRequest;
 import org.secretflow.secretpad.service.model.fi.RestartFiJobRequest;
 import org.springframework.context.ApplicationEventPublisher;
+import org.secretflow.secretpad.service.FiServingService;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -153,6 +154,9 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
 
     @Autowired
     private FiPredictionJobListener fiPredictionJobListener;
+    
+    @Autowired
+    private FiServingService fiServingService;
 
     /**
      * 创建FI联合预测任务
@@ -790,10 +794,20 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                         job.setErrMsg(request.getErrorMessage());
                     }
                     
+                    // Set finished time for terminal states
+                    if (CommonJobStatusEnum.SUCCEED.equals(newStatus) || CommonJobStatusEnum.FAILED.equals(newStatus)) {
+                        job.setFinishedTime(LocalDateTime.now());
+                    }
+                    
                     fiProjectJobRepository.save(job);
                     
                     LOGGER.info("Job status updated successfully: jobId={}, oldStatus={}, newStatus={}", 
                             request.getJobId(), oldStatus, newStatus.name());
+                    
+                    // Cleanup serving resources immediately for terminal states
+                    if (CommonJobStatusEnum.SUCCEED.equals(newStatus) || CommonJobStatusEnum.FAILED.equals(newStatus)) {
+                        cleanupServingResourcesImmediately(request.getJobId());
+                    }
                 }
 
                 if (CommonJobStatusEnum.SUCCEED.equals(newStatus) && envService.isCenter()) {
@@ -863,6 +877,37 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         }
         
         return FiJobStatusNotificationResponse.error(errorMessage);
+    }
+    
+    /**
+     * Cleanup serving resources immediately after job completion
+     * This method is called when a job reaches terminal state (SUCCEED/FAILED)
+     * to immediately release serving resources instead of waiting for the scheduled cleanup task.
+     * 
+     * @param servingId serving ID (same as job ID)
+     */
+    private void cleanupServingResourcesImmediately(String servingId) {
+        try {
+            LOGGER.info("Cleaning up serving resources after job completion: servingId={}", servingId);
+            
+            // Check if serving exists before cleanup
+            Optional<ProjectModelServingDO> servingOpt = projectModelServiceRepository.findById(servingId);
+            if (servingOpt.isEmpty()) {
+                LOGGER.debug("Serving not found, skip cleanup: servingId={}", servingId);
+                return;
+            }
+            
+            // Delete serving through FiServingService (handles both Kuscia and DB cleanup)
+            fiServingService.deleteServing(servingId);
+            
+            LOGGER.info("Serving cleanup completed successfully after job completion: servingId={}", servingId);
+            
+        } catch (Exception e) {
+            // Log error but don't fail the notification handling
+            // The scheduled cleanup task (ServingResourceCleanupTask) will handle it as a backup
+            LOGGER.warn("Failed to cleanup serving immediately (will be cleaned by scheduled task): servingId={}, error={}", 
+                    servingId, e.getMessage());
+        }
     }
 
     @Override

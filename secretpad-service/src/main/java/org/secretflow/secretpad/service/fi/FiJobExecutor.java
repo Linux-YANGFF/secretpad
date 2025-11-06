@@ -387,14 +387,38 @@ public class FiJobExecutor {
     }
     
     /**
-     * Cleanup serving resources with error handling
+     * Cleanup serving resources with retry mechanism and error handling
      */
     private void cleanupServingResources(String servingId) {
-        try {
-            fiServingService.deleteServing(servingId);
-            LOGGER.info("Serving cleanup completed: servingId={}", servingId);
-        } catch (Exception e) {
-            LOGGER.warn("Failed to cleanup serving: servingId={}, error={}", servingId, e.getMessage());
+        final int maxRetries = 3;
+        
+        for (int attempt = 1; attempt <= maxRetries; attempt++) {
+            try {
+                fiServingService.deleteServing(servingId);
+                LOGGER.info("Serving cleanup completed: servingId={}, attempt={}/{}", 
+                        servingId, attempt, maxRetries);
+                return; // Success, exit method
+            } catch (Exception e) {
+                LOGGER.warn("Failed to cleanup serving: servingId={}, attempt={}/{}, error={}", 
+                        servingId, attempt, maxRetries, e.getMessage());
+                
+                if (attempt == maxRetries) {
+                    // All attempts failed
+                    LOGGER.error("All serving cleanup attempts failed: servingId={}, giving up after {} attempts", 
+                            servingId, maxRetries, e);
+                } else {
+                    // Wait before retry with exponential backoff
+                    try {
+                        long backoffMs = 1000L * attempt; // 1s, 2s, 3s
+                        LOGGER.debug("Waiting {}ms before retry: servingId={}", backoffMs, servingId);
+                        Thread.sleep(backoffMs);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        LOGGER.warn("Serving cleanup retry interrupted: servingId={}", servingId);
+                        break; // Exit retry loop on interruption
+                    }
+                }
+            }
         }
     }
     

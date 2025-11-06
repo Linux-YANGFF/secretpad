@@ -338,6 +338,46 @@ public class NodeRouteMessageHandler extends AbstractVoteTypeHandler {
                 createUserContext(voteExecutor);
                 createNodeRoute(voteRequestDO, createNodeRouterRequest);
                 removeUserContext();
+                
+                // For CENTER platform with embedded nodes, create reverse route immediately
+                // to ensure bidirectional communication with edge nodes
+                if (envService.isCenter() && envService.isEmbeddedNode(voteExecutor)) {
+                    // Find the other node (edge node)
+                    for (String executor : voteExecutors) {
+                        if (!executor.equals(voteExecutor)) {
+                            LOGGER.info("Creating reverse route for embedded node {} to edge node {}", voteExecutor, executor);
+                            CreateNodeRouterRequest reverseRouteRequest = CreateNodeRouterRequest.builder()
+                                    .srcNodeId(voteExecutor)
+                                    .dstNodeId(executor)
+                                    .srcNetAddress(voteExecutor.equals(nodeRouteApprovalConfigDO.getSrcNodeID()) ? 
+                                            nodeRouteApprovalConfigDO.getSrcNodeAddr() : nodeRouteApprovalConfigDO.getDesNodeAddr())
+                                    .dstNetAddress(executor.equals(nodeRouteApprovalConfigDO.getSrcNodeID()) ? 
+                                            nodeRouteApprovalConfigDO.getSrcNodeAddr() : nodeRouteApprovalConfigDO.getDesNodeAddr())
+                                    .routeType(DomainRouterConstants.DomainRouterTypeEnum.HalfDuplex.name())
+                                    .isTransit(nodeRouteApprovalConfigDO.getIsTransit())
+                                    .transitNodeId(nodeRouteApprovalConfigDO.getTransitNodeID())
+                                    .build();
+                            
+                            try {
+                                // Check if reverse route already exists to avoid duplicate creation
+                                if (!checkNodeRouteExists(reverseRouteRequest.getSrcNodeId(), reverseRouteRequest.getDstNodeId())) {
+                                    createUserContext(voteExecutor);
+                                    doCreate(reverseRouteRequest);
+                                    removeUserContext();
+                                    LOGGER.info("Reverse route created successfully: {} -> {}", voteExecutor, executor);
+                                } else {
+                                    LOGGER.info("Reverse route already exists, skip creation: {} -> {}", voteExecutor, executor);
+                                }
+                            } catch (Exception e) {
+                                LOGGER.error("Failed to create reverse route for embedded node {} to edge node {}: {}", 
+                                        voteExecutor, executor, e.getMessage(), e);
+                                // Don't fail the entire vote approval if reverse route creation fails
+                                // The forward route has been created successfully
+                            }
+                            break;
+                        }
+                    }
+                }
             }
         }
         if (isObserver) {
