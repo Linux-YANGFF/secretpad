@@ -202,7 +202,7 @@ public class PsiJobSyncProcessor {
      */
     private void handleDeletedPsiEvent(final PsiProjectJobDO psiJob) {
         final String oldStatus = psiJob.getStatus();
-        String newStatus = psiJob.getRerunFlag() == 1 ? CommonJobStatusEnum.RUNNING.name() : CommonJobStatusEnum.STOPPED.name();
+        String newStatus = psiJob.getRerunFlag() == 1 ? CommonJobStatusEnum.RUNNING.name() : CommonJobStatusEnum.DELETED.name();
 
         // 发布状态变更事件
         if (!oldStatus.equals(newStatus)) {
