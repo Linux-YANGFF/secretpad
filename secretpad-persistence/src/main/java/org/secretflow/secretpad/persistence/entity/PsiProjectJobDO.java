@@ -93,6 +93,9 @@ public class PsiProjectJobDO extends BaseAggregationRoot<PsiProjectJobDO> {
     
     @Column(name = "receiver_parties")
     private String receiverParties;
+
+    @Column(name = "rerun_flag")
+    private Integer rerunFlag;
     
     @Column(name = "domain", nullable = false)
     private String domain;

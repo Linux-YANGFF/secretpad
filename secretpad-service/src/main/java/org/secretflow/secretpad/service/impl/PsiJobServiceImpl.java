@@ -1,5 +1,6 @@
 package org.secretflow.secretpad.service.impl;
 
+import org.apache.commons.lang3.ObjectUtils;
 import org.secretflow.secretpad.common.errorcode.ProjectErrorCode;
 import org.secretflow.secretpad.common.errorcode.PsiJobErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
@@ -519,6 +520,10 @@ public class PsiJobServiceImpl implements PsiJobService {
             projectJobDO.setErrMsg(null);
             projectJobDO.setStatus(CommonJobStatusEnum.RUNNING.name());
             projectJobDO.setGmtModified(LocalDateTime.now());
+
+            if (ObjectUtils.isNotEmpty(request.getRerunFlag())) {
+                projectJobDO.setRerunFlag(request.getRerunFlag());
+            }
             psiProjectJobRepository.save(projectJobDO);
 
             psiJobChain.proceed(jobId);
