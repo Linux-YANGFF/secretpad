@@ -154,11 +154,24 @@ public class AdminLogAspect {
         for (int i = 0; i < messageParamNames.length; i++) {
             String targetParamName = messageParamNames[i];
             
-            // Find the argument by parameter name
+            // Step 1: Find the argument by parameter name
             for (int j = 0; j < paramNames.length && j < args.length; j++) {
                 if (targetParamName.equals(paramNames[j])) {
                     messageParams[i] = args[j];
                     break;
+                }
+            }
+            
+            // Step 2: If not found by parameter name, try to extract from Request objects
+            if (messageParams[i] == null) {
+                for (Object arg : args) {
+                    if (isRequestObject(arg)) {
+                        Object fieldValue = getFieldValue(arg, targetParamName);
+                        if (fieldValue != null && !"".equals(fieldValue)) {
+                            messageParams[i] = fieldValue;
+                            break;
+                        }
+                    }
                 }
             }
             

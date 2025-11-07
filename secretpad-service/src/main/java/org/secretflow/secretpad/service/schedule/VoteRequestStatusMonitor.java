@@ -98,14 +98,14 @@ public class VoteRequestStatusMonitor {
     private void processApprovedCallback(VoteRequestDO voteRequestDO) {
         String cacheKey = voteRequestDO.getVoteID() + "_APPROVED";
         if (processedVoteCallbacks.containsKey(cacheKey)) {
-            LOGGER.info("Vote approved callback already processed, skipping: voteId={}", voteRequestDO.getVoteID());
+            LOGGER.debug("Vote approved callback already processed, skipping: voteId={}", voteRequestDO.getVoteID());
             return;
         }
         
         try {
             voteTypeHandlerMap.get(VoteTypeEnum.valueOf(voteRequestDO.getType())).doCallBackApproved(voteRequestDO);
             processedVoteCallbacks.put(cacheKey, true);
-            LOGGER.info("Vote approved callback processed and cached: voteId={}", voteRequestDO.getVoteID());
+            LOGGER.debug("Vote approved callback processed and cached: voteId={}", voteRequestDO.getVoteID());
         } catch (Exception e) {
             LOGGER.error("Failed to process approved callback for voteId={}: {}", voteRequestDO.getVoteID(), e.getMessage(), e);
         }
@@ -114,14 +114,14 @@ public class VoteRequestStatusMonitor {
     private void processRejectedCallback(VoteRequestDO voteRequestDO) {
         String cacheKey = voteRequestDO.getVoteID() + "_REJECTED";
         if (processedVoteCallbacks.containsKey(cacheKey)) {
-            LOGGER.info("Vote rejected callback already processed, skipping: voteId={}", voteRequestDO.getVoteID());
+            LOGGER.debug("Vote rejected callback already processed, skipping: voteId={}", voteRequestDO.getVoteID());
             return;
         }
         
         try {
             voteTypeHandlerMap.get(VoteTypeEnum.valueOf(voteRequestDO.getType())).doCallBackRejected(voteRequestDO);
             processedVoteCallbacks.put(cacheKey, true);
-            LOGGER.info("Vote rejected callback processed and cached: voteId={}", voteRequestDO.getVoteID());
+            LOGGER.debug("Vote rejected callback processed and cached: voteId={}", voteRequestDO.getVoteID());
         } catch (Exception e) {
             LOGGER.error("Failed to process rejected callback for voteId={}: {}", voteRequestDO.getVoteID(), e.getMessage(), e);
         }

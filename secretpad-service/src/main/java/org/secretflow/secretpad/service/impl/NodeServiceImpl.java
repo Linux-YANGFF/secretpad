@@ -16,6 +16,7 @@
 
 package org.secretflow.secretpad.service.impl;
 
+import lombok.extern.slf4j.Slf4j;
 import org.secretflow.secretpad.common.constant.role.RoleCodeConstants;
 import org.secretflow.secretpad.common.enums.DataSourceTypeEnum;
 import org.secretflow.secretpad.common.enums.ProjectStatusEnum;
@@ -78,6 +79,7 @@ import java.util.stream.Collectors;
  * @date 2023/5/23
  */
 @Service
+@Slf4j
 public class NodeServiceImpl implements NodeService {
 
     private final static Logger LOGGER = LoggerFactory.getLogger(NodeServiceImpl.class);
@@ -714,12 +716,14 @@ public class NodeServiceImpl implements NodeService {
         return nodeRepository.findInstIdsByNodeIds(nodeIds);
     }
 
+
     @Override
     public SecretPadPageResponse<ProjectResultVO> queryProjectResults(ProjectResultPageRequest request) {
+
         // Use custom repository for real-time pagination
         Pageable pageable = PageRequest.of(request.getPage() - 1, request.getSize());
         List<ProjectDO> projects = projectResultCustomRepository.findProjectsWithResults(
-            request.getNodeId(), request.getProjectName(), request.getProjectType(), pageable);
+                masterNodeId, request.getProjectName(), request.getProjectType(), pageable);
         Long totalCount = projectResultCustomRepository.countProjectsWithResults(
             request.getNodeId(), request.getProjectName(), request.getProjectType());
 

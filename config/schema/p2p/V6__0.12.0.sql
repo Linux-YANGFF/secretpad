@@ -44,8 +44,9 @@ CREATE TABLE IF NOT EXISTS `psi_project_job` (
     `deleted_by_nodes`  TEXT DEFAULT '[]' NOT NULL,                  -- 删除节点
     `is_deleted`        TINYINT(1) DEFAULT '0' NOT NULL,             -- 删除标记
     `gmt_create`        DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
-    `gmt_modified`      DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL  -- 修改时间
-);
+    `gmt_modified`      DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 修改时间
+    `rerun_flag`        TINYINT(1) DEFAULT '0'                       -- 重跑标记
+    );
 create unique index `upk_psi_project_job_id` on psi_project_job (`project_id`, `job_id`);
 
 

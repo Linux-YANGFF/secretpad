@@ -247,6 +247,7 @@ public class VoteInviteStatusMonitor {
             result = EncryptUtils.verifySHA256withRSA((bodyBase64 + voteRequestSignatureBase64).getBytes(), certString, signature);
 
             if (!result) {
+                LOGGER.error("verify vote reply signature error,result = {}", result);
                 return false;
             }
         } catch (Exception e) {
