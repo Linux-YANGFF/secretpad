@@ -1023,8 +1023,6 @@ public class NodeManager extends AbstractNodeManager {
                     .jobName(jobName)
                     .isFiResult(isFiResult)
                     .build();
-        } else {
-            LOGGER.warn("Cannot find project job when list node results.");
         }
         String trainFlow = getTrainFlowFromTaskType(projectDO.get(), taskTypePointer.get(), null);
         return NodeResultDTO.builder()
