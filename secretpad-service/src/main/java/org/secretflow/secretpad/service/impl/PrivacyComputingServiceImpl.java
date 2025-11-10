@@ -33,6 +33,8 @@ import org.secretflow.secretpad.service.model.privacy.info.*;
 import org.secretflow.secretpad.service.PsiJobService;
 import org.secretflow.secretpad.service.FiProjectJobService;
 import org.secretflow.secretpad.manager.integration.datatable.AbstractDatatableManager;
+import org.secretflow.secretpad.manager.integration.model.DatatableDTO;
+import org.secretflow.secretpad.common.util.DateTimes;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
@@ -394,7 +396,7 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
                             .ownerId(job.getOwnerId())
                             .ownerName(ownerName)
                             .status(job.getStatus())
-                            .createTime(job.getGmtCreate().format(DATE_TIME_FORMATTER))
+                            .createTime(DateTimes.toRfc3339(job.getGmtCreate()))
                             .description(job.getDescription())
                             .build();
                 })
@@ -421,7 +423,7 @@ public class PrivacyComputingServiceImpl implements PrivacyComputingService {
                             .ownerId(job.getOwnerId())
                             .ownerName(ownerName)
                             .status(job.getStatus())
-                            .createTime(job.getGmtCreate().format(DATE_TIME_FORMATTER))
+                            .createTime(DateTimes.toRfc3339(job.getGmtCreate()))
                             .description(job.getDescription())
                             .build();
                 })

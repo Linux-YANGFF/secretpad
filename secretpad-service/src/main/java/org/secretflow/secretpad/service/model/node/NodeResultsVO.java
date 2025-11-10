@@ -18,6 +18,7 @@ package org.secretflow.secretpad.service.model.node;
 
 import org.secretflow.secretpad.manager.integration.model.NodeResultDTO;
 import org.secretflow.secretpad.persistence.entity.TeeNodeDatatableManagementDO;
+import org.secretflow.secretpad.service.constant.DatatableConstants;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
@@ -141,10 +142,10 @@ public class NodeResultsVO {
     public static NodeResultsVO fromNodeResultDTO(NodeResultDTO nodeResultDTO, TeeNodeDatatableManagementDO managementDO) {
         return NodeResultsVO.builder()
                 .domainDataId(nodeResultDTO.getDomainDataId())
-                .datasourceId(nodeResultDTO.getDatasourceId())
-                .datasourceType(nodeResultDTO.getDatasourceType())
+                .datasourceId(null == nodeResultDTO.getDatasourceId() ? DatatableConstants.DEFAULT_DATASOURCE : nodeResultDTO.getDatasourceId())
+                .datasourceType(null == nodeResultDTO.getDatasourceType() ? DatatableConstants.DEFAULT_DATASOURCE_TYPE : nodeResultDTO.getDatasourceType())
                 .productName(nodeResultDTO.getResultName())
-                .datatableType(nodeResultDTO.getResultKind())
+                .datatableType(null == nodeResultDTO.getResultKind() ? "table" : nodeResultDTO.getResultKind())
                 .sourceProjectId(nodeResultDTO.getSourceProjectId())
                 .sourceProjectName(nodeResultDTO.getSourceProjectName())
                 .relativeUri(nodeResultDTO.getRelativeUri())
