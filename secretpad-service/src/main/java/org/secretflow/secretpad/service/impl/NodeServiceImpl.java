@@ -725,7 +725,7 @@ public class NodeServiceImpl implements NodeService {
         List<ProjectDO> projects = projectResultCustomRepository.findProjectsWithResults(
                 masterNodeId, request.getProjectName(), request.getProjectType(), pageable);
         Long totalCount = projectResultCustomRepository.countProjectsWithResults(
-            request.getNodeId(), request.getProjectName(), request.getProjectType());
+                masterNodeId, request.getProjectName(), request.getProjectType());
 
         List<ProjectResultVO> resultVOs = projects.stream()
                 .map(project -> {
