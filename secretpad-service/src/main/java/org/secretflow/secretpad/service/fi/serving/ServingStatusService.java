@@ -18,6 +18,7 @@ package org.secretflow.secretpad.service.fi.serving;
 
 import org.secretflow.secretpad.service.FiServingService;
 import org.secretflow.secretpad.service.model.serving.ServingStatusVO;
+import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +40,7 @@ import java.time.Duration;
 public class ServingStatusService {
     
     private final FiServingService fiServingService;
+    private final FiProjectJobRepository fiProjectJobRepository;
     
     @Value("${secretpad.serving.ready-timeout-seconds:1800}")
     private int servingReadyTimeoutSeconds;
@@ -67,6 +69,13 @@ public class ServingStatusService {
 
         while (System.currentTimeMillis() - startTime < timeoutMillis) {
             long elapsedSeconds = (System.currentTimeMillis() - startTime) / 1000;
+            
+            // CRITICAL: Check if job has been stopped/terminated during waiting
+            if (isJobTerminated(servingId)) {
+                log.info("Job terminated during serving wait, abort waiting: servingId={}, elapsed: {}s", 
+                        servingId, elapsedSeconds);
+                return false;
+            }
             
             try {
                 ServingStatusVO status = fiServingService.queryServingStatus(servingId);
@@ -97,6 +106,16 @@ public class ServingStatusService {
                         servingId, elapsedSeconds, e.getMessage());
                 return false;
             } catch (Exception e) {
+                // CRITICAL: Check if serving not found AND job is terminated (user stopped)
+                boolean isServingNotFound = e.getMessage() != null && 
+                        (e.getMessage().contains("not found") || e.getMessage().contains("11601"));
+                
+                if (isServingNotFound && isJobTerminated(servingId)) {
+                    log.info("Serving deleted and job terminated, abort waiting: servingId={}, elapsed: {}s", 
+                            servingId, elapsedSeconds);
+                    return false;
+                }
+                
                 log.warn("Serving status query failed: servingId={}, elapsed: {}s, error: {}", 
                         servingId, elapsedSeconds, e.getMessage());
                 try {
@@ -115,6 +134,24 @@ public class ServingStatusService {
                 servingId, servingReadyTimeoutSeconds, totalElapsedSeconds);
         log.error(errorMsg);
         return false;
+    }
+    
+    /**
+     * Check if job has been terminated (stopped, failed, canceled)
+     * CRITICAL: Used to abort serving wait when user stops the job
+     * 
+     * @param jobId job ID (same as serving ID)
+     * @return true if job is in terminal state, false otherwise
+     */
+    private boolean isJobTerminated(String jobId) {
+        try {
+            return fiProjectJobRepository.findByJobId(jobId)
+                    .map(org.secretflow.secretpad.persistence.entity.FiProjectJobDO::isTerminalState)
+                    .orElse(false);
+        } catch (Exception e) {
+            log.debug("Failed to check job terminal state: jobId={}, error={}", jobId, e.getMessage());
+            return false;
+        }
     }
     
     /**

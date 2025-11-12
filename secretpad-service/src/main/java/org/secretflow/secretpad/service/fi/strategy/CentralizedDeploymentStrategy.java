@@ -49,22 +49,27 @@ public class CentralizedDeploymentStrategy implements DeploymentStrategy {
     @Value("${secretpad.platform-type:EDGE}")
     private String platformType;
     
-    @Value("${secretpad.node-id:}")
-    private String localNodeId;
+    /**
+     * Get local node ID from environment service
+     * This is more reliable than using @Value injection
+     */
+    private String getLocalNodeId() {
+        return envService.getPlatformNodeId();
+    }
     
     @Override
     public boolean shouldExecuteStage(FiProjectJobDO job, FiJobStateMachine.ExecutionStage stage) {
         return switch (stage) {
             case PSI -> {
-                // PSI stage: only initiator node (edge) executes
-                yield isInitiatorNode(job);
+                // PSI stage: center node executes (submits kuscia job with all parties)
+                yield isCenterNode();
             }
             case SERVING_CREATION -> {
-                // Serving creation: only center node executes
+                // Serving creation: center node executes
                 yield isCenterNode();
             }
             case PREDICTION -> {
-                // Prediction: only initiator node (edge) executes
+                // Prediction: initiator node (edge) executes with local data
                 yield isInitiatorNode(job);
             }
         };
@@ -73,20 +78,18 @@ public class CentralizedDeploymentStrategy implements DeploymentStrategy {
     @Override
     public String getExecutionNode(FiProjectJobDO job, FiJobStateMachine.ExecutionStage stage) {
         return switch (stage) {
-            case PSI, PREDICTION -> job.getInitiatorNodeIdFromParties();
-            case SERVING_CREATION -> "center"; // Center node identifier
+            case PSI -> "center"; // PSI executed by center node
+            case SERVING_CREATION -> "center"; // Serving creation by center node
+            case PREDICTION -> job.getInitiatorNodeIdFromParties(); // Prediction by initiator
         };
     }
     
     @Override
     public SyncMechanism getSyncMechanism(FiJobStateMachine.ExecutionStage stage) {
         return switch (stage) {
-            case PSI -> pollingSync;  // PSI completion uses polling (Kuscia event)
-            case SERVING_CREATION -> {
-                // Serving creation: center uses polling, edge uses remote notify
-                yield isCenterNode() ? pollingSync : remoteNotifySync;
-            }
-            case PREDICTION -> remoteNotifySync;  // Prediction result notifies center
+            case PSI -> pollingSync;  // Center polls Kuscia job status
+            case SERVING_CREATION -> pollingSync;  // Center polls serving status
+            case PREDICTION -> remoteNotifySync;  // Edge notifies center when prediction completes
         };
     }
     
@@ -100,28 +103,35 @@ public class CentralizedDeploymentStrategy implements DeploymentStrategy {
         if (job == null) {
             return false;
         }
+
+        log.debug("Checking initiator node: jobId={}, initiatorNodeId={}, localNodeId={}", 
+                job.getJobId(), job.getInitiatorNodeIdFromParties(), getLocalNodeId());
         
         String initiatorNodeId = job.getInitiatorNodeIdFromParties();
         if (initiatorNodeId == null) {
+            log.warn("Initiator node ID is null: jobId={}", job.getJobId());
+            return false;
+        }
+        
+        String localNodeId = getLocalNodeId();
+        if (localNodeId == null) {
+            log.warn("Local node ID is null, cannot determine node role");
             return false;
         }
         
         // In centralized mode, check if current node is the initiator edge node
-        return localNodeId.equals(initiatorNodeId) && isEdgeNode();
+        return localNodeId.equals(initiatorNodeId) && envService.isEdge();
     }
     
     @Override
     public boolean isCenterNode() {
-        return PlatformTypeEnum.CENTER.name().equals(platformType) ||
-               "kuscia-system".equals(localNodeId) ||
-               envService.isCenter();
+        return envService.isCenter();
     }
     
     @Override
     public boolean isEdgeNode() {
-        return PlatformTypeEnum.EDGE.name().equals(platformType) &&
-               !"kuscia-system".equals(localNodeId);
-    }
+        return envService.isEdge();
+    }   
     
     @Override
     public DeploymentMode getDeploymentMode() {

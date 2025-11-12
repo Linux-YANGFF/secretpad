@@ -123,6 +123,20 @@ public class StageResult {
             .exception(exception)
             .build();
     }
+    
+    /**
+     * Create a result for asynchronous stage execution
+     * The stage has been initiated successfully but requires external completion (e.g. Kuscia job)
+     * Execution chain should NOT continue to next stage
+     * 
+     * @return stage result with shouldContinue=false
+     */
+    public static StageResult asyncExecutionStarted() {
+        return StageResult.builder()
+            .success(true)
+            .shouldContinue(false)  // CRITICAL: Wait for async completion
+            .build();
+    }
 }
 
 

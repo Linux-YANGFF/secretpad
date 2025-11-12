@@ -32,9 +32,13 @@ import org.secretflow.secretpad.service.fi.strategy.DeploymentStrategyFactory;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -55,6 +59,59 @@ public class FiJobOrchestrator {
     private final PsiStageExecutor psiStageExecutor;
     private final ServingCreationStageExecutor servingCreationStageExecutor;
     private final PredictionStageExecutor predictionStageExecutor;
+    
+    /**
+     * CRITICAL: Fix inconsistent job states on startup
+     * 
+     * Problem: Some jobs have finished_time but status is not terminal state (FI_PSI_COMPLETED, FI_SERVING_READY)
+     * This causes them to be recovered/restarted on every server restart, creating resource leaks.
+     * 
+     * Solution: Find all inconsistent jobs and update them to FAILED status.
+     * 
+     * Uses ApplicationReadyEvent instead of @PostConstruct to ensure:
+     * 1. Transaction manager is fully initialized
+     * 2. All Spring Beans are ready
+     * 3. Database connections are established
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void fixInconsistentJobsOnStartup() {
+        try {
+            log.info("Checking for inconsistent FI job states on startup...");
+            
+            List<FiProjectJobDO> allJobs = fiProjectJobRepository.findAll();
+            List<FiProjectJobDO> inconsistentJobs = allJobs.stream()
+                .filter(job -> job.getFinishedTime() != null && !job.isTerminalState())
+                .toList();
+            
+            if (inconsistentJobs.isEmpty()) {
+                log.info("No inconsistent FI jobs found");
+                return;
+            }
+            
+            log.warn("Found {} FI jobs with inconsistent state (has finished_time but not terminal state), fixing...", 
+                    inconsistentJobs.size());
+            
+            for (FiProjectJobDO job : inconsistentJobs) {
+                String oldStatus = job.getStatus();
+                job.setStatus("FAILED");
+                job.setErrMsg(String.format(
+                    "Recovered from inconsistent state during startup: status was %s but had finished_time=%s", 
+                    oldStatus, job.getFinishedTime()));
+                job.setGmtModified(java.time.LocalDateTime.now());
+                fiProjectJobRepository.save(job);
+                
+                log.info("Fixed inconsistent FI job: jobId={}, oldStatus={}, finishedTime={}", 
+                        job.getJobId(), oldStatus, job.getFinishedTime());
+            }
+            
+            log.info("Successfully fixed {} inconsistent FI jobs", inconsistentJobs.size());
+            
+        } catch (Exception e) {
+            log.error("Failed to fix inconsistent FI jobs on startup (non-fatal): {}", e.getMessage(), e);
+            // Don't throw - this is a non-fatal cleanup operation
+        }
+    }
     
     /**
      * Orchestrate FI job execution
@@ -126,8 +183,12 @@ public class FiJobOrchestrator {
             FiJobStateMachine.ExecutionStage currentStage = getCurrentStage(context);
             
             if (currentStage == null) {
-                log.warn("Cannot determine current stage for resume: jobId={}, status={}", 
-                    jobId, context.getStatus());
+                String errorMsg = String.format("Cannot determine current stage for resume: status=%s", 
+                        context.getStatus());
+                log.error("Resume job failed: jobId={}, {}", jobId, errorMsg);
+                
+                // CRITICAL FIX: Update job status to FAILED when resume fails
+                handleResumeFailure(jobId, errorMsg);
                 return false;
             }
             
@@ -140,6 +201,9 @@ public class FiJobOrchestrator {
             
         } catch (Exception e) {
             log.error("Failed to resume job: jobId={}, error={}", jobId, e.getMessage(), e);
+            
+            // CRITICAL FIX: Update job status to FAILED on exception
+            handleResumeFailure(jobId, "Resume failed: " + e.getMessage());
             return false;
         }
     }
@@ -223,8 +287,8 @@ public class FiJobOrchestrator {
         
         return switch (status) {
             case "RUNNING" -> FiJobStateMachine.ExecutionStage.PSI;
-            case "PSI_COMPLETED", "SERVING_CREATING" -> FiJobStateMachine.ExecutionStage.SERVING_CREATION;
-            case "SERVING_READY", "PREDICTING" -> FiJobStateMachine.ExecutionStage.PREDICTION;
+            case "FI_PSI_COMPLETED" -> FiJobStateMachine.ExecutionStage.SERVING_CREATION;
+            case "FI_SERVING_READY", "PREDICTING" -> FiJobStateMachine.ExecutionStage.PREDICTION;
             default -> {
                 log.warn("Cannot map status to stage: status={}", status);
                 yield null;
@@ -293,6 +357,7 @@ public class FiJobOrchestrator {
     
     /**
      * Handle orchestration error
+     * CRITICAL: Must cleanup resources and update status to FAILED
      *
      * @param jobId job ID
      * @param error the error that occurred
@@ -300,12 +365,40 @@ public class FiJobOrchestrator {
     private void handleOrchestrationError(String jobId, Exception error) {
         try {
             fiProjectJobRepository.findByJobId(jobId).ifPresent(job -> {
+                // Update job status to FAILED
                 job.setStatus("FAILED");
                 job.setErrMsg(String.format("Orchestration failed: %s", error.getMessage()));
+                job.setGmtModified(java.time.LocalDateTime.now());
+                job.setFinishedTime(java.time.LocalDateTime.now());
                 fiProjectJobRepository.save(job);
+                
+                log.error("Job marked as FAILED: jobId={}, error={}", jobId, error.getMessage());
             });
         } catch (Exception e) {
-            log.error("Failed to update job status after orchestration error: jobId={}", jobId, e);
+            log.error("CRITICAL: Failed to update job status after orchestration error: jobId={}", jobId, e);
+        }
+    }
+    
+    /**
+     * Handle resume failure
+     * CRITICAL: This method MUST update job status to FAILED to prevent job from getting stuck
+     *
+     * @param jobId job ID
+     * @param errorMessage the error message
+     */
+    private void handleResumeFailure(String jobId, String errorMessage) {
+        try {
+            fiProjectJobRepository.findByJobId(jobId).ifPresent(job -> {
+                job.setStatus("FAILED");
+                job.setErrMsg(String.format("Resume failed: %s", errorMessage));
+                job.setGmtModified(java.time.LocalDateTime.now());
+                job.setFinishedTime(java.time.LocalDateTime.now());
+                fiProjectJobRepository.save(job);
+            });
+            log.error("Job status updated to FAILED after resume failure: jobId={}, error={}", 
+                    jobId, errorMessage);
+        } catch (Exception e) {
+            log.error("CRITICAL: Failed to update job status after resume failure: jobId={}", jobId, e);
         }
     }
     
@@ -320,6 +413,70 @@ public class FiJobOrchestrator {
         executors.put(FiJobStateMachine.ExecutionStage.SERVING_CREATION, servingCreationStageExecutor);
         executors.put(FiJobStateMachine.ExecutionStage.PREDICTION, predictionStageExecutor);
         return executors;
+    }
+    
+    /**
+     * Listen to FI job status change events and resume execution when PSI completes
+     * This is the ONLY event listener in the new architecture - it triggers orchestration continuation
+     * 
+     * CRITICAL: This method MUST handle all exceptions and update job status to FAILED if resume fails
+     * 
+     * @param event status change event
+     */
+    /**
+     * 监听任务状态变更事件（数据库同步驱动架构的核心）
+     * 
+     * 工作流程：
+     * 1. 中心节点 PSI 完成：PsiJobSyncProcessor 更新状态 -> 发布 FI_PSI_COMPLETED 事件
+     *    -> 本监听器调用 resumeJob() -> 中心节点继续执行 SERVING_CREATION
+     * 
+     * 2. 中心节点 Serving 创建完成：状态更新为 FI_SERVING_READY -> EntityChangeListener 捕获
+     *    -> SSE 推送到边缘节点 -> 边缘节点 syncData() 更新本地数据库并发布事件
+     *    -> 边缘节点本监听器接收到 FI_SERVING_READY -> 调用 resumeJob() -> 边缘节点执行 PREDICTION
+     * 
+     * 3. resumeJob() 内部会根据当前节点类型和部署策略，判断是否应该执行对应阶段
+     * 
+     * CRITICAL: 必须处理所有关键状态变更（FI_PSI_COMPLETED, FI_SERVING_READY），
+     *           因为这些是触发下一阶段执行的唯一入口
+     */
+    @org.springframework.context.event.EventListener
+    @org.springframework.scheduling.annotation.Async
+    public void onFiJobStatusChange(FiProjectJobDO.StatusChangeEvent event) {
+        String toStatus = event.getToStatus();
+        String jobId = event.getJobId();
+        
+        log.info("FiJobOrchestrator received status change event: jobId={}, fromStatus={}, toStatus={}", 
+                jobId, event.getFromStatus(), toStatus);
+        
+        // 终态检查：如果任务已经完成，不再处理
+        FiProjectJobDO job = fiProjectJobRepository.findByJobId(jobId).orElse(null);
+        if (job != null && job.isFinished()) {
+            log.debug("Job already finished, skip status change processing: jobId={}, status={}", 
+                    jobId, job.getStatus());
+            return;
+        }
+        
+        // 处理关键状态变更，调用 resumeJob 继续执行下一阶段
+        // resumeJob 内部会判断当前节点是否应该执行对应的阶段
+        try {
+            if ("FI_PSI_COMPLETED".equals(toStatus)) {
+                log.info("PSI completed, resuming job for SERVING_CREATION: jobId={}", jobId);
+                boolean resumed = resumeJob(jobId);
+                if (!resumed) {
+                    log.error("CRITICAL: Failed to resume job after PSI completion: jobId={}", jobId);
+                }
+            } else if ("FI_SERVING_READY".equals(toStatus)) {
+                log.info("Serving ready, resuming job for PREDICTION: jobId={}", jobId);
+                boolean resumed = resumeJob(jobId);
+                if (!resumed) {
+                    log.error("CRITICAL: Failed to resume job after serving ready: jobId={}", jobId);
+                }
+            }
+        } catch (Exception e) {
+            log.error("CRITICAL: Uncaught exception while resuming job: jobId={}, toStatus={}, error={}", 
+                    jobId, toStatus, e.getMessage(), e);
+            handleResumeFailure(jobId, "Uncaught exception: " + e.getMessage());
+        }
     }
 }
 

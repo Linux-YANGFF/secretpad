@@ -35,6 +35,7 @@ import jakarta.persistence.Table;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.EnableAsync;
@@ -106,6 +107,7 @@ public class JpaSyncDataService {
     private final CommonProjectJobTaskLogRepository commonProjectJobTaskLogRepository;
     @PersistenceContext
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher eventPublisher;
 
 
     @PostConstruct
@@ -161,11 +163,37 @@ public class JpaSyncDataService {
         String action = dto.getAction();
         Object data = dto.getData();
         BaseRepository baseRepository = doAndRepository.get(dto.getTableName());
+        
+        // CRITICAL FIX: 针对 FiProjectJobDO，在保存前查询旧状态
+        String oldStatus = null;
+        if (data instanceof FiProjectJobDO) {
+            FiProjectJobDO newJob = (FiProjectJobDO) data;
+            Optional<FiProjectJobDO> oldJobOpt = fiProjectJobRepository.findByJobId(newJob.getJobId());
+            if (oldJobOpt.isPresent()) {
+                oldStatus = oldJobOpt.get().getStatus();
+            }
+        }
+        
+        // 保存数据
         switch (action) {
             case "create", "update" -> baseRepository.save(data);
             case "remove" -> baseRepository.delete(data);
             default -> log.error("can not find action:{}", action);
         }
+        
+        // CRITICAL FIX: 如果是 FiProjectJobDO 且状态变更，发布事件
+        if (data instanceof FiProjectJobDO && oldStatus != null) {
+            FiProjectJobDO newJob = (FiProjectJobDO) data;
+            String newStatus = newJob.getStatus();
+            if (!oldStatus.equals(newStatus)) {
+                log.info("FI job status changed via data sync: jobId={}, oldStatus={}, newStatus={}", 
+                        newJob.getJobId(), oldStatus, newStatus);
+                eventPublisher.publishEvent(
+                    new FiProjectJobDO.StatusChangeEvent(newJob, oldStatus, newStatus, null)
+                );
+            }
+        }
+        
         UserContext.remove();
     }
 

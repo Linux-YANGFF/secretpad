@@ -58,7 +58,15 @@ public abstract class AbstractStageExecutor {
             // 1. Pre-check
             preCheck(context);
             
-            // 2. Check if should skip
+            // 2. CRITICAL: Check if job is already in terminal state
+            FiProjectJobDO currentJob = fiProjectJobRepository.findByJobId(jobId).orElse(null);
+            if (currentJob != null && currentJob.isTerminalState()) {
+                log.info("Job already in terminal state, abort stage execution: jobId={}, status={}, stage={}", 
+                        jobId, currentJob.getStatus(), stageName);
+                return StageResult.skipped("Job already in terminal state: " + currentJob.getStatus());
+            }
+            
+            // 3. Check if should skip
             if (shouldSkip(context)) {
                 String reason = String.format("Stage %s skipped for job %s", stageName, jobId);
                 log.info(reason);
@@ -186,7 +194,9 @@ public abstract class AbstractStageExecutor {
         job.setErrMsg(errorMessage);
         job.setGmtModified(LocalDateTime.now());
         
-        if ("SUCCEED".equals(status) || "FAILED".equals(status)) {
+        // Set finishedTime for all terminal states
+        if ("SUCCEED".equals(status) || "FAILED".equals(status) || 
+            "STOPPED".equals(status) || "CANCELED".equals(status)) {
             job.setFinishedTime(LocalDateTime.now());
         }
         

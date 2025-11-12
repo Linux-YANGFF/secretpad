@@ -61,13 +61,14 @@ public class FiJobErrorHandler {
      */
     @Transactional(rollbackFor = Exception.class)
     public void handleJobFailure(String jobId, Exception exception, String errorMessage) {
-        log.error("Handling job failure: jobId={}, error={}", jobId, errorMessage, exception);
+        log.error("FI job failure handler triggered: jobId={}, errorMessage={}", 
+                jobId, errorMessage, exception);
         
         try {
             // Step 1: Load job
             Optional<FiProjectJobDO> jobOpt = fiProjectJobRepository.findByJobId(jobId);
             if (jobOpt.isEmpty()) {
-                log.warn("Job not found for failure handling: jobId={}", jobId);
+                log.warn("FI job not found during failure handling: jobId={}", jobId);
                 return;
             }
             
@@ -116,11 +117,7 @@ public class FiJobErrorHandler {
     public void cleanupJobResources(String jobId) {
         log.info("Starting resource cleanup for job: {}", jobId);
         
-        // Step 1: Clean up serving resources
         cleanupServingResources(jobId);
-        
-        // Step 2: Clean up Kuscia job (optional, best effort)
-        cleanupKusciaJob(jobId);
         
         log.info("Resource cleanup completed for job: {}", jobId);
     }
@@ -160,27 +157,6 @@ public class FiJobErrorHandler {
                     return;
                 }
             }
-        }
-    }
-    
-    /**
-     * Clean up Kuscia job (best effort, don't fail if unsuccessful)
-     *
-     * @param jobId job ID
-     */
-    public void cleanupKusciaJob(String jobId) {
-        try {
-            if (kusciaJobManager.exists(jobId)) {
-                kusciaJobManager.stop(jobId);
-                log.info("Kuscia job stopped: jobId={}", jobId);
-                
-                // Optionally delete (commented out as it might interfere with debugging)
-                // kusciaJobManager.delete(jobId);
-                // log.info("Kuscia job deleted: jobId={}", jobId);
-            }
-        } catch (Exception e) {
-            log.warn("Failed to cleanup Kuscia job: jobId={}, error={}", jobId, e.getMessage());
-            // Don't throw, this is best effort
         }
     }
     

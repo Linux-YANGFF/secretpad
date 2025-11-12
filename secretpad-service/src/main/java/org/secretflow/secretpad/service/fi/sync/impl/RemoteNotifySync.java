@@ -68,16 +68,16 @@ public class RemoteNotifySync implements SyncMechanism {
                 
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                log.warn("Remote notify sync interrupted for resource: {}", resourceId);
+                log.debug("Remote notify sync interrupted for resource: {}", resourceId);
                 return false;
             } catch (Exception e) {
-                log.warn("Error checking resource readiness: {}, error: {}", 
+                log.debug("Error checking resource readiness: {}, error: {}", 
                     resourceId, e.getMessage());
                 // Continue checking despite errors
             }
         }
         
-        log.warn("Remote notify sync timeout for resource: {}, timeout: {}", resourceId, timeout);
+        log.debug("Remote notify sync timeout for resource: {}, timeout: {}", resourceId, timeout);
         return false;
     }
     

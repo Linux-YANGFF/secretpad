@@ -184,6 +184,12 @@ public class PredictionEngine {
     }
     
     private String extractServiceEndpoint(ServingStatusVO status, String initiatorNodeId) {
+        // Extract endpoint from party statuses
+        if (status.getPartyStatuses() == null || status.getPartyStatuses().isEmpty()) {
+            throw SecretpadException.of(FiErrorCode.FI_SERVING_ENDPOINT_NOT_FOUND,
+                    "Party statuses not available in serving status: " + status.getServingId());
+        }
+        
         return status.getPartyStatuses().stream()
                 .filter(party -> party.getNodeId().equals(initiatorNodeId))
                 .findFirst()

@@ -39,14 +39,24 @@ import java.util.HashMap;
 import java.util.Optional;
 
 /**
- * FI job executor (Refactored)
- * Simplified adapter layer that delegates execution to FiJobOrchestrator
+ * Federated Inference (FI) Job Executor
  * 
- * This class maintains backward compatibility by preserving the public API
- * while delegating all business logic to the new orchestration framework.
+ * <p>Adapter layer that provides a stable public API while delegating execution
+ * to the new orchestration framework ({@link FiJobOrchestrator}).
+ * 
+ * <p><b>Responsibilities:</b>
+ * <ul>
+ *   <li>Maintain backward compatibility for legacy API consumers</li>
+ *   <li>Map legacy {@link ExecuteStage} enum to {@link FiJobStateMachine.ExecutionStage}</li>
+ *   <li>Validate execution preconditions (job exists, node assignment)</li>
+ *   <li>Delegate actual execution logic to orchestrator</li>
+ * </ul>
+ * 
+ * <p><b>Architecture Note:</b> This class is intentionally lightweight. All complex
+ * orchestration, state management, and error handling is delegated to specialized components.
  *
  * @author yangfangfan
- * @date 2025/07/09
+ * @date 2025/01/08
  */
 @Service
 @RequiredArgsConstructor
@@ -60,25 +70,22 @@ public class FiJobExecutor {
     private final FiJobErrorHandler errorHandler;
 
     /**
-     * Execute FI job
-     * 
-     * Adapter method that delegates to the orchestrator framework.
-     * Maps legacy ExecuteStage enum to FiJobStateMachine.ExecutionStage.
+     * Execute FI job at specified stage
      *
-     * @param jobId job id
-     * @param stage execution stage
-     * @return execution result
+     * @param jobId job identifier
+     * @param stage execution stage (legacy enum)
+     * @return execution result with success/failure status
      */
     public FiJobResult execute(String jobId, ExecuteStage stage) {
-        LOGGER.info("Execute FI job: jobId={}, stage={}", jobId, stage);
+        LOGGER.info("FI job execution requested: jobId={}, stage={}", jobId, stage);
         
         try {
             // Check if job is stopped
             if (isJobStopped(jobId)) {
-                LOGGER.info("Job is already stopped, skipping execution: jobId={}, stage={}", jobId, stage);
+                LOGGER.info("Job already stopped, execution skipped: jobId={}, stage={}", jobId, stage);
                 return FiJobResult.skipped("Job is already stopped");
             }
-            
+        
             // Map legacy stage to new execution stage
             FiJobStateMachine.ExecutionStage executionStage = mapToExecutionStage(stage);
             if (executionStage == null) {
@@ -91,7 +98,7 @@ public class FiJobExecutor {
             
             // Check if current node should execute this stage
             if (!shouldExecuteStage(context, executionStage)) {
-                LOGGER.info("Stage should not execute on current node: jobId={}, stage={}", 
+                LOGGER.info("Stage skipped (not applicable for current node): jobId={}, stage={}", 
                     jobId, executionStage);
                 return FiJobResult.skipped("Stage not applicable for current node");
             }
@@ -102,11 +109,12 @@ public class FiJobExecutor {
             return FiJobResult.success();
             
         } catch (SecretpadException e) {
-            LOGGER.error("FI job execution failed: jobId={}, stage={}, error={}", 
-                jobId, stage, e.getMessage(), e);
+            LOGGER.error("FI job execution failed (business error): jobId={}, stage={}, errorCode={}, error={}", 
+                jobId, stage, e.getErrorCode().getCode(), e.getMessage(), e);
             return FiJobResult.failed(e.getErrorCode().getCode(), e.getMessage());
         } catch (Exception e) {
-            LOGGER.error("FI job execution failed: jobId={}, stage={}", jobId, stage, e);
+            LOGGER.error("FI job execution failed (internal error): jobId={}, stage={}", 
+                jobId, stage, e);
             SecretpadException wrappedException = SecretpadException.of(
                 FiErrorCode.FI_INTERNAL_ERROR, e.getMessage());
             return FiJobResult.failed(wrappedException.getErrorCode().getCode(), e.getMessage());
@@ -114,10 +122,7 @@ public class FiJobExecutor {
     }
 
     /**
-     * Load job execution context
-     *
-     * @param jobId job ID
-     * @return job execution context
+     * Load job execution context with deployment strategy
      */
     private FiJobContext loadJobContext(String jobId) {
         FiProjectJobDO job = fiProjectJobRepository.findByJobId(jobId)
@@ -134,10 +139,7 @@ public class FiJobExecutor {
     }
     
     /**
-     * Check if job is stopped
-     *
-     * @param jobId job ID
-     * @return true if stopped, false otherwise
+     * Check if job has been stopped by user
      */
     public boolean isJobStopped(String jobId) {
         Optional<FiProjectJobDO> jobOpt = fiProjectJobRepository.findByJobId(jobId);
@@ -147,12 +149,9 @@ public class FiJobExecutor {
         }
         return false;
     }
-    
+
     /**
-     * Map legacy ExecuteStage to new ExecutionStage
-     *
-     * @param stage legacy stage
-     * @return new execution stage
+     * Map legacy ExecuteStage enum to FiJobStateMachine.ExecutionStage
      */
     private FiJobStateMachine.ExecutionStage mapToExecutionStage(ExecuteStage stage) {
         return switch (stage) {
@@ -163,11 +162,7 @@ public class FiJobExecutor {
     }
     
     /**
-     * Check if current node should execute the given stage
-     *
-     * @param context job execution context
-     * @param stage execution stage
-     * @return true if should execute, false otherwise
+     * Check if current node should execute the given stage based on deployment strategy
      */
     private boolean shouldExecuteStage(FiJobContext context, FiJobStateMachine.ExecutionStage stage) {
         DeploymentStrategy strategy = context.getDeploymentStrategy();

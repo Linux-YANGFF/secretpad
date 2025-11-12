@@ -238,7 +238,7 @@ public class NodeController {
      */
     @PostMapping(value = "/project/deleteProjectResult", consumes = "application/json")
     @DataResource(field = "projectId", resourceType = DataResourceTypeEnum.PROJECT_ID)
-    @ApiResource(code = ApiResourceCodeConstants.PRJ_DELETE)
+    @ApiResource(code = ApiResourceCodeConstants.NODE_RESULT_DELETE)
     public SecretPadResponse<Void> deleteProjectAndResults(@Valid @RequestBody GetProjectRequest request) {
         projectService.logicalDeleteProjectAndResults(request.getProjectId());
         return SecretPadResponse.success();

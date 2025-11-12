@@ -56,23 +56,18 @@ public class FiJobStateMachine {
                 FiJobStatusEnum.CANCELED
             ))
             
-            // Running states
+            // Running states - Simplified linear flow
             .put(FiJobStatusEnum.RUNNING, ImmutableSet.of(
-                FiJobStatusEnum.PSI_COMPLETED,
+                FiJobStatusEnum.FI_PSI_COMPLETED,
                 FiJobStatusEnum.FAILED,
                 FiJobStatusEnum.STOPPED
             ))
-            .put(FiJobStatusEnum.PSI_COMPLETED, ImmutableSet.of(
-                FiJobStatusEnum.SERVING_CREATING,
+            .put(FiJobStatusEnum.FI_PSI_COMPLETED, ImmutableSet.of(
+                FiJobStatusEnum.FI_SERVING_READY,
                 FiJobStatusEnum.FAILED,
                 FiJobStatusEnum.STOPPED
             ))
-            .put(FiJobStatusEnum.SERVING_CREATING, ImmutableSet.of(
-                FiJobStatusEnum.SERVING_READY,
-                FiJobStatusEnum.FAILED,
-                FiJobStatusEnum.STOPPED
-            ))
-            .put(FiJobStatusEnum.SERVING_READY, ImmutableSet.of(
+            .put(FiJobStatusEnum.FI_SERVING_READY, ImmutableSet.of(
                 FiJobStatusEnum.PREDICTING,
                 FiJobStatusEnum.FAILED,
                 FiJobStatusEnum.STOPPED
@@ -264,8 +259,8 @@ public class FiJobStateMachine {
         
         return switch (status) {
             case RUNNING -> ExecutionStage.PSI;
-            case PSI_COMPLETED, SERVING_CREATING -> ExecutionStage.SERVING_CREATION;
-            case SERVING_READY, PREDICTING -> ExecutionStage.PREDICTION;
+            case FI_PSI_COMPLETED -> ExecutionStage.SERVING_CREATION;
+            case FI_SERVING_READY, PREDICTING -> ExecutionStage.PREDICTION;
             default -> null;
         };
     }

@@ -79,7 +79,7 @@ public class RecoveryScheduler {
             int currentScanCount = scanCount.incrementAndGet();
             lastScanTime = LocalDateTime.now();
             
-            log.info("Starting scheduled recovery scan #{} at {}", 
+            log.debug("Starting scheduled recovery scan #{} at {}", 
                 currentScanCount, formatDateTime(lastScanTime));
             
             long startTime = System.currentTimeMillis();
@@ -90,7 +90,7 @@ public class RecoveryScheduler {
             long duration = System.currentTimeMillis() - startTime;
             lastSuccessfulScanTime = LocalDateTime.now();
             
-            log.info("Completed recovery scan #{} in {}ms at {}", 
+            log.debug("Completed recovery scan #{} in {}ms at {}", 
                 currentScanCount, duration, formatDateTime(lastSuccessfulScanTime));
             
         } catch (Exception e) {

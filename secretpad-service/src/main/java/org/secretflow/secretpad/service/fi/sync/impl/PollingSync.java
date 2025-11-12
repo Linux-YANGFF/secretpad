@@ -64,16 +64,16 @@ public class PollingSync implements SyncMechanism {
                 
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                log.warn("Polling interrupted for resource: {}", resourceId);
+                log.debug("Polling interrupted for resource: {}", resourceId);
                 return false;
             } catch (Exception e) {
-                log.warn("Error checking resource readiness: {}, error: {}", 
+                log.debug("Error checking resource readiness: {}, error: {}", 
                     resourceId, e.getMessage());
                 // Continue polling despite errors
             }
         }
         
-        log.warn("Polling timeout for resource: {}, timeout: {}", resourceId, timeout);
+        log.debug("Polling timeout for resource: {}, timeout: {}", resourceId, timeout);
         return false;
     }
     

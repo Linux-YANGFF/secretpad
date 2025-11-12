@@ -82,13 +82,13 @@ public class FiJobContext {
             return null;
         }
         
-        // This will be improved when we integrate with the state machine
+        // Simplified status to stage mapping
         String status = job.getStatus();
         if ("RUNNING".equals(status)) {
             return FiJobStateMachine.ExecutionStage.PSI;
-        } else if ("PSI_COMPLETED".equals(status) || "SERVING_CREATING".equals(status)) {
+        } else if ("FI_PSI_COMPLETED".equals(status)) {
             return FiJobStateMachine.ExecutionStage.SERVING_CREATION;
-        } else if ("SERVING_READY".equals(status) || "PREDICTING".equals(status)) {
+        } else if ("FI_SERVING_READY".equals(status) || "PREDICTING".equals(status)) {
             return FiJobStateMachine.ExecutionStage.PREDICTION;
         }
         

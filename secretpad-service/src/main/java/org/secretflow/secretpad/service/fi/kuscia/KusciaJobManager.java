@@ -69,7 +69,7 @@ public class KusciaJobManager {
      */
     public Job.CreateJobResponse create(Job.CreateJobRequest request) {
         try {
-            return jobManager.createJob(request);
+            return kusciaGrpcClientAdapter.createJob(request);
         } catch (Exception e) {
             log.error("Failed to create Kuscia job: jobId={}, error={}", 
                 request.getJobId(), e.getMessage(), e);
@@ -147,6 +147,25 @@ public class KusciaJobManager {
         } catch (Exception e) {
             log.warn("Failed to stop Kuscia job: jobId={}, error={}", jobId, e.getMessage());
             // Don't throw exception, stopping is best effort
+        }
+    }
+    
+    /**
+     * Query job status from Kuscia (simple version for recovery manager)
+     *
+     * @param jobId job ID
+     * @return job status string (e.g., "Succeeded", "Running", "Failed"), or null if not found
+     */
+    public String queryJobStatus(String jobId) {
+        try {
+            Job.QueryJobResponse response = query(jobId);
+            if (response != null && response.getData() != null) {
+                return response.getData().getStatus().getState();
+            }
+            return null;
+        } catch (Exception e) {
+            log.warn("Failed to query Kuscia job status: jobId={}, error={}", jobId, e.getMessage());
+            return null;
         }
     }
     

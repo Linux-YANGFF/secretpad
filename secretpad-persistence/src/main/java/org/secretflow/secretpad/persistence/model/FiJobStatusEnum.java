@@ -33,11 +33,10 @@ public enum FiJobStatusEnum {
     APPROVED("APPROVED", "Approved, ready to run", StateCategory.INTERMEDIATE, false),
     REJECTED("REJECTED", "Rejected by reviewer", StateCategory.TERMINAL, true),
     
-    // Running states
+    // Running states - Simplified and deduplicated
     RUNNING("RUNNING", "Job is running", StateCategory.INTERMEDIATE, false),
-    PSI_COMPLETED("PSI_COMPLETED", "PSI stage completed", StateCategory.INTERMEDIATE, false),
-    SERVING_CREATING("SERVING_CREATING", "Creating serving", StateCategory.INTERMEDIATE, false),
-    SERVING_READY("SERVING_READY", "Serving is ready", StateCategory.INTERMEDIATE, false),
+    FI_PSI_COMPLETED("FI_PSI_COMPLETED", "PSI stage completed", StateCategory.INTERMEDIATE, false),
+    FI_SERVING_READY("FI_SERVING_READY", "Serving is ready", StateCategory.INTERMEDIATE, false),
     PREDICTING("PREDICTING", "Executing prediction", StateCategory.INTERMEDIATE, false),
     
     // Terminal states

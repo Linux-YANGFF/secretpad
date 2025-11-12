@@ -18,6 +18,7 @@ package org.secretflow.secretpad.service.fi.executor;
 
 import org.secretflow.secretpad.common.errorcode.FiErrorCode;
 import org.secretflow.secretpad.common.exception.SecretpadException;
+import org.secretflow.secretpad.common.util.RestTemplateUtil;
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
 import org.secretflow.secretpad.persistence.model.ResultKind;
 import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
@@ -29,7 +30,13 @@ import org.secretflow.secretpad.service.fi.context.FiJobContext;
 import org.secretflow.secretpad.service.fi.prediction.CsvPredictionProcessor;
 import org.secretflow.secretpad.service.fi.serving.ServingLifecycleService;
 import org.secretflow.secretpad.service.fi.state.FiJobStateMachine;
+import org.secretflow.secretpad.service.model.fi.FiJobStatusNotificationRequest;
+import org.secretflow.secretpad.service.model.fi.FiJobStatusNotificationResponse;
 import org.secretflow.secretpad.service.model.serving.ServingStatusVO;
+import org.secretflow.secretpad.common.util.DeploymentModeUtils;
+import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
+
+import com.google.common.collect.ImmutableMap;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -51,16 +58,27 @@ import java.util.Map;
 @Slf4j
 @Component
 public class PredictionStageExecutor extends AbstractStageExecutor {
+
+    private static final String HTTP_PREFIX = "http://";
     
     private final CsvPredictionProcessor csvPredictionProcessor;
     private final ServingLifecycleService servingLifecycleService;
     private final ProjectResultRepository projectResultRepository;
     private final EnvService envService;
     private final ObjectMapper objectMapper;
-    
+
     @Value("${secretpad.data.dir-path:/app/data/}")
     private String dataDir;
     
+    @Value("${secretpad.gateway}")
+    private String kusciaLiteGateway;
+    
+    @Value("${secretpad.center-platform-service}")
+    private String centerPlatformService;
+    
+    @Value("${secretpad.platform-type}")
+    private String platformType;
+
     public PredictionStageExecutor(
             FiProjectJobRepository fiProjectJobRepository,
             FiJobStateMachine stateMachine,
@@ -93,7 +111,7 @@ public class PredictionStageExecutor extends AbstractStageExecutor {
                     "Serving is not available: " + servingId);
         }
         
-        // Step 2: Extract other node ID from serving status
+        // Step 2: Extract partner node ID from serving status
         String partnerNodeId = extractOtherNodeId(servingStatus, initiatorNodeId);
         
         // Step 3: Parse party configurations
@@ -143,9 +161,56 @@ public class PredictionStageExecutor extends AbstractStageExecutor {
         return "SUCCEED";
     }
     
+    /**
+     * Post-process after prediction execution
+     * 
+     * CRITICAL: 边缘节点执行完成后，必须通过 HTTP 通知中心节点
+     * 
+     * 架构说明：
+     * - 中心 → 边缘：通过数据库同步（SSE），因为中心无法直接访问边缘节点
+     * - 边缘 → 中心：通过 HTTP 通知，边缘节点可以通过 Kuscia Gateway 访问中心节点
+     */
+    @Override
+    protected void postProcess(FiJobContext context, StageResult result) {
+        // 1. 调用父类方法，更新状态到 SUCCEED
+        super.postProcess(context, result);
+        
+        // 2. 边缘节点需要通知中心节点任务完成（仅在成功时）
+        if (result.isSuccess() && !result.isSkipped() && shouldNotifyCenterNode()) {
+            notifyJobStatusToCenter(context.getJobId(), "SUCCESS", null);
+        }
+    }
+    
+    /**
+     * Handle exception during stage execution with center node notification
+     * 
+     * Override父类方法，在更新状态为FAILED后，通知中心节点
+     */
+    @Override
+    protected StageResult handleException(FiJobContext context, Exception exception) {
+        String jobId = context.getJobId();
+        log.error("Prediction stage execution failed: jobId={}, error={}", jobId, exception.getMessage(), exception);
+        
+        // 1. 调用父类方法，更新状态到 FAILED 并返回失败结果
+        StageResult result = super.handleException(context, exception);
+        
+        // 2. 边缘节点需要通知中心节点任务失败
+        if (shouldNotifyCenterNode()) {
+            String errorMessage = exception.getMessage() != null ? exception.getMessage() : "Prediction execution failed";
+            notifyJobStatusToCenter(jobId, "FAILED", errorMessage);
+        }
+        
+        return result;
+    }
+
     // Private helper methods
     
     private String extractOtherNodeId(ServingStatusVO status, String initiatorNodeId) {
+        if (status.getPartyStatuses() == null || status.getPartyStatuses().isEmpty()) {
+            throw SecretpadException.of(FiErrorCode.FI_PARAM_ERROR,
+                    "Party statuses not available in serving status");
+        }
+        
         return status.getPartyStatuses().stream()
                 .map(ServingStatusVO.PartyStatus::getNodeId)
                 .filter(nodeId -> !nodeId.equals(initiatorNodeId))
@@ -215,6 +280,60 @@ public class PredictionStageExecutor extends AbstractStageExecutor {
             log.error("Failed to save project result: jobId={}, error={}",
                     job.getJobId(), e.getMessage(), e);
             // Don't throw exception to avoid breaking the main flow
+        }
+    }
+    
+    /**
+     * Check if should notify center node
+     * 
+     * @return true if current node is edge node in centralized mode
+     */
+    private boolean shouldNotifyCenterNode() {
+        try {
+            PlatformTypeEnum platformTypeEnum = PlatformTypeEnum.valueOf(platformType);
+            return DeploymentModeUtils.isEdge(platformTypeEnum);
+        } catch (Exception e) {
+            log.warn("Failed to determine platform type: {}", e.getMessage());
+            return false;
+        }
+    }
+    
+    /**
+     * Notify center node about job status
+     * 
+     * @param jobId job identifier
+     * @param status job status (SUCCESS, FAILED)
+     * @param errorMessage error message if status is FAILED
+     */
+    private void notifyJobStatusToCenter(String jobId, String status, String errorMessage) {
+        try {
+            FiJobStatusNotificationRequest request = new FiJobStatusNotificationRequest();
+            request.setJobId(jobId);
+            request.setNodeId(envService.getPlatformNodeId());
+            request.setStatus(status);
+            request.setErrorMessage(errorMessage);
+            
+            String centerUrl = HTTP_PREFIX + this.kusciaLiteGateway + "/api/v1alpha1/fi/job/status/notification";
+            ImmutableMap<String, String> headers = ImmutableMap.of("Host", centerPlatformService);
+            
+            log.info("Notifying center node: jobId={}, status={}, nodeId={}", 
+                    jobId, status, envService.getPlatformNodeId());
+            
+            FiJobStatusNotificationResponse response = RestTemplateUtil.sendPostJson(
+                    centerUrl, request, headers, FiJobStatusNotificationResponse.class);
+            
+            if (response != null && response.isSuccess()) {
+                log.info("Center node notification successful: jobId={}, status={}", jobId, status);
+            } else {
+                log.warn("Center node notification failed: jobId={}, status={}, response={}", 
+                        jobId, status, response != null ? response.getMessage() : "null response");
+            }
+            
+        } catch (Exception e) {
+            // Don't throw exception to avoid breaking the main flow
+            // Center node can still detect completion through recovery manager
+            log.error("Failed to notify center node (non-fatal): jobId={}, status={}, error={}", 
+                    jobId, status, e.getMessage(), e);
         }
     }
 }

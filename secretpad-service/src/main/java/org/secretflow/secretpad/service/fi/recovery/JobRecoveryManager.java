@@ -16,8 +16,10 @@
 
 package org.secretflow.secretpad.service.fi.recovery;
 
+import org.secretflow.secretpad.common.enums.PlatformTypeEnum;
 import org.secretflow.secretpad.persistence.entity.FiProjectJobDO;
 import org.secretflow.secretpad.persistence.repository.FiProjectJobRepository;
+import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.fi.kuscia.KusciaJobManager;
 import org.secretflow.secretpad.service.fi.orchestrator.FiJobOrchestrator;
 import org.secretflow.secretpad.service.fi.serving.ServingLifecycleService;
@@ -52,6 +54,7 @@ public class JobRecoveryManager {
     private final FiJobStateMachine stateMachine;
     private final ServingLifecycleService servingLifecycleService;
     private final KusciaJobManager kusciaJobManager;
+    private final EnvService envService;
     
     @Value("${secretpad.recovery.enabled:true}")
     private boolean recoveryEnabled;
@@ -68,6 +71,9 @@ public class JobRecoveryManager {
     @Value("${secretpad.recovery.general-timeout-minutes:60}")
     private int generalTimeoutMinutes;
     
+    @Value("${secretpad.recovery.serving-ready-timeout-minutes:15}")
+    private int servingReadyTimeoutMinutes;
+    
     @Value("${secretpad.data.dir-path:/app/data/}")
     private String dataDir;
     
@@ -81,12 +87,18 @@ public class JobRecoveryManager {
             return;
         }
         
-        log.info("Starting job recovery scan");
+        // CRITICAL: Only center node should run recovery in centralized mode
+        if (!shouldExecuteRecovery()) {
+            log.debug("Recovery skipped: not center node or P2P initiator");
+            return;
+        }
+        
+        log.debug("Starting job recovery scan");
         
         List<FiProjectJobDO> stuckJobs = findStuckJobs();
         
         if (stuckJobs.isEmpty()) {
-            log.debug("No stuck jobs found");
+            // Silent when no stuck jobs
             return;
         }
         
@@ -97,21 +109,24 @@ public class JobRecoveryManager {
         
         for (FiProjectJobDO job : stuckJobs) {
             try {
+                log.debug("Attempting recovery: jobId={}", job.getJobId());
                 boolean recovered = recoverJob(job.getJobId());
                 if (recovered) {
                     successCount++;
-                    log.info("Successfully recovered job: {}", job.getJobId());
+                    log.debug("Recovered job: {}", job.getJobId());
                 } else {
                     failCount++;
-                    log.warn("Failed to recover job: {}", job.getJobId());
+                    log.debug("Recovery failed: {}", job.getJobId());
                 }
             } catch (Exception e) {
                 failCount++;
-                log.error("Error recovering job: {}, error: {}", job.getJobId(), e.getMessage(), e);
+                log.error("Recovery error: {}, error: {}", job.getJobId(), e.getMessage());
             }
         }
         
-        log.info("Job recovery scan completed: {} success, {} failed", successCount, failCount);
+        if (successCount > 0 || failCount > 0) {
+            log.info("Job recovery scan completed: {} success, {} failed", successCount, failCount);
+        }
     }
     
     /**
@@ -156,6 +171,13 @@ public class JobRecoveryManager {
      * @return true if job is stuck, false otherwise
      */
     public boolean isJobStuck(FiProjectJobDO job) {
+        // CRITICAL: If job has finished_time, it's definitely not stuck (already completed)
+        if (job.getFinishedTime() != null) {
+            log.debug("Job has finishedTime, not stuck: jobId={}, status={}, finishedTime={}", 
+                    job.getJobId(), job.getStatus(), job.getFinishedTime());
+            return false;
+        }
+        
         // Job is not stuck if it's in a terminal state
         if (isTerminalState(job.getStatus())) {
             return false;
@@ -168,14 +190,33 @@ public class JobRecoveryManager {
         
         Duration timeSinceLastUpdate = Duration.between(lastModified, LocalDateTime.now());
         
-        // Check timeout based on status
+        // Get effective timeout with 30% buffer to avoid false positives
+        int effectiveTimeout = getEffectiveTimeout(job);
+        int timeoutWithBuffer = (int)(effectiveTimeout * 1.3);
+        
+        boolean isStuck = timeSinceLastUpdate.toMinutes() > timeoutWithBuffer;
+        
+        if (isStuck) {
+            log.info("Job detected as stuck: jobId={}, status={}, lastModified={}, timeout={}min (with buffer)", 
+                    job.getJobId(), job.getStatus(), lastModified, timeoutWithBuffer);
+        }
+        
+        return isStuck;
+    }
+    
+    /**
+     * Get effective timeout for a job based on its status
+     * 
+     * @param job the job to check
+     * @return timeout in minutes
+     */
+    private int getEffectiveTimeout(FiProjectJobDO job) {
         return switch (job.getStatus()) {
-            case "RUNNING" -> timeSinceLastUpdate.toMinutes() > runningTimeoutMinutes;
-            case "SERVING_CREATING" -> timeSinceLastUpdate.toMinutes() > servingCreatingTimeoutMinutes;
-            case "PREDICTING" -> timeSinceLastUpdate.toMinutes() > predictingTimeoutMinutes;
-            case "PSI_COMPLETED", "SERVING_READY" -> 
-                timeSinceLastUpdate.toMinutes() > generalTimeoutMinutes;
-            default -> false;
+            case "RUNNING" -> runningTimeoutMinutes;
+            case "FI_PSI_COMPLETED" -> servingCreatingTimeoutMinutes;
+            case "FI_SERVING_READY" -> servingReadyTimeoutMinutes;
+            case "PREDICTING" -> predictingTimeoutMinutes;
+            default -> generalTimeoutMinutes;
         };
     }
     
@@ -248,7 +289,7 @@ public class JobRecoveryManager {
             // If job succeeded, update local status and move to next stage
             if ("Succeeded".equals(kusciaStatus)) {
                 log.info("Kuscia job already succeeded, updating local status: {}", jobId);
-                job.setStatus("PSI_COMPLETED");
+                job.setStatus("FI_PSI_COMPLETED");
                 job.setGmtModified(LocalDateTime.now());
                 fiProjectJobRepository.save(job);
                 return true;
@@ -295,7 +336,7 @@ public class JobRecoveryManager {
             // If serving is ready, update local status and move to next stage
             if (status.isAvailable()) {
                 log.info("Serving already ready, updating local status: {}", servingId);
-                job.setStatus("SERVING_READY");
+                job.setStatus("FI_SERVING_READY");
                 job.setGmtModified(LocalDateTime.now());
                 fiProjectJobRepository.save(job);
                 return true;
@@ -319,52 +360,115 @@ public class JobRecoveryManager {
     
     /**
      * Recover prediction stage
-     * Strategy: Check if output file exists and is valid
+     * Strategy: 
+     * - If in FI_SERVING_READY status for too long: fail job and cleanup serving (兜底机制)
+     * - If in PREDICTING status: check output file
      * 
      * @param job the job to recover
      * @return true if can proceed with recovery, false otherwise
      */
     private boolean recoverPredictionStage(FiProjectJobDO job) {
         String jobId = job.getJobId();
+        String status = job.getStatus();
         String initiatorNodeId = job.getInitiatorNodeIdFromParties();
         
         try {
-            // Check if output file already exists
-            String outputFileName = "fi_result_" + jobId + ".csv";
-            String outputFilePath = dataDir + "/" + initiatorNodeId + "/" + outputFileName;
-            
-            File outputFile = new File(outputFilePath);
-            
-            if (outputFile.exists() && outputFile.length() > 0) {
-                log.info("Prediction output file already exists, marking job as completed: {}", jobId);
-                job.setStatus("SUCCEED");
+            // CRITICAL: If stuck in FI_SERVING_READY, edge node likely failed
+            // Direct fail and cleanup instead of retry (兜底机制)
+            if ("FI_SERVING_READY".equals(status)) {
+                LocalDateTime lastModified = job.getGmtModified() != null ? 
+                        job.getGmtModified() : job.getGmtCreate();
+                Duration stuckDuration = Duration.between(lastModified, LocalDateTime.now());
+                
+                log.warn("Job stuck in FI_SERVING_READY for {} minutes, will fail and cleanup: jobId={}", 
+                        stuckDuration.toMinutes(), jobId);
+                
+                // Fail job and cleanup serving resources
+                job.setStatus("FAILED");
+                job.setErrMsg(String.format("Stuck in FI_SERVING_READY for %d minutes, edge node likely failed", 
+                        stuckDuration.toMinutes()));
                 job.setGmtModified(LocalDateTime.now());
                 job.setFinishedTime(LocalDateTime.now());
                 fiProjectJobRepository.save(job);
-                return false; // Job already completed
+                
+                // Critical: cleanup serving resources
+                try {
+                    servingLifecycleService.deleteServing(jobId);
+                    log.info("Serving resources cleaned up for stuck job: jobId={}", jobId);
+                } catch (Exception e) {
+                    log.error("Failed to cleanup serving for stuck job: jobId={}, error={}", 
+                            jobId, e.getMessage(), e);
+                }
+                
+                return false; // Job failed, don't retry
             }
             
-            log.info("Prediction output file not found, will retry prediction: {}", jobId);
+            // If in PREDICTING status, check if output file already exists
+            if ("PREDICTING".equals(status)) {
+                String outputFileName = "fi_result_" + jobId + ".csv";
+                String outputFilePath = dataDir + "/" + initiatorNodeId + "/" + outputFileName;
+                
+                File outputFile = new File(outputFilePath);
+                
+                if (outputFile.exists() && outputFile.length() > 0) {
+                    log.info("Prediction output file already exists, marking job as completed: {}", jobId);
+                    job.setStatus("SUCCEED");
+                    job.setGmtModified(LocalDateTime.now());
+                    job.setFinishedTime(LocalDateTime.now());
+                    fiProjectJobRepository.save(job);
+                    return false; // Job already completed
+                }
+                
+                log.info("Prediction output file not found, will retry prediction: {}", jobId);
+                return true;
+            }
+            
             return true;
             
         } catch (Exception e) {
-            log.error("Error checking prediction output: {}, error: {}", jobId, e.getMessage());
-            return true; // Proceed with recovery attempt
+            log.error("Error in prediction stage recovery: {}, error: {}", jobId, e.getMessage());
+            return false; // Don't retry on error
         }
     }
     
     /**
      * Find all stuck jobs in the database
+     * OPTIMIZED: Use indexed query instead of findAll() for better performance
      * 
      * @return list of stuck jobs
      */
     private List<FiProjectJobDO> findStuckJobs() {
-        // Find all non-terminal jobs
-        List<FiProjectJobDO> allJobs = fiProjectJobRepository.findAll();
+        // Define intermediate (non-terminal) statuses
+        List<String> intermediateStatuses = java.util.Arrays.asList(
+            "RUNNING", 
+            "FI_PSI_COMPLETED", 
+            "FI_SERVING_READY", 
+            "PREDICTING"
+        );
         
-        return allJobs.stream()
-            .filter(job -> !isTerminalState(job.getStatus()))
-            .filter(this::isJobStuck)
+        // Calculate the most lenient timeout threshold (max of all timeouts)
+        int maxTimeout = Math.max(
+            Math.max(runningTimeoutMinutes, servingCreatingTimeoutMinutes),
+            Math.max(servingReadyTimeoutMinutes, predictingTimeoutMinutes)
+        );
+        
+        // Add buffer for safety
+        int maxTimeoutWithBuffer = (int)(maxTimeout * 1.3);
+        
+        LocalDateTime threshold = LocalDateTime.now().minusMinutes(maxTimeoutWithBuffer);
+        
+        // OPTIMIZED: Use database-level filtering (indexed query)
+        // This reduces memory usage and query time significantly
+        List<FiProjectJobDO> candidates = fiProjectJobRepository
+            .findByStatusInAndGmtModifiedBefore(intermediateStatuses, threshold);
+        
+        log.debug("Found {} candidate jobs for recovery (status in {} and modified before {})", 
+                candidates.size(), intermediateStatuses, threshold);
+        
+        // Apply precise filtering in memory (after database already filtered 99%+)
+        return candidates.stream()
+            .filter(job -> job.getFinishedTime() == null) // Exclude already finished
+            .filter(this::isJobStuck)                     // Apply precise stuck detection
             .toList();
     }
     
@@ -378,9 +482,9 @@ public class JobRecoveryManager {
         String status = job.getStatus();
         
         return switch (status) {
-            case "RUNNING", "PSI_COMPLETED" -> FiJobStateMachine.ExecutionStage.PSI;
-            case "SERVING_CREATING", "SERVING_READY" -> FiJobStateMachine.ExecutionStage.SERVING_CREATION;
-            case "PREDICTING" -> FiJobStateMachine.ExecutionStage.PREDICTION;
+            case "RUNNING" -> FiJobStateMachine.ExecutionStage.PSI;
+            case "FI_PSI_COMPLETED" -> FiJobStateMachine.ExecutionStage.SERVING_CREATION;
+            case "FI_SERVING_READY", "PREDICTING" -> FiJobStateMachine.ExecutionStage.PREDICTION;
             default -> null;
         };
     }
@@ -396,6 +500,23 @@ public class JobRecoveryManager {
                "FAILED".equals(status) || 
                "STOPPED".equals(status) ||
                "CANCELED".equals(status);
+    }
+    
+    /**
+     * Check if current node should execute recovery
+     * CRITICAL: Only center node runs recovery in centralized mode
+     * 
+     * @return true if should execute recovery, false otherwise
+     */
+    private boolean shouldExecuteRecovery() {
+        // In autonomous mode (P2P), all nodes can recover their own jobs
+        if (envService.isAutonomy()) {
+            return true;
+        }
+        
+        // In centralized mode, only center node recovers
+        PlatformTypeEnum platformType = envService.getPlatformType();
+        return platformType == PlatformTypeEnum.CENTER;
     }
     
     /**

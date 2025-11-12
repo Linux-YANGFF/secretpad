@@ -43,8 +43,13 @@ public class P2pDeploymentStrategy implements DeploymentStrategy {
     private final PollingSync pollingSync;
     private final DefaultErrorHandlingStrategy errorHandlingStrategy;
     
-    @Value("${secretpad.node-id:}")
-    private String localNodeId;
+    /**
+     * Get local node ID from environment service
+     * This is more reliable than using @Value injection
+     */
+    private String getLocalNodeId() {
+        return envService.getPlatformNodeId();
+    }
     
     @Override
     public boolean shouldExecuteStage(FiProjectJobDO job, FiJobStateMachine.ExecutionStage stage) {
@@ -83,8 +88,19 @@ public class P2pDeploymentStrategy implements DeploymentStrategy {
             return false;
         }
         
-        return envService.isCurrentNodeEnvironment(initiatorNodeId) ||
-               localNodeId.equals(initiatorNodeId);
+        // Check using envService first (more reliable)
+        if (envService.isCurrentNodeEnvironment(initiatorNodeId)) {
+            return true;
+        }
+        
+        // Fallback to local node ID comparison with null check
+        String localNodeId = getLocalNodeId();
+        if (localNodeId == null) {
+            log.warn("Local node ID is null, cannot determine node role");
+            return false;
+        }
+        
+        return localNodeId.equals(initiatorNodeId);
     }
     
     @Override

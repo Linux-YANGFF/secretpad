@@ -31,7 +31,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -88,8 +91,12 @@ public class ServingLifecycleService extends AbstractKusciaServingManager {
         
         try {
             // Build serving configuration
+            // Note: jobId is same as servingId, targetNode is current platform node ID
+            String jobId = servingId;
+            String targetNode = envService.getPlatformNodeId();
+            
             ServingConfigService.ServingConfigInfo configInfo = 
-                servingConfigService.buildServingConfig(projectId, modelId, servingId, partyConfigs);
+                servingConfigService.buildServingConfig(projectId, modelId, jobId, partyConfigs, targetNode);
             
             // Create Kuscia serving
             createKusciaServing(servingId, configInfo);
@@ -260,14 +267,43 @@ public class ServingLifecycleService extends AbstractKusciaServingManager {
     }
     
     private ServingStatusVO buildServingStatusVO(String servingId, Serving.QueryServingResponseData responseData) {
-        // Implementation delegated to ServingStatusService
-        // For now, return simplified version
-        return ServingStatusVO.builder()
-                .servingId(servingId)
-                .state(responseData.getStatus() != null ? responseData.getStatus().getState() : "Unknown")
-                .available(responseData.getStatus() != null && 
-                          "Available".equals(responseData.getStatus().getState()))
-                .build();
+        ServingStatusVO.ServingStatusVOBuilder builder = ServingStatusVO.builder()
+                .servingId(servingId);
+        
+        if (responseData.getStatus() != null) {
+            builder.state(responseData.getStatus().getState())
+                   .available("Available".equals(responseData.getStatus().getState()))
+                   .createTime(responseData.getStatus().getCreateTime());
+            
+            // CRITICAL: Extract party statuses (including endpoints)
+            if (responseData.getStatus().getPartyStatusesCount() > 0) {
+                List<ServingStatusVO.PartyStatus> partyStatuses = new ArrayList<>();
+                
+                for (Serving.PartyServingStatus partyStatus : responseData.getStatus().getPartyStatusesList()) {
+                    // Extract endpoints
+                    Map<String, String> endpoints = new HashMap<>();
+                    for (Serving.ServingPartyEndpoint endpoint : partyStatus.getEndpointsList()) {
+                        endpoints.put(endpoint.getPortName(), endpoint.getEndpoint());
+                    }
+                    
+                    ServingStatusVO.PartyStatus party = ServingStatusVO.PartyStatus.builder()
+                            .nodeId(partyStatus.getDomainId())
+                            .nodeName(partyStatus.getDomainId())  // Use domain_id as name
+                            .state(partyStatus.getState())
+                            .endpoints(endpoints)
+                            .build();
+                    
+                    partyStatuses.add(party);
+                }
+                
+                builder.partyStatuses(partyStatuses);
+            }
+        } else {
+            builder.state("Unknown")
+                   .available(false);
+        }
+        
+        return builder.build();
     }
     
     private boolean hasServingCreationPermission(List<?> partyConfigs) {

@@ -25,6 +25,7 @@ import org.secretflow.secretpad.service.fi.context.FiJobContext;
 import org.secretflow.secretpad.service.fi.serving.ServingLifecycleService;
 import org.secretflow.secretpad.service.fi.serving.ServingStatusService;
 import org.secretflow.secretpad.service.fi.state.FiJobStateMachine;
+import org.secretflow.secretpad.service.fi.strategy.DeploymentStrategy;
 import org.secretflow.secretpad.service.fi.sync.SyncMechanism;
 import org.secretflow.secretpad.service.model.serving.ServingStatusVO;
 
@@ -46,12 +47,12 @@ import java.util.List;
 @Slf4j
 @Component
 public class ServingCreationStageExecutor extends AbstractStageExecutor {
-    
+
     private final ServingLifecycleService servingLifecycleService;
     private final ServingStatusService servingStatusService;
     private final EnvService envService;
     private final ObjectMapper objectMapper;
-    
+
     public ServingCreationStageExecutor(
             FiProjectJobRepository fiProjectJobRepository,
             FiJobStateMachine stateMachine,
@@ -136,13 +137,25 @@ public class ServingCreationStageExecutor extends AbstractStageExecutor {
     
     @Override
     protected String getNextStatus(FiJobContext context, StageResult result) {
-        if (result.isAlreadyCompleted()) {
-            return "SERVING_READY";
-        }
-        if (result.isSuccess()) {
-            return "SERVING_READY";
+        // Simplified: Direct transition from FI_PSI_COMPLETED to FI_SERVING_READY
+        if (result.isSuccess() || result.isAlreadyCompleted()) {
+            return "FI_SERVING_READY";
         }
         return null; // Keep current status on failure
+    }
+    
+    @Override
+    protected void postProcess(FiJobContext context, StageResult result) {
+        // 1. 调用父类方法，更新状态为 FI_SERVING_READY
+        super.postProcess(context, result);
+        
+        // 2. 如果执行失败或被跳过，不需要后续处理
+        if (!result.isSuccess() || result.isSkipped()) {
+            log.debug("Serving creation not successful or skipped, no post-processing: jobId={}, success={}, skipped={}", 
+                    context.getJobId(), result.isSuccess(), result.isSkipped());
+            return;
+        }
+        
     }
     
     /**

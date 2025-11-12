@@ -118,6 +118,13 @@ public class PsiJobSyncProcessor {
         }
         
         final PsiProjectJobDO psiJob = psiJobOptional.get();
+
+        if (psiJob.isFinished()) {
+            log.info("PSI job already finished, skip status sync to prevent loop: jobId={}, currentStatus={}, kusciaStatus={}", 
+                    jobId, psiJob.getStatus(), response.getObject().getStatus().getState());
+            return true;
+        }
+
         // 根据部署模式检查是否应该处理状态更新
         if (!shouldProcessJobStatusUpdate(nodeId, psiJob.getInitiatorNodeId())) {
             log.debug("当前节点无需处理状态更新: jobId={}, initiator={}, currentNode={}", 
@@ -157,6 +164,15 @@ public class PsiJobSyncProcessor {
         }
         
         final FiProjectJobDO fiJob = fiJobOptional.get();
+        
+        // CRITICAL FIX: 检查任务是否已经处于终态，防止死循环
+        // 场景：任务在 FI_PSI_COMPLETED 后失败（如 Serving 创建失败），状态变为 FAILED
+        // 但 Kuscia 的 PSI job 仍然是 Succeeded，会不断触发状态同步，导致死循环
+        if (fiJob.isFinished()) {
+            log.info("FI job already finished, skip PSI status sync to prevent loop: jobId={}, currentStatus={}, kusciaStatus={}", 
+                    jobId, fiJob.getStatus(), response.getObject().getStatus().getState());
+            return true;  // 返回 true 表示已处理，避免后续逻辑继续执行
+        }
         
         // 检查是否应该处理状态更新
         PlatformTypeEnum platformTypeEnum = PlatformTypeEnum.valueOf(platformType);
@@ -217,8 +233,6 @@ public class PsiJobSyncProcessor {
         psiJob.setGmtModified(LocalDateTime.now());
         psiJob.setRerunFlag(0);
         psiProjectJobRepository.save(psiJob);
-        
-        log.info("PSI任务已停止: jobId={}", psiJob.getUpk().getJobId());
     }
     
     /**
@@ -226,8 +240,9 @@ public class PsiJobSyncProcessor {
      */
     private void handleDeletedFiPsiEvent(final FiProjectJobDO fiJob) {
         final String oldStatus = fiJob.getStatus();
-        final String newStatus = CommonJobStatusEnum.DELETED.name();
+        final String newStatus = fiJob.getRerunFlag() == 1 ? CommonJobStatusEnum.RUNNING.name() : CommonJobStatusEnum.DELETED.name();
         
+
         // 发布状态变更事件
         if (!oldStatus.equals(newStatus)) {
             final FiProjectJobDO.StatusChangeEvent event = 
@@ -239,9 +254,9 @@ public class PsiJobSyncProcessor {
 
         fiJob.setStatus(newStatus);
         fiJob.setGmtModified(LocalDateTime.now());
+        fiJob.setRerunFlag(0);
         fiProjectJobRepository.save(fiJob);
-        
-        log.info("联合预测PSI阶段已停止: jobId={}", fiJob.getJobId());
+
     }
     
     /**
@@ -327,6 +342,13 @@ public class PsiJobSyncProcessor {
         final FiProjectJobDO fiJob = fiJobOpt.get();
         final String oldStatus = fiJob.getStatus();
         
+        // CRITICAL: If job already has finishedTime, skip processing to avoid restarting
+        if (fiJob.getFinishedTime() != null) {
+            log.info("FI job already has finishedTime, skip PSI sync: jobId={}, status={}, finishedTime={}", 
+                    jobId, fiJob.getStatus(), fiJob.getFinishedTime());
+            return;
+        }
+        
         // 获取任务结束时间
         final boolean hasEndTime = !Strings.isNullOrEmpty(kusciaJobStatus.getEndTime());
         
@@ -359,7 +381,7 @@ public class PsiJobSyncProcessor {
             log.info("联合预测PSI阶段状态已更新: jobId={}, fromStatus={}, toStatus={}", 
                     jobId, oldStatus, newStatus);
 
-            // 发布任务状态变更事件
+            // 发布任务状态变更事件（FiJobOrchestrator 将监听此事件并继续执行）
             final FiProjectJobDO.StatusChangeEvent event = 
             new FiProjectJobDO.StatusChangeEvent(fiJob, oldStatus, newStatus, extractDetailedErrorMessage(kusciaJobStatus));
             eventPublisher.publishEvent(event);
