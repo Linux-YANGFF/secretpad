@@ -76,14 +76,20 @@ public class CreateFiProjectJobRequest {
     @NotBlank(message = "模型ID不能为空")
     @Schema(description = "模型ID")
     private String modelId;
-    
+
+    /**
+     * 重跑标志
+     */
+    @Schema(description = "重跑标志")
+    private Integer rerunFlag;
+
     /**
      * 接收方列表
      */
     @NotNull(message = "接收方列表不能为空")
     @Schema(description = "接收方列表")
     private List<String> receiverParties;
-    
+
     /**
      * 预测结果列名配置
      */

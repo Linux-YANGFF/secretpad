@@ -1045,7 +1045,8 @@ public class CommonProjectJobVoteTypeHandler extends AbstractVoteTypeHandler {
             job -> DatatableConstants.FI_PROJECT_ID,
             job -> {
                 FiProjectJobDO fiJob = (FiProjectJobDO) job;
-                fiJob.setStatus(CommonJobStatusEnum.APPROVE.name());
+                // CRITICAL FIX: Use APPROVED instead of APPROVE to match FiJobStatusEnum
+                fiJob.setStatus("APPROVED");
                 fiJob.setGmtModified(LocalDateTime.now());
                 fiProjectJobRepository.save(fiJob);
             },

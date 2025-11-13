@@ -103,4 +103,57 @@ public interface FiProjectJobRepository extends BaseRepository<FiProjectJobDO, F
            "order by taskDate", nativeQuery = true)
     List<Object[]> countTasksByDateRange(@Param("startTimeMillis") long startTimeMillis, 
                                         @Param("endTimeMillis") long endTimeMillis);
+    
+    /**
+     * P1优化：查询指定状态且超过指定时间未更新的任务
+     * 用于恢复扫描，性能优化版本
+     * 
+     * @param statuses 任务状态列表
+     * @param threshold 时间阈值
+     * @return 可能被stuck的任务列表
+     */
+    @Query("from FiProjectJobDO p where p.status in :statuses " +
+           "and p.gmtModified < :threshold " +
+           "and p.isDeleted = false " +
+           "order by p.gmtModified asc")
+    List<FiProjectJobDO> findByStatusInAndGmtModifiedBefore(@Param("statuses") List<String> statuses, 
+                                                              @Param("threshold") LocalDateTime threshold);
+    
+    /**
+     * P1优化：按状态统计活跃任务数
+     * 用于监控指标
+     * 
+     * @param statuses 任务状态列表
+     * @return 活跃任务数
+     */
+    @Query("select count(p) from FiProjectJobDO p where p.status in :statuses and p.isDeleted = false")
+    int countByStatusIn(@Param("statuses") List<String> statuses);
+    
+    /**
+     * P1优化：查询长时间运行的任务（潜在问题任务）
+     * 
+     * @param statuses 任务状态列表
+     * @param startedBefore 开始时间阈值
+     * @return 长时间运行的任务列表
+     */
+    @Query("from FiProjectJobDO p where p.status in :statuses " +
+           "and p.startTime < :startedBefore " +
+           "and p.isDeleted = false " +
+           "order by p.startTime asc")
+    List<FiProjectJobDO> findLongRunningJobs(@Param("statuses") List<String> statuses,
+                                              @Param("startedBefore") LocalDateTime startedBefore);
+    
+    /**
+     * P1优化：批量更新任务状态（用于恢复场景）
+     * 
+     * @param jobIds 任务ID列表
+     * @param newStatus 新状态
+     * @param now 更新时间
+     * @return 更新的记录数
+     */
+    @Query("update FiProjectJobDO p set p.status = :newStatus, p.gmtModified = :now " +
+           "where p.upk.jobId in :jobIds")
+    int batchUpdateStatus(@Param("jobIds") List<String> jobIds,
+                          @Param("newStatus") String newStatus,
+                          @Param("now") LocalDateTime now);
 }

@@ -52,6 +52,11 @@ public enum FiErrorCode implements ErrorCode {
     FI_JOB_PARAM_ERROR(202030005),
     
     /**
+     * 参数错误（通用）
+     */
+    FI_PARAM_ERROR(202030007),
+    
+    /**
      * 任务名称重复
      */
     FI_JOB_NAME_DUPLICATE(202030006),
@@ -179,6 +184,16 @@ public enum FiErrorCode implements ErrorCode {
      * 服务删除失败
      */
     FI_SERVING_DELETE_FAILED(202030409),
+    
+    /**
+     * 服务不可用（serving未准备好或不存在）
+     */
+    FI_SERVING_NOT_AVAILABLE(202030410),
+    
+    /**
+     * 服务端点未找到
+     */
+    FI_SERVING_ENDPOINT_NOT_FOUND(202030411),
     
     // ========== 预测执行相关错误 ==========
     /**

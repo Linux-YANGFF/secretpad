@@ -73,6 +73,9 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
      */
     @Column(name = "source_project_id")
     private String sourceProjectId;
+
+    @Column(name = "rerun_flag")
+    private Integer rerunFlag;
     
     /**
      * 模型ID
@@ -97,10 +100,34 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime finishedTime;
     
+    /**
+     * 检查 PSI 阶段是否完成
+     * 专门给 JobManager 使用，判断 PSI 阶段是否已结束（无论成功或失败）
+     * 
+     * @return true 如果 PSI 阶段已完成（FI_PSI_COMPLETED 或任何终态）
+     */
+    public boolean isPsiStageFinished() {
+        return CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(this.status) || isTerminalState();
+    }
+    
+    /**
+     * 检查任务是否真正完成
+     * 最严格的判断：必须是终态 AND 有 finishedTime
+     * 
+     * @return true 如果任务确实已完成（终态 + finishedTime 不为空）
+     */
     public boolean isFinished() {
-        return CommonJobStatusEnum.SUCCEED.name().equals(this.status) || 
-               CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(this.status) ||
-               CommonJobStatusEnum.FI_SERVING_READY.name().equals(this.status) ||
+        return isTerminalState() && this.finishedTime != null;
+    }
+    
+    /**
+     * 检查状态是否为终态
+     * 
+     * @return true 如果状态为 SUCCEED, FAILED, STOPPED, CANCELED
+     */
+    public boolean isTerminalState() {
+        return CommonJobStatusEnum.SUCCEED.name().equals(this.status) ||
+               CommonJobStatusEnum.FAILED.name().equals(this.status) ||
                CommonJobStatusEnum.STOPPED.name().equals(this.status) ||
                CommonJobStatusEnum.CANCELED.name().equals(this.status);
     }
@@ -160,7 +187,9 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
     }
 
     /**
-     * Get initiator node ID from parties JSON (first party is considered initiator)
+     * Get initiator node ID from parties JSON based on role field
+     * CRITICAL FIX: Must check role field, not just take first element
+     * 
      * @return initiator node ID or null if not found
      */
     public String getInitiatorNodeIdFromParties() {
@@ -168,6 +197,16 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
             try {
                 ObjectMapper mapper = new ObjectMapper();
                 List<Map<String, Object>> partiesList = mapper.readValue(parties, new TypeReference<List<Map<String, Object>>>() {});
+                
+                // CRITICAL: Find party with role="initiator"
+                for (Map<String, Object> party : partiesList) {
+                    String role = (String) party.get("role");
+                    if ("initiator".equals(role)) {
+                        return (String) party.get("nodeId");
+                    }
+                }
+                
+                // Fallback: if no role field, take first party (backward compatibility)
                 if (!partiesList.isEmpty()) {
                     return (String) partiesList.get(0).get("nodeId");
                 }
@@ -179,7 +218,9 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
     }
 
     /**
-     * Get partner node ID from parties JSON (second party is considered partner)
+     * Get partner node ID from parties JSON based on role field
+     * CRITICAL FIX: Must check role field, not just take second element
+     * 
      * @return partner node ID or null if not found
      */
     public String getPartnerNodeIdFromParties() {
@@ -187,6 +228,16 @@ public class FiProjectJobDO extends BaseAggregationRoot<FiProjectJobDO> {
             try {
                 ObjectMapper mapper = new ObjectMapper();
                 List<Map<String, Object>> partiesList = mapper.readValue(parties, new TypeReference<List<Map<String, Object>>>() {});
+                
+                // CRITICAL: Find party with role="partner"
+                for (Map<String, Object> party : partiesList) {
+                    String role = (String) party.get("role");
+                    if ("partner".equals(role)) {
+                        return (String) party.get("nodeId");
+                    }
+                }
+                
+                // Fallback: if no role field, take second party (backward compatibility)
                 if (partiesList.size() > 1) {
                     return (String) partiesList.get(1).get("nodeId");
                 }
