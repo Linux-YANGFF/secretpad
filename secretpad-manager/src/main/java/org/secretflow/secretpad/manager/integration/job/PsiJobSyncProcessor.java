@@ -308,8 +308,7 @@ public class PsiJobSyncProcessor {
             eventPublisher.publishEvent(event);
             psiProjectJobRepository.save(psiJob);
 
-            if (CommonJobStatusEnum.SUCCEED.name().equals(newStatus) && 
-                !PlatformTypeEnum.EDGE.equals(PlatformTypeEnum.valueOf(platformType))) {
+           if (CommonJobStatusEnum.SUCCEED.name().equals(newStatus) ) {
                 saveProjectResultForPsiJob(psiJob);
             }
 
@@ -558,26 +557,32 @@ public class PsiJobSyncProcessor {
                 return;
             }
 
-            // Create and save ProjectResultDO only for receiver parties
-            for (String nodeId : receiverNodeIds) {
-                // Ensure the receiver node is a valid participant in the job
-                if (nodeIds.contains(nodeId)) {
-                    ProjectResultDO resultDO = ProjectResultDO.builder()
-                            .upk(new ProjectResultDO.UPK(
-                                    psiJob.getUpk().getProjectId(),
-                                    ResultKind.FedTable,
-                                    nodeId,
-                                    firstOutputId))
-                            .taskId(psiJob.getUpk().getJobId())
-                            .jobId(psiJob.getUpk().getJobId())
-                            .build();
-                    
-                    projectResultRepository.save(resultDO);
-                    log.info("Saved PSI project result for node: {}, datatableId: {}", nodeId, firstOutputId);
-                } else {
-                    log.warn("Receiver node {} is not a participant in PSI job: {}", nodeId, psiJob.getUpk().getJobId());
+            if (!PlatformTypeEnum.EDGE.equals(PlatformTypeEnum.valueOf(platformType))) {
+                // Create and save ProjectResultDO only for receiver parties
+                for (String nodeId : receiverNodeIds) {
+                    // Ensure the receiver node is a valid participant in the job
+                    if (nodeIds.contains(nodeId)) {
+                        ProjectResultDO resultDO = ProjectResultDO.builder()
+                                .upk(new ProjectResultDO.UPK(
+                                        psiJob.getUpk().getProjectId(),
+                                        ResultKind.FedTable,
+                                        nodeId,
+                                        firstOutputId))
+                                .taskId(psiJob.getUpk().getJobId())
+                                .jobId(psiJob.getUpk().getJobId())
+                                .build();
+                        projectResultRepository.save(resultDO);
+                        log.info("Saved PSI project result for node: {}, datatableId: {}", nodeId, firstOutputId);
+                    } else {
+                        log.warn("Receiver node {} is not a participant in PSI job: {}", nodeId, psiJob.getUpk().getJobId());
+                    }
+                }
+            } else if (PlatformTypeEnum.EDGE.equals(PlatformTypeEnum.valueOf(platformType))) {
+                if (receiverNodeIds.contains(nodeId)) {
+                    projectResultRepository.activateProjectResult(nodeId, psiJob.getUpk().getProjectId(), firstOutputId);
                 }
             }
+
         } catch (Exception e) {
             log.error("Failed to save PSI project result for job: {}", psiJob.getUpk().getJobId(), e);
         }

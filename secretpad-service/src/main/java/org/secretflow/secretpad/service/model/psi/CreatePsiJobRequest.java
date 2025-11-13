@@ -82,5 +82,5 @@ public class CreatePsiJobRequest {
      * Domain data id
      */
     @Schema(description = "rerun flag")
-    private Integer rerunFlag;
+    private Integer rerunFlag = 0;
 }
