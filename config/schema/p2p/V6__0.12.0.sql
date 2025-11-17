@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS `fi_project_job` (
     `finished_time`     DATETIME DEFAULT NULL,                       -- 完成时间
     `processed_by_nodes` TEXT DEFAULT '[]' NOT NULL,                 -- 处理节点
     `is_deleted`        TINYINT(1) DEFAULT '0' NOT NULL,             -- 删除标记
-    `rerun_flag`        TINYINT(1) DEFAULT '0'                       -- 重跑标记
+    `rerun_flag`        TINYINT(1) DEFAULT '0',                      -- 重跑标记
     `gmt_create`        DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, -- 创建时间
     `gmt_modified`      DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL  -- 修改时间
 );
