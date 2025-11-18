@@ -32,10 +32,10 @@ import org.secretflow.secretpad.service.model.common.JobDetailLogVO;
 import org.secretflow.secretpad.service.model.common.GetJobDetailLogRequest;
 import org.secretflow.secretpad.service.EnvService;
 import org.secretflow.secretpad.service.fi.FiJobExecutor;
-import org.secretflow.secretpad.service.listener.FiPredictionJobListener;
 import org.secretflow.secretpad.service.model.fi.StopFiJobRequest;
 import org.secretflow.secretpad.service.model.fi.RestartFiJobRequest;
 import org.springframework.context.ApplicationEventPublisher;
+import org.secretflow.secretpad.service.FiServingService;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -47,6 +47,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.scheduling.annotation.Scheduled;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -154,7 +156,19 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     private ApplicationEventPublisher eventPublisher;
 
     @Autowired
-    private FiPredictionJobListener fiPredictionJobListener;
+    private FiServingService fiServingService;
+
+    // New architecture components for enhanced stop functionality
+    // CentralizedModeCoordinator removed - using database sync for status updates
+    
+    @Autowired(required = false)
+    private org.secretflow.secretpad.service.fi.serving.ServingLifecycleService servingLifecycleService;
+    
+    @Autowired(required = false)
+    private org.secretflow.secretpad.service.fi.kuscia.KusciaJobManager kusciaJobManager;
+    
+    @Autowired(required = false)
+    private org.secretflow.secretpad.service.fi.lock.JobLockService jobLockService;
 
     /**
      * 创建FI联合预测任务
@@ -792,10 +806,20 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                         job.setErrMsg(request.getErrorMessage());
                     }
                     
+                    // Set finished time for terminal states
+                    if (CommonJobStatusEnum.SUCCEED.equals(newStatus) || CommonJobStatusEnum.FAILED.equals(newStatus)) {
+                        job.setFinishedTime(LocalDateTime.now());
+                    }
+                    
                     fiProjectJobRepository.save(job);
                     
                     LOGGER.info("Job status updated successfully: jobId={}, oldStatus={}, newStatus={}", 
                             request.getJobId(), oldStatus, newStatus.name());
+                    
+                    // Cleanup serving resources immediately for terminal states
+                    if (CommonJobStatusEnum.SUCCEED.equals(newStatus) || CommonJobStatusEnum.FAILED.equals(newStatus)) {
+                        cleanupServingResourcesImmediately(request.getJobId());
+                    }
                 }
 
                 if (CommonJobStatusEnum.SUCCEED.equals(newStatus) && envService.isCenter()) {
@@ -865,6 +889,37 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         }
         
         return FiJobStatusNotificationResponse.error(errorMessage);
+    }
+    
+    /**
+     * Cleanup serving resources immediately after job completion
+     * This method is called when a job reaches terminal state (SUCCEED/FAILED)
+     * to immediately release serving resources instead of waiting for the scheduled cleanup task.
+     * 
+     * @param servingId serving ID (same as job ID)
+     */
+    private void cleanupServingResourcesImmediately(String servingId) {
+        try {
+            LOGGER.info("Cleaning up serving resources after job completion: servingId={}", servingId);
+            
+            // Check if serving exists before cleanup
+            Optional<ProjectModelServingDO> servingOpt = projectModelServiceRepository.findById(servingId);
+            if (servingOpt.isEmpty()) {
+                LOGGER.debug("Serving not found, skip cleanup: servingId={}", servingId);
+                return;
+            }
+            
+            // Delete serving through FiServingService (handles both Kuscia and DB cleanup)
+            fiServingService.deleteServing(servingId);
+            
+            LOGGER.info("Serving cleanup completed successfully after job completion: servingId={}", servingId);
+            
+        } catch (Exception e) {
+            // Log error but don't fail the notification handling
+            // The scheduled cleanup task (ServingResourceCleanupTask) will handle it as a backup
+            LOGGER.warn("Failed to cleanup serving immediately (will be cleaned by scheduled task): servingId={}, error={}", 
+                    servingId, e.getMessage());
+        }
     }
 
     @Override
@@ -1456,44 +1511,127 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         String jobId = request.getJobId();
         String nodeId = request.getNodeId();
         
+        LOGGER.info("Received stop request for FI job: jobId={}, nodeId={}", jobId, nodeId);
+        
         Optional<FiProjectJobDO> jobOptional = fiProjectJobRepository.findByJobId(jobId);
         if (!jobOptional.isPresent()) {
             throw SecretpadException.of(FiErrorCode.FI_JOB_NOT_FOUND, "Job not found: " + jobId);
         }
         
         FiProjectJobDO job = jobOptional.get();
+        String currentStatus = job.getStatus();
         
         // Check node permission
         checkOperationPermission(nodeId, job);
         
-        // Check job stop status
-        checkJobStopStatus(job);
+        // Check if job is in terminal status (already stopped/completed/failed)
+        if (isTerminalStatus(currentStatus)) {
+            LOGGER.info("Job already in terminal state, no action needed: jobId={}, status={}", 
+                    jobId, currentStatus);
+            return;
+        }
         
-        String currentStatus = job.getStatus();
+        // Check if job status is stoppable
+        if (!isStoppableStatus(currentStatus)) {
+            LOGGER.warn("Job status [{}] is not stoppable: jobId={}", currentStatus, jobId);
+            throw SecretpadException.of(FiErrorCode.FI_JOB_STATUS_NOT_SUPPORT, 
+                    "Job status [" + currentStatus + "] is not stoppable");
+        }
         
+        LOGGER.info("Processing stop request: jobId={}, currentStatus={}", jobId, currentStatus);
+        
+        // Use distributed lock to prevent concurrent stop operations
+        if (jobLockService != null) {
+            jobLockService.executeWithLock(jobId, () -> executeStopJob(jobId, job, currentStatus));
+        } else {
+            executeStopJob(jobId, job, currentStatus);
+        }
+    }
+    
+    /**
+     * Execute the actual stop job logic with appropriate cleanup based on current status
+     * This method is called within a distributed lock to ensure thread safety
+     * 采用清晰的资源清理策略，而非冗长的状态判断
+     * 
+     * @param jobId job ID
+     * @param job job entity
+     * @param currentStatus current job status
+     */
+    private void executeStopJob(String jobId, FiProjectJobDO job, String currentStatus) {
         try {
-            switch (currentStatus) {
-                case "RUNNING":
-                    handleRunningJobStop(jobId, job);
-                    break;
-                    
-                case "FI_PSI_COMPLETED":
-                    handlePsiCompletedJobStop(jobId, job);
-                    return;
-                    
-                case "FI_SERVING_READY":
-                    handleServingReadyJobStop(jobId);
-                    return;
-                    
-                default:
-                    // For other allowed statuses, perform general stop operations
-                    handleGeneralJobStop(jobId, job);
-                    break;
-            }
+            LOGGER.info("Executing stop for job: jobId={}, status={}", jobId, currentStatus);
+            
+            String oldStatus = job.getStatus();
+            
+            // 步骤1: 清理运行时资源（根据当前状态判断需要清理哪些资源）
+            cleanupJobResources(jobId, currentStatus);
+            
+            // 步骤2: 更新任务状态为 STOPPED
+            updateJobStatusToStopped(job);
+            
+            // 步骤3: 发布状态变更事件
+            FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
+                    job, oldStatus, CommonJobStatusEnum.STOPPED.name(), 
+                    "Job stopped by user request");
+            eventPublisher.publishEvent(event);
+            
+            LOGGER.info("Successfully stopped job: jobId={}, fromStatus={}", jobId, currentStatus);
             
         } catch (Exception e) {
-            LOGGER.error("Failed to stop job: jobId={}, error={}", jobId, e.getMessage(), e);
-            throw SecretpadException.of(FiErrorCode.FI_TASK_CANCELLED, "Failed to stop job: " + e.getMessage());
+            LOGGER.error("Failed to stop job: jobId={}, status={}, error={}", 
+                    jobId, currentStatus, e.getMessage(), e);
+            throw SecretpadException.of(FiErrorCode.FI_TASK_CANCELLED, e,
+                    "Failed to stop job: " + e.getMessage());
+        }
+    }
+    
+    /**
+     * 统一的资源清理方法
+     * 根据任务当前状态，清理相应的资源
+     * 
+     * @param jobId 任务ID
+     * @param currentStatus 当前状态
+     */
+    private void cleanupJobResources(String jobId, String currentStatus) {
+        LOGGER.info("Cleaning up resources for job: jobId={}, status={}", jobId, currentStatus);
+        
+        // 根据状态判断需要清理的资源
+        switch (currentStatus) {
+            case "PENDING_APPROVAL":
+            case "APPROVED":
+                // 尚未开始执行，无需清理资源
+                LOGGER.debug("No resources to cleanup for pre-execution job: jobId={}", jobId);
+                break;
+                
+            case "RUNNING":
+                // PSI 阶段运行中，停止 Kuscia 作业
+                stopKusciaJobSafely(jobId);
+                break;
+                
+            case "FI_PSI_COMPLETED":
+                // PSI 已完成，可能正在创建 serving，清理 serving 资源
+                cleanupServingResourcesWithLifecycleService(jobId);
+                break;
+                
+            case "FI_SERVING_READY":
+                // Serving 已就绪，停止预测监控并清理 serving
+                stopPredictionMonitoringSafely(jobId);
+                cleanupServingResourcesWithLifecycleService(jobId);
+                break;
+                
+            case "PREDICTING":
+                // 预测执行中，停止预测监控并清理 serving
+                stopPredictionMonitoringSafely(jobId);
+                cleanupServingResourcesWithLifecycleService(jobId);
+                break;
+                
+            default:
+                // 其他状态，尝试清理所有可能的资源
+                LOGGER.warn("Unexpected status during stop, attempting full cleanup: jobId={}, status={}", 
+                        jobId, currentStatus);
+                stopPredictionMonitoringSafely(jobId);
+                cleanupServingResourcesWithLifecycleService(jobId);
+                break;
         }
     }
     
@@ -1512,109 +1650,77 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         }
     }
     
-    /**
-     * Check if the job status allows stopping
-     * Only RUNNING, FI_PSI_COMPLETED, FI_SERVING_READY statuses are allowed
-     * 
-     * @param job FI job data object
-     */
-    private void checkJobStopStatus(final FiProjectJobDO job) {
-        String currentStatus = job.getStatus();
-        
-        // Check if job is in terminal status
-        if (isTerminalStatus(currentStatus)) {
-            LOGGER.info("Job already in terminal state, skip stopping: jobId={}, status={}", 
-                    job.getJobId(), currentStatus);
-            return;
-        }
-        
-        // Check if job status is allowed for stopping
-        if (!isStoppableStatus(currentStatus)) {
-            LOGGER.warn("Job status [{}] is not allowed for stopping: jobId={}", currentStatus, job.getJobId());
-            throw SecretpadException.of(FiErrorCode.FI_JOB_STATUS_NOT_SUPPORT, 
-                    "Job status [" + currentStatus + "] is not allowed for stopping");
-        }
-    }
     
     /**
      * Check if the job status is stoppable
+     * Enhanced to support stopping at any non-terminal stage
      * 
      * @param status job status
-     * @return true if status is stoppable
+     * @return true if status is stoppable (any non-terminal status)
      */
     private boolean isStoppableStatus(String status) {
-        return CommonJobStatusEnum.RUNNING.name().equals(status) ||
-               CommonJobStatusEnum.FI_PSI_COMPLETED.name().equals(status) ||
-               CommonJobStatusEnum.FI_SERVING_READY.name().equals(status);
+        // All non-terminal statuses are stoppable
+        return !isTerminalStatus(status);
     }
     
     /**
-     * Handle stopping a running job
+     * Safely stop Kuscia job with error handling
      * 
      * @param jobId job ID
-     * @param job job data object
      */
-    private void handleRunningJobStop(String jobId, FiProjectJobDO job) {
-        Job.StopJobRequest stopRequest = Job.StopJobRequest.newBuilder()
-                .setJobId(jobId)
-                .build();
-        
+    private void stopKusciaJobSafely(String jobId) {
         try {
-            kusciaGrpcClientAdapter.stopJob(stopRequest);
-            LOGGER.info("Kuscia stop job request sent: jobId={}", jobId);
+            if (kusciaJobManager != null) {
+                kusciaJobManager.stop(jobId);
+                LOGGER.info("Kuscia job stopped via KusciaJobManager: jobId={}", jobId);
+            } else {
+                // Fallback to direct GRPC call
+                Job.StopJobRequest stopRequest = Job.StopJobRequest.newBuilder()
+                        .setJobId(jobId)
+                        .build();
+                kusciaGrpcClientAdapter.stopJob(stopRequest);
+                LOGGER.info("Kuscia job stopped via GRPC: jobId={}", jobId);
+            }
         } catch (Exception e) {
-            LOGGER.warn("Failed to send kuscia stop request: jobId={}, error={}", jobId, e.getMessage());
+            LOGGER.warn("Failed to stop Kuscia job (non-fatal): jobId={}, error={}", 
+                    jobId, e.getMessage());
+            // Don't throw exception - continue with other cleanup
         }
-        
-        handleGeneralJobStop(jobId, job);
     }
     
     /**
-     * Handle stopping a job that completed PSI phase
+     * Safely stop prediction monitoring in centralized mode
      * 
      * @param jobId job ID
-     * @param job job data object
      */
-    private void handlePsiCompletedJobStop(String jobId, FiProjectJobDO job) {
-        // PSI phase completed, may be creating serving, need to cleanup serving resources
-        cleanupServingResourcesIfExists(jobId);
-        
-        String oldStatus = job.getStatus();
-        updateJobStatusToStopped(job);
-        
-        FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
-                job, oldStatus, CommonJobStatusEnum.STOPPED.name(), "Job stopped by user request with serving cleanup");
-        eventPublisher.publishEvent(event);
-        
-        LOGGER.info("Job stopped at serving creation stage with cleanup: jobId={}", jobId);
+    private void stopPredictionMonitoringSafely(String jobId) {
+        // Prediction monitoring removed - status updates are now handled via database sync
+        LOGGER.debug("Status updates will be synced via database for jobId: {}", jobId);
     }
     
     /**
-     * Handle stopping a job in serving ready status
+     * Cleanup serving resources using the lifecycle service
+     * This provides better integration with the new architecture
      * 
      * @param jobId job ID
      */
-    private void handleServingReadyJobStop(String jobId) {
-        LOGGER.info("Job in prediction stage, no stop action needed: jobId={}", jobId);
-    }
-    
-    /**
-     * Handle general job stop operations
-     * 
-     * @param jobId job ID
-     * @param job job data object
-     */
-    private void handleGeneralJobStop(String jobId, FiProjectJobDO job) {
-        // Cleanup timer resources
-        fiPredictionJobListener.stopTaskScheduler(jobId);
-        String oldStatus = job.getStatus();
-        updateJobStatusToStopped(job);
-        
-        FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
-                job, oldStatus, CommonJobStatusEnum.STOPPED.name(), "Job stopped by user request");
-        eventPublisher.publishEvent(event);
-        
-        LOGGER.info("Job stopped successfully: jobId={}, fromStatus={}", jobId, oldStatus);
+    private void cleanupServingResourcesWithLifecycleService(String jobId) {
+        try {
+            if (servingLifecycleService != null) {
+                // Use new architecture service for serving cleanup
+                servingLifecycleService.deleteServing(jobId);
+                LOGGER.info("Serving resources cleaned up via lifecycle service: jobId={}", jobId);
+            } else {
+                // Fallback to legacy cleanup method
+                LOGGER.debug("ServingLifecycleService not available, using legacy cleanup: jobId={}", 
+                        jobId);
+                cleanupServingResourcesIfExists(jobId);
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Failed to cleanup serving resources (non-fatal): jobId={}, error={}", 
+                    jobId, e.getMessage());
+            // Don't throw exception - this is cleanup, not critical
+        }
     }
 
     @Override
@@ -1656,9 +1762,13 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         deleteKusciaJob(jobId);
         deleteKusciaServingIfExists(jobId);
         projectJobLogService.deleteJobLogs(jobId);
+        if (ObjectUtils.isNotEmpty(request.getRerunFlag())) {
+            existingJob.setRerunFlag(request.getRerunFlag());
+        }
         
         existingJob.setStatus(CommonJobStatusEnum.RUNNING.name());
         existingJob.setGmtModified(LocalDateTime.now());
+        existingJob.setFinishedTime(null);
         fiProjectJobRepository.save(existingJob);
         
         fiJobExecutor.execute(jobId, FiJobExecutor.ExecuteStage.PSI);
@@ -1733,10 +1843,13 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
 
     /**
      * Update job status to stopped
+     * CRITICAL: Must set finishedTime to prevent job from being recovered/restarted
+     * 
      * @param job job object
      */
     private void updateJobStatusToStopped(final FiProjectJobDO job) {
         job.setStatus(CommonJobStatusEnum.STOPPED.name());
+        job.setFinishedTime(LocalDateTime.now());  // CRITICAL: Mark as finished
         job.setGmtModified(LocalDateTime.now());
         fiProjectJobRepository.save(job);
     }

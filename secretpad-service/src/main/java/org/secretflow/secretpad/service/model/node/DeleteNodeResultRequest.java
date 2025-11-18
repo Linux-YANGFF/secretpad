@@ -47,4 +47,10 @@ public class DeleteNodeResultRequest {
     @Schema(description = "domain data id")
     @NotBlank
     private String domainDataId;
+
+    /**
+     * Project id
+     */
+    @Schema(description = "project name")
+    private String projectName;
 }

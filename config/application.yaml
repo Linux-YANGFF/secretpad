@@ -122,8 +122,10 @@ management:
       exposure:
         include:
           # prometheus monitoring indicator interface does not have security protection. If you need to use it, please inject security protection. It is best to use an intranet environment.
-          #          - prometheus
+          - prometheus
           - health
+          - info
+          - metrics
   metrics:
     tags:
       application: ${spring.application.name}
@@ -213,6 +215,17 @@ secretpad:
   scql:
     enabled: ${SCQL_ENABLE:true}
     component: secretflow/stats/scql_analysis:1.0.0
+  # P0/P1: FI task optimization configuration
+  lock:
+    acquire-timeout-seconds: 10
+    hold-timeout-seconds: 60
+  edge:
+    status-report-enabled: true
+    heartbeat-interval-seconds: 30
+  fi:
+    prediction-timeout-minutes: 5
+    max-prediction-retries: 2
+    edge-node-health-check-enabled: true
 
 
 sfclusterDesc:

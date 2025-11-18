@@ -560,7 +560,10 @@ public class FiServingServiceImpl extends AbstractKusciaServingManager implement
     }
     
     public void deleteServing(String servingId) {
+        log.info("Starting serving deletion: servingId={}", servingId);
+        
         try {
+            // Check permissions
             if (!hasServingDeletionPermission(servingId)) {
                 if (PlatformTypeEnum.EDGE.name().equals(platformType)) {
                     log.debug("Skip serving deletion: no permission, servingId={}", servingId);
@@ -570,25 +573,59 @@ public class FiServingServiceImpl extends AbstractKusciaServingManager implement
                         "No permission to delete serving");
             }
             
+            // Check if serving exists in database
             Optional<ProjectModelServingDO> servingOpt = projectModelServiceRepository.findById(servingId);
             if (servingOpt.isEmpty()) {
-                log.debug("Serving not found, skip deletion: {}", servingId);
+                log.info("Serving not found in database, skip deletion: servingId={}", servingId);
                 return;
             }
             
-            Serving.DeleteServingRequest deleteRequest = Serving.DeleteServingRequest.newBuilder()
-                    .setServingId(servingId)
-                    .build();
+            boolean kusciaDeleteSuccess = false;
             
-            super.delete(deleteRequest);
-            projectModelServiceRepository.deleteById(servingId);
+            // Step 1: Try to delete from Kuscia
+            try {
+                Serving.DeleteServingRequest deleteRequest = Serving.DeleteServingRequest.newBuilder()
+                        .setServingId(servingId)
+                        .build();
+                
+                super.delete(deleteRequest);
+                kusciaDeleteSuccess = true;
+                log.info("Kuscia serving deleted successfully: servingId={}", servingId);
+            } catch (Exception e) {
+                // Log warning but continue to delete database record
+                log.warn("Failed to delete Kuscia serving (will still delete DB record): servingId={}, error={}", 
+                        servingId, e.getMessage());
+                // Don't throw here - we still want to cleanup DB record
+            }
             
+            // Step 2: Delete from database (always attempt, even if Kuscia delete failed)
+            try {
+                projectModelServiceRepository.deleteById(servingId);
+                log.info("Database serving record deleted successfully: servingId={}", servingId);
+            } catch (Exception e) {
+                log.error("Failed to delete serving from database: servingId={}, error={}", 
+                        servingId, e.getMessage(), e);
+                // Only throw if this is a critical error
+                throw SecretpadException.of(ServingErrorCode.DELETE_SERVING_ERROR, 
+                        "Failed to delete serving from database: " + e.getMessage());
+            }
+            
+            // Log final status
+            if (kusciaDeleteSuccess) {
+                log.info("Serving deletion completed successfully (Kuscia + DB): servingId={}", servingId);
+            } else {
+                log.warn("Serving deletion partially completed (DB only, Kuscia failed): servingId={}", servingId);
+            }
+            
+        } catch (SecretpadException e) {
+            // Re-throw SecretpadException as-is
+            throw e;
         } catch (Exception e) {
             if (PlatformTypeEnum.EDGE.name().equals(platformType)) {
                 log.debug("Edge node delete exception ignored: servingId={}", servingId);
                 return;
             }
-            log.error("Delete serving failed: servingId={}", servingId, e);
+            log.error("Delete serving failed with unexpected error: servingId={}", servingId, e);
             throw SecretpadException.of(ServingErrorCode.DELETE_SERVING_ERROR, 
                     "Delete serving failed: " + e.getMessage());
         }
@@ -690,30 +727,28 @@ public class FiServingServiceImpl extends AbstractKusciaServingManager implement
             processDataInBatches(servingId, initiatorNodeId, otherNodeId, inputFilePath, 
                                inputColumnName, outputResultColumn, predictionUrl, headers);
             
-            if (envService.isAutonomy()) {
-                // Save project result for P2P deployment
-                try {
-                    String resultFileName = DatatableConstants.generateFiResultFileName(servingId);
-                    ProjectResultDO.UPK upk = new ProjectResultDO.UPK(
-                            projectId, 
-                            ResultKind.FedTable, 
-                            initiatorNodeId, 
-                            resultFileName);
-                    
-                    ProjectResultDO projectResult = ProjectResultDO.builder()
-                            .upk(upk)
-                            .jobId(servingId)
-                            .taskId(servingId)
-                            .build();
-                    
-                    projectResultRepository.save(projectResult);
-                    log.info("Project result saved for P2P deployment: servingId={}, projectId={}, nodeId={}", 
-                            servingId, projectId, initiatorNodeId);
-                } catch (Exception e) {
-                    log.error("Failed to save project result for P2P deployment: servingId={}, error={}", 
-                            servingId, e.getMessage(), e);
-                    // Don't throw exception to avoid breaking the main flow
-                }
+            // Save project result for P2P deployment
+            try {
+                String resultFileName = DatatableConstants.generateFiResultFileName(servingId);
+                ProjectResultDO.UPK upk = new ProjectResultDO.UPK(
+                        projectId, 
+                        ResultKind.FedTable, 
+                        initiatorNodeId, 
+                        resultFileName);
+                
+                ProjectResultDO projectResult = ProjectResultDO.builder()
+                        .upk(upk)
+                        .jobId(servingId)
+                        .taskId(servingId)
+                        .build();
+                
+                projectResultRepository.save(projectResult);
+                log.info("Project result saved for P2P deployment: servingId={}, projectId={}, nodeId={}", 
+                        servingId, projectId, initiatorNodeId);
+            } catch (Exception e) {
+                log.error("Failed to save project result for P2P deployment: servingId={}, error={}", 
+                        servingId, e.getMessage(), e);
+                // Don't throw exception to avoid breaking the main flow
             }
 
             log.info("Stream prediction completed successfully: servingId={}", 

@@ -135,3 +135,5 @@ edge:
     - /api/v1alpha1/system/metrics/current
     - /api/v1alpha1/system/metrics/history
     - /api/v1alpha1/system/result/statistics
+    - /api/v1alpha1/fi/job/execute
+    - /api/v1alpha1/fi/job/status/notification

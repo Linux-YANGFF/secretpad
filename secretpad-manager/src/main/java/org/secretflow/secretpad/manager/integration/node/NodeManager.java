@@ -30,6 +30,7 @@ import org.secretflow.secretpad.persistence.datasync.producer.p2p.P2pDataSyncPro
 import org.secretflow.secretpad.persistence.entity.*;
 import org.secretflow.secretpad.persistence.model.ParticipantNodeInstVO;
 import org.secretflow.secretpad.persistence.repository.*;
+import org.secretflow.secretpad.persistence.model.ResultKind;
 
 import com.google.common.collect.Lists;
 import jakarta.annotation.Resource;
@@ -536,7 +537,7 @@ public class NodeManager extends AbstractNodeManager {
             LOGGER.error("Cannot found result in project_result table, but it can be queried with kuscia api.");
             throw SecretpadException.of(ProjectErrorCode.PROJECT_RESULT_NOT_FOUND);
         }
-        return findNodeResult(queryDomainDataResponse.getData(), projectResultDO.get());
+        return findNodeResult(queryDomainDataResponse.getData(), projectResultDO.get(), 0);
     }
 
     @Override
@@ -570,7 +571,7 @@ public class NodeManager extends AbstractNodeManager {
             throw SecretpadException.of(ProjectErrorCode.PROJECT_RESULT_NOT_FOUND);
         }
         
-        return findNodeResult(queryDomainDataResponse.getData(), projectResultDO.get());
+        return findNodeResult(queryDomainDataResponse.getData(), projectResultDO.get(), 1);
     }
 
     @Override
@@ -1022,8 +1023,6 @@ public class NodeManager extends AbstractNodeManager {
                     .jobName(jobName)
                     .isFiResult(isFiResult)
                     .build();
-        } else {
-            LOGGER.warn("Cannot find project job when list node results.");
         }
         String trainFlow = getTrainFlowFromTaskType(projectDO.get(), taskTypePointer.get(), null);
         return NodeResultDTO.builder()
@@ -1103,12 +1102,19 @@ public class NodeManager extends AbstractNodeManager {
      * @param projectResultDO
      * @return NodeResultDTO
      */
-    private NodeResultDTO findNodeResult(Domaindata.DomainData domainData, ProjectResultDO projectResultDO) {
+    private NodeResultDTO findNodeResult(Domaindata.DomainData domainData, ProjectResultDO projectResultDO, int taskType) {
 
         DatasourceDTO.NodeDatasourceId from = DatasourceDTO.NodeDatasourceId.from(domainData.getDomainId(), domainData.getDatasourceId());
         Optional<DatasourceDTO> datasourceDTO = datasourceManager.findById(from);
         if (datasourceDTO.isEmpty()) {
             LOGGER.warn("findNodeResult find datasource fail, from={}", JsonUtils.toJSONString(from));
+        }
+
+        String resultKind = null;
+        if (taskType == 1) {
+            resultKind = ResultKind.FedTable.name();
+        } else {
+            resultKind = domainData.getType();
         }
 
         // query projectDO from project table
@@ -1121,7 +1127,7 @@ public class NodeManager extends AbstractNodeManager {
                     .datasourceId(datasourceDTO.get().getDatasourceId())
                     .datasourceType(DataSourceTypeEnum.kuscia2platform(datasourceDTO.get().getType()))
                     .resultName(domainData.getDomaindataId())
-                    .resultKind(domainData.getType())
+                    .resultKind(resultKind)
                     .sourceProjectId(null)
                     .sourceProjectName(null)
                     .trainFlow(null)
@@ -1139,7 +1145,7 @@ public class NodeManager extends AbstractNodeManager {
                     .datasourceId(datasourceDTO.get().getDatasourceId())
                     .datasourceType(DataSourceTypeEnum.kuscia2platform(datasourceDTO.get().getType()))
                     .resultName(domainData.getDomaindataId())
-                    .resultKind(domainData.getType())
+                    .resultKind(resultKind)
                     .sourceProjectId(projectDO.get().getProjectId())
                     .sourceProjectName(projectDO.get().getName())
                     .trainFlow(projectJobDO.get().getName())
@@ -1156,7 +1162,7 @@ public class NodeManager extends AbstractNodeManager {
                 .datasourceId(datasourceDTO.get().getDatasourceId())
                 .datasourceType(DataSourceTypeEnum.kuscia2platform(datasourceDTO.get().getType()))
                 .resultName(domainData.getDomaindataId())
-                .resultKind(domainData.getType())
+                .resultKind(resultKind)
                 .sourceProjectId(projectDO.get().getProjectId())
                 .sourceProjectName(projectDO.get().getName())
                 .trainFlow(null)

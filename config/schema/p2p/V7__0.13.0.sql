@@ -70,6 +70,11 @@ INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name)
 INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_RERUN','PSI_JOB_RERUN');
 INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_SERVING_DISCARD','MODEL_SERVING_DISCARD');
 INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','SYSTEM_METRICS_HISTORY','SYSTEM_METRICS_HISTORY');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_DELETE','MODEL_DELETE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_EXPORT','MODEL_EXPORT');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_DISCARD','MODEL_DISCARD');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_PAGE','MODEL_PAGE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_GET','MODEL_GET');
 
 -- Add hierarchy support to sys_resource table
 ALTER TABLE sys_resource ADD COLUMN parent_id VARCHAR(64) DEFAULT NULL;
@@ -204,6 +209,8 @@ INSERT OR IGNORE INTO sys_role_resource_rel VALUES(209,'DATA_ADMIN','NODE_GET','
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(210,'DATA_ADMIN','NODE_ROUTE_PAGE','2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(211,'DATA_ADMIN','MENU_DATA_SOURCE','2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(212,'DATA_ADMIN','PRIVACY_COMPUTING_TASK_DETAIL','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(213,'DATA_ADMIN','PSI_JOB_LOGS','2024-03-22 08:07:37','2024-03-22 08:07:37');
+INSERT OR IGNORE INTO sys_role_resource_rel VALUES(214,'DATA_ADMIN','FI_JOB_LOGS','2024-03-22 08:07:37','2024-03-22 08:07:37');
 
 -- MODELING_ENGINEER 建模工程师权限配置 - 具备所有项目和job相关权限
 -- 基础权限
@@ -223,6 +230,7 @@ INSERT OR IGNORE INTO sys_role_resource_rel VALUES(413,'MODELING_ENGINEER','PRIV
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(414,'MODELING_ENGINEER','PRIVACY_COMPUTING_TASK_DETAIL','2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(415,'MODELING_ENGINEER','NODE_ROUTE_PAGE','2024-03-22 08:07:37','2024-03-22 08:07:37');
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(416,'MODELING_ENGINEER','MENU_DATA_SOURCE','2024-03-22 08:07:37','2024-03-22 08:07:37');
+
 
 -- INSTITUTION_ADMIN 机构管理员权限配置 - 拥有除创建删除同等级管理员外的所有权限
 INSERT OR IGNORE INTO sys_role_resource_rel VALUES(800,'INSTITUTION_ADMIN','ALL_INTERFACE_RESOURCE_INSTITUTION','2024-03-22 08:07:37','2024-03-22 08:07:37');
