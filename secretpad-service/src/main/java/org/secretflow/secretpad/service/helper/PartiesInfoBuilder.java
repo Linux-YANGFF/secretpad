@@ -13,6 +13,8 @@ import org.secretflow.secretpad.persistence.entity.InstDO;
 import org.secretflow.secretpad.persistence.entity.NodeDO;
 import org.secretflow.secretpad.service.constant.PrivacyComputingConstants;
 import org.secretflow.secretpad.service.model.privacy.info.PartiesInfo;
+import org.secretflow.secretpad.service.EnvService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
@@ -34,6 +36,9 @@ public class PartiesInfoBuilder {
     private final ObjectMapper objectMapper;
     private final NodeInstHelper nodeInstHelper;
     private final AbstractDatatableManager datatableManager;
+    private final EnvService envService;
+    @Value("${secretpad.node-id:}")
+    private String localNodeId;
     
     /**
      * Build parties information from JSON string for both PSI and FI tasks
@@ -122,7 +127,12 @@ public class PartiesInfoBuilder {
         List<DatatableDTO.NodeDatatableId> nodeDatatableIds = new ArrayList<>();
         
         for (Map.Entry<String, Object> entry : partiesMap.entrySet()) {
-            String nodeId = entry.getKey();
+            String nodeId = "";
+            if (envService.isCenter()) {
+                nodeId = entry.getKey();
+            } else {
+                nodeId = localNodeId;
+            }
             Object nodeData = entry.getValue();
             
             if (nodeData instanceof String) {
@@ -211,7 +221,7 @@ public class PartiesInfoBuilder {
     private void processPsiParty(String nodeId, String datatableId, Map<String, String> datatableNameMap,
                                 Map<String, NodeDO> nodeMap, Map<String, InstDO> instMap, 
                                 List<Map<String, Object>> parties) {
-        String datatableKey = nodeId + ":" + datatableId;
+        String datatableKey = datatableId;
         String datatableName = datatableNameMap.getOrDefault(datatableKey, datatableId);
         NodeDO node = nodeMap.get(nodeId);
         if (node != null) {
@@ -240,7 +250,7 @@ public class PartiesInfoBuilder {
         for (Map<String, Object> datatable : datatables) {
             if (datatable.containsKey(DATATABLE_ID_FIELD)) {
                 String datatableId = (String) datatable.get(DATATABLE_ID_FIELD);
-                String datatableKey = nodeId + ":" + datatableId;
+                String datatableKey = datatableId;
                 String datatableName = datatableNameMap.getOrDefault(datatableKey, datatableId);
                 
                 Map<String, Object> party = createPartyInfo(nodeId, node, datatableId, datatableName, instMap);

@@ -17,6 +17,7 @@
 package org.secretflow.secretpad.service.fi.sync;
 
 import java.time.Duration;
+import java.util.function.Supplier;
 
 /**
  * Synchronization mechanism interface
@@ -35,6 +36,20 @@ public interface SyncMechanism {
      * @return true if resource is ready within timeout, false otherwise
      */
     boolean waitForReady(String resourceId, Duration timeout);
+    
+    /**
+     * Wait for a resource to be ready with stop signal support
+     * 支持协作式停止的等待方法
+     *
+     * @param resourceId resource identifier (e.g., servingId, jobId)
+     * @param timeout    maximum wait time
+     * @param stopSignal supplier that returns true if stop is requested
+     * @return true if resource is ready, false if timeout or stopped
+     */
+    default boolean waitForReady(String resourceId, Duration timeout, Supplier<Boolean> stopSignal) {
+        // 默认实现：委托给不带停止信号的方法
+        return waitForReady(resourceId, timeout);
+    }
     
     /**
      * Get the synchronization mechanism type

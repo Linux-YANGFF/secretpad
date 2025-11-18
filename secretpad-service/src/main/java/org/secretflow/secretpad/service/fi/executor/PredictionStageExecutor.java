@@ -104,12 +104,18 @@ public class PredictionStageExecutor extends AbstractStageExecutor {
         String servingId = jobId;
         String initiatorNodeId = job.getInitiatorNodeIdFromParties();
         
+        // 检查点1: 在开始预测前检查停止信号
+        context.checkStopSignal();
+        
         // Step 1: Query serving status to verify it's ready
         ServingStatusVO servingStatus = servingLifecycleService.queryServingStatus(servingId);
         if (servingStatus == null || !servingStatus.isAvailable()) {
             throw SecretpadException.of(FiErrorCode.FI_SERVING_NOT_AVAILABLE,
                     "Serving is not available: " + servingId);
         }
+        
+        // 检查点2: 在解析配置前检查停止信号
+        context.checkStopSignal();
         
         // Step 2: Extract partner node ID from serving status
         String partnerNodeId = extractOtherNodeId(servingStatus, initiatorNodeId);
@@ -125,6 +131,9 @@ public class PredictionStageExecutor extends AbstractStageExecutor {
         String inputColumnName = extractInputColumnName(partyConfigs, initiatorNodeId);
         String outputResultColumn = job.getResultColumns();
         
+        // 检查点3: 在执行预测处理前检查停止信号
+        context.checkStopSignal();
+        
         // Step 6: Execute prediction processing
         log.info("Processing predictions: input={}, output={}", inputFilePath, outputFilePath);
         
@@ -137,6 +146,9 @@ public class PredictionStageExecutor extends AbstractStageExecutor {
                 outputFilePath,
                 outputResultColumn,
                 servingStatus);
+        
+        // 检查点4: 在保存结果前检查停止信号
+        context.checkStopSignal();
         
         // Step 7: Save project result
         saveProjectResult(job, initiatorNodeId);

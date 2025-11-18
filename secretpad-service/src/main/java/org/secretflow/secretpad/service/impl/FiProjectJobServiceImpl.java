@@ -1549,6 +1549,7 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     /**
      * Execute the actual stop job logic with appropriate cleanup based on current status
      * This method is called within a distributed lock to ensure thread safety
+     * 采用清晰的资源清理策略，而非冗长的状态判断
      * 
      * @param jobId job ID
      * @param job job entity
@@ -1558,41 +1559,19 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
         try {
             LOGGER.info("Executing stop for job: jobId={}, status={}", jobId, currentStatus);
             
-            // Simplified stop logic with only necessary statuses
-            switch (currentStatus) {
-                case "PENDING_APPROVAL":
-                case "APPROVED":
-                    // Job hasn't started execution, simple status update
-                    handlePreExecutionJobStop(jobId, job);
-                    break;
-                    
-                case "RUNNING":
-                    // PSI stage is running, need to stop Kuscia job
-                    handleRunningJobStop(jobId, job);
-                    break;
-                    
-                case "FI_PSI_COMPLETED":
-                    // PSI completed, may be preparing serving creation
-                    handlePsiCompletedJobStop(jobId, job);
-                    break;
-                    
-                case "FI_SERVING_READY":
-                    // Serving ready, need to cleanup serving resources
-                    handleServingReadyJobStop(jobId, job);
-                    break;
-                    
-                case "PREDICTING":
-                    // Prediction execution in progress
-                    handlePredictingJobStop(jobId, job);
-                    break;
-                    
-                default:
-                    // For any other non-terminal status, perform general stop
-                    LOGGER.warn("Unexpected status encountered during stop: jobId={}, status={}", 
-                            jobId, currentStatus);
-                    handleGeneralJobStop(jobId, job);
-                    break;
-            }
+            String oldStatus = job.getStatus();
+            
+            // 步骤1: 清理运行时资源（根据当前状态判断需要清理哪些资源）
+            cleanupJobResources(jobId, currentStatus);
+            
+            // 步骤2: 更新任务状态为 STOPPED
+            updateJobStatusToStopped(job);
+            
+            // 步骤3: 发布状态变更事件
+            FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
+                    job, oldStatus, CommonJobStatusEnum.STOPPED.name(), 
+                    "Job stopped by user request");
+            eventPublisher.publishEvent(event);
             
             LOGGER.info("Successfully stopped job: jobId={}, fromStatus={}", jobId, currentStatus);
             
@@ -1601,6 +1580,56 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                     jobId, currentStatus, e.getMessage(), e);
             throw SecretpadException.of(FiErrorCode.FI_TASK_CANCELLED, e,
                     "Failed to stop job: " + e.getMessage());
+        }
+    }
+    
+    /**
+     * 统一的资源清理方法
+     * 根据任务当前状态，清理相应的资源
+     * 
+     * @param jobId 任务ID
+     * @param currentStatus 当前状态
+     */
+    private void cleanupJobResources(String jobId, String currentStatus) {
+        LOGGER.info("Cleaning up resources for job: jobId={}, status={}", jobId, currentStatus);
+        
+        // 根据状态判断需要清理的资源
+        switch (currentStatus) {
+            case "PENDING_APPROVAL":
+            case "APPROVED":
+                // 尚未开始执行，无需清理资源
+                LOGGER.debug("No resources to cleanup for pre-execution job: jobId={}", jobId);
+                break;
+                
+            case "RUNNING":
+                // PSI 阶段运行中，停止 Kuscia 作业
+                stopKusciaJobSafely(jobId);
+                break;
+                
+            case "FI_PSI_COMPLETED":
+                // PSI 已完成，可能正在创建 serving，清理 serving 资源
+                cleanupServingResourcesWithLifecycleService(jobId);
+                break;
+                
+            case "FI_SERVING_READY":
+                // Serving 已就绪，停止预测监控并清理 serving
+                stopPredictionMonitoringSafely(jobId);
+                cleanupServingResourcesWithLifecycleService(jobId);
+                break;
+                
+            case "PREDICTING":
+                // 预测执行中，停止预测监控并清理 serving
+                stopPredictionMonitoringSafely(jobId);
+                cleanupServingResourcesWithLifecycleService(jobId);
+                break;
+                
+            default:
+                // 其他状态，尝试清理所有可能的资源
+                LOGGER.warn("Unexpected status during stop, attempting full cleanup: jobId={}, status={}", 
+                        jobId, currentStatus);
+                stopPredictionMonitoringSafely(jobId);
+                cleanupServingResourcesWithLifecycleService(jobId);
+                break;
         }
     }
     
@@ -1635,45 +1664,6 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     }
     
     /**
-     * Handle stopping a job that hasn't started execution yet (PENDING_APPROVAL, APPROVED)
-     * Simply update the status to STOPPED
-     * 
-     * @param jobId job ID
-     * @param job job data object
-     */
-    private void handlePreExecutionJobStop(String jobId, FiProjectJobDO job) {
-        LOGGER.info("Stopping pre-execution job: jobId={}, status={}", jobId, job.getStatus());
-        
-        String oldStatus = job.getStatus();
-        updateJobStatusToStopped(job);
-        
-        // Publish status change event
-        FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
-                job, oldStatus, CommonJobStatusEnum.STOPPED.name(), 
-                "Job stopped before execution started");
-        eventPublisher.publishEvent(event);
-        
-        LOGGER.info("Pre-execution job stopped successfully: jobId={}", jobId);
-    }
-    
-    /**
-     * Handle stopping a running job (PSI stage)
-     * Stop the Kuscia PSI job and cleanup resources
-     * 
-     * @param jobId job ID
-     * @param job job data object
-     */
-    private void handleRunningJobStop(String jobId, FiProjectJobDO job) {
-        LOGGER.info("Stopping running job (PSI stage): jobId={}", jobId);
-        
-        // Stop Kuscia job if it's running
-        stopKusciaJobSafely(jobId);
-        
-        // Perform general cleanup
-        handleGeneralJobStop(jobId, job);
-    }
-    
-    /**
      * Safely stop Kuscia job with error handling
      * 
      * @param jobId job ID
@@ -1696,91 +1686,6 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                     jobId, e.getMessage());
             // Don't throw exception - continue with other cleanup
         }
-    }
-    
-    /**
-     * Handle stopping a job that completed PSI phase
-     * May need to cleanup serving resources if serving creation was initiated
-     * 
-     * @param jobId job ID
-     * @param job job data object
-     */
-    private void handlePsiCompletedJobStop(String jobId, FiProjectJobDO job) {
-        LOGGER.info("Stopping PSI completed job: jobId={}", jobId);
-        
-        // PSI phase completed, may be creating serving, need to cleanup serving resources
-        cleanupServingResourcesWithLifecycleService(jobId);
-        
-        String oldStatus = job.getStatus();
-        updateJobStatusToStopped(job);
-        
-        FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
-                job, oldStatus, CommonJobStatusEnum.STOPPED.name(), 
-                "Job stopped after PSI completion with serving cleanup");
-        eventPublisher.publishEvent(event);
-        
-        LOGGER.info("PSI completed job stopped with cleanup: jobId={}", jobId);
-    }
-    
-    /**
-     * Handle stopping a job during serving creation
-     * Stop serving creation process and cleanup resources
-     * 
-     * @param jobId job ID
-     * @param job job data object
-     */
-    /**
-     * Handle stopping a job when serving is ready
-     * Stop prediction monitoring (if in centralized mode) and cleanup serving
-     * 
-     * @param jobId job ID
-     * @param job job data object
-     */
-    private void handleServingReadyJobStop(String jobId, FiProjectJobDO job) {
-        LOGGER.info("Stopping serving ready job: jobId={}", jobId);
-        
-        // Stop prediction monitoring if in centralized mode
-        stopPredictionMonitoringSafely(jobId);
-        
-        // Cleanup serving resources
-        cleanupServingResourcesWithLifecycleService(jobId);
-        
-        String oldStatus = job.getStatus();
-        updateJobStatusToStopped(job);
-        
-        FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
-                job, oldStatus, CommonJobStatusEnum.STOPPED.name(), 
-                "Job stopped with serving cleanup and monitoring termination");
-        eventPublisher.publishEvent(event);
-        
-        LOGGER.info("Serving ready job stopped with full cleanup: jobId={}", jobId);
-    }
-    
-    /**
-     * Handle stopping a job during prediction execution
-     * Stop prediction monitoring and cleanup serving resources
-     * 
-     * @param jobId job ID
-     * @param job job data object
-     */
-    private void handlePredictingJobStop(String jobId, FiProjectJobDO job) {
-        LOGGER.info("Stopping predicting job: jobId={}", jobId);
-        
-        // Stop prediction monitoring
-        stopPredictionMonitoringSafely(jobId);
-        
-        // Cleanup serving resources
-        cleanupServingResourcesWithLifecycleService(jobId);
-        
-        String oldStatus = job.getStatus();
-        updateJobStatusToStopped(job);
-        
-        FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
-                job, oldStatus, CommonJobStatusEnum.STOPPED.name(), 
-                "Job stopped during prediction with full cleanup");
-        eventPublisher.publishEvent(event);
-        
-        LOGGER.info("Predicting job stopped with full cleanup: jobId={}", jobId);
     }
     
     /**
@@ -1816,32 +1721,6 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
                     jobId, e.getMessage());
             // Don't throw exception - this is cleanup, not critical
         }
-    }
-    
-    /**
-     * Handle general job stop operations
-     * Performs comprehensive cleanup for any stage
-     * 
-     * @param jobId job ID
-     * @param job job data object
-     */
-    private void handleGeneralJobStop(String jobId, FiProjectJobDO job) {
-        LOGGER.info("Performing general job stop: jobId={}, status={}", jobId, job.getStatus());
-        
-        // Stop prediction monitoring if active
-        stopPredictionMonitoringSafely(jobId);
-        
-        // Update job status
-        String oldStatus = job.getStatus();
-        updateJobStatusToStopped(job);
-        
-        // Publish status change event
-        FiProjectJobDO.StatusChangeEvent event = new FiProjectJobDO.StatusChangeEvent(
-                job, oldStatus, CommonJobStatusEnum.STOPPED.name(), 
-                "Job stopped by user request");
-        eventPublisher.publishEvent(event);
-        
-        LOGGER.info("Job stopped successfully: jobId={}, fromStatus={}", jobId, oldStatus);
     }
 
     @Override

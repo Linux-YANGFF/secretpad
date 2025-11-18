@@ -38,6 +38,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.util.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -407,9 +408,9 @@ public class DatatableManager extends AbstractDatatableManager {
             if (!CollectionUtils.isEmpty(domainDataList)) {
                 for (Domaindata.DomainData domainData : domainDataList) {
                     // 构建映射key: nodeId:datatableId -> name
-                    String key = domainData.getDomainId() + ":" + domainData.getDomaindataId();
+                    String key = domainData.getDomaindataId();
                     // 优先使用名称，如果名称为空则使用ID作为备选
-                    String name = org.apache.commons.lang3.StringUtils.isNotEmpty(domainData.getName()) 
+                    String name = StringUtils.isNotEmpty(domainData.getName()) 
                         ? domainData.getName() 
                         : domainData.getDomaindataId();
                     datatableNameMap.put(key, name);

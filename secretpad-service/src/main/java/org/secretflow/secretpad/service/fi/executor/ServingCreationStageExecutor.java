@@ -76,6 +76,9 @@ public class ServingCreationStageExecutor extends AbstractStageExecutor {
         String servingId = jobId; // Serving ID is same as job ID
         String initiatorNodeId = job.getInitiatorNodeIdFromParties();
         
+        // 检查点1: 在开始创建前检查停止信号
+        context.checkStopSignal();
+        
         // Step 1: Check if serving already exists and is ready
         if (isServingExistsAndReady(servingId)) {
             log.info("Serving already exists and ready, skipping creation: servingId={}", servingId);
@@ -88,8 +91,14 @@ public class ServingCreationStageExecutor extends AbstractStageExecutor {
             return StageResult.alreadyCompleted();
         }
         
+        // 检查点2: 在解析配置前检查停止信号
+        context.checkStopSignal();
+        
         // Step 2: Parse party configurations
         List<?> partyConfigs = parsePartyConfigs(job.getPartyConfigs());
+        
+        // 检查点3: 在创建serving前检查停止信号
+        context.checkStopSignal();
         
         // Step 3: Create serving
         log.info("Creating serving: servingId={}, projectId={}, modelId={}", 
@@ -101,24 +110,33 @@ public class ServingCreationStageExecutor extends AbstractStageExecutor {
                 job.getModelId(),
                 partyConfigs);
         
-        // Step 4: Wait for serving to be ready using appropriate sync mechanism
+        // Step 4: Wait for serving to be ready using appropriate sync mechanism with stop signal support
         log.info("Waiting for serving to be ready: servingId={}", servingId);
         
         SyncMechanism syncMechanism = context.getDeploymentStrategy()
                 .getSyncMechanism(FiJobStateMachine.ExecutionStage.SERVING_CREATION);
         
-        boolean ready = syncMechanism.waitForReady(servingId, Duration.ofMinutes(30));
+        // 使用协作式停止支持的等待方法
+        boolean ready = syncMechanism.waitForReady(
+                servingId, 
+                Duration.ofMinutes(30),
+                context::isStopRequested  // 传递停止信号检查函数
+        );
         
         if (!ready) {
+            // 区分是停止导致的还是超时/失败
+            // 检查 context 标志或数据库状态（防止旧 context 问题）
+            if (context.isStopRequested() || isJobStopped(jobId)) {
+                log.info("Serving creation stopped by user request: servingId={}", servingId);
+                return StageResult.skipped("Job stopped by user request");
+            }
+            
             throw SecretpadException.of(FiErrorCode.FI_SERVING_STARTUP_FAILED,
                     "Serving startup failed or timeout: " + servingId);
         }
         
-        // Step 5: Check if job was stopped during waiting
-        if (isJobStopped(jobId)) {
-            log.info("Job stopped during serving creation: jobId={}", jobId);
-            return StageResult.skipped("Job stopped");
-        }
+        // 检查点4: 在完成阶段前最后检查一次停止信号
+        context.checkStopSignal();
         
         log.info("Serving creation stage completed successfully: servingId={}", servingId);
         
