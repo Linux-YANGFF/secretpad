@@ -70,6 +70,11 @@ INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name)
 INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','PSI_JOB_RERUN','PSI_JOB_RERUN');
 INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_SERVING_DISCARD','MODEL_SERVING_DISCARD');
 INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','SYSTEM_METRICS_HISTORY','SYSTEM_METRICS_HISTORY');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_DELETE','MODEL_DELETE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_EXPORT','MODEL_EXPORT');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_DISCARD','MODEL_DISCARD');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_PAGE','MODEL_PAGE');
+INSERT OR IGNORE INTO sys_resource (resource_type, resource_code, resource_name) VALUES('API','MODEL_GET','MODEL_GET');
 
 -- Add hierarchy support to sys_resource table
 ALTER TABLE sys_resource ADD COLUMN parent_id VARCHAR(64) DEFAULT NULL;
