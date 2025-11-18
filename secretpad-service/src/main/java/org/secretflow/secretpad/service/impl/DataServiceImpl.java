@@ -210,8 +210,11 @@ public class DataServiceImpl implements DataService {
                         break;
                     }
                     default: {
-                        LOGGER.info("Download process got a  real csv file to download, whose relative uri = {}", relativeUri);
-                        fileName = relativeUri + ".csv";
+                        if (request.getFiResult()) {
+                            fileName = relativeUri;
+                        } else {
+                            fileName = relativeUri + ".csv";
+                        }
                         // since the source file is already csv, there is no need to add a suffix, but the file name returned above is suffixed
                         inputStream = new FileInputStream(dir + relativeUri);
                         fileLength = inputStream.available();
