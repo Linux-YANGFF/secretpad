@@ -54,6 +54,13 @@ public class FiJobContext {
     private Map<String, Object> metadata = new HashMap<>();
     
     /**
+     * 协作式停止标志 - 用于优雅地停止任务执行
+     * 使用 volatile 确保多线程可见性
+     */
+    @Builder.Default
+    private volatile boolean stopRequested = false;
+    
+    /**
      * Get job ID
      */
     public String getJobId() {
@@ -144,6 +151,46 @@ public class FiJobContext {
             return (T) value;
         }
         return null;
+    }
+    
+    /**
+     * 请求停止任务执行
+     * 设置停止标志，通知正在执行的阶段优雅退出
+     */
+    public void requestStop() {
+        this.stopRequested = true;
+    }
+    
+    /**
+     * 检查是否收到停止请求
+     * 各个阶段应该在关键检查点调用此方法
+     * 
+     * @return true 如果收到停止请求, false 否则
+     */
+    public boolean isStopRequested() {
+        return this.stopRequested;
+    }
+    
+    /**
+     * 检查停止信号并抛出异常
+     * 用于在关键检查点快速中断执行流程
+     * 
+     * @throws StopRequestedException 如果收到停止请求
+     */
+    public void checkStopSignal() throws StopRequestedException {
+        if (stopRequested) {
+            throw new StopRequestedException("Job stop requested: " + getJobId());
+        }
+    }
+    
+    /**
+     * 停止请求异常
+     * 用于标识任务被用户主动停止，而非执行失败
+     */
+    public static class StopRequestedException extends RuntimeException {
+        public StopRequestedException(String message) {
+            super(message);
+        }
     }
 }
 

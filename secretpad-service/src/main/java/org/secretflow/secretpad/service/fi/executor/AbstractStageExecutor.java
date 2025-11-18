@@ -55,6 +55,12 @@ public abstract class AbstractStageExecutor {
         log.info("Starting stage execution: jobId={}, stage={}", jobId, stageName);
         
         try {
+            // 检查点1: 在开始执行前检查停止信号
+            if (context.isStopRequested()) {
+                log.info("Stage aborted due to stop request: jobId={}, stage={}", jobId, stageName);
+                return StageResult.skipped("Job stopped by user request");
+            }
+            
             // 1. Pre-check
             preCheck(context);
             
@@ -66,6 +72,13 @@ public abstract class AbstractStageExecutor {
                 return StageResult.skipped("Job already in terminal state: " + currentJob.getStatus());
             }
             
+            // 检查点2: 再次检查停止信号
+            if (context.isStopRequested()) {
+                log.info("Stage aborted during pre-check due to stop request: jobId={}, stage={}", 
+                        jobId, stageName);
+                return StageResult.skipped("Job stopped by user request");
+            }
+            
             // 3. Check if should skip
             if (shouldSkip(context)) {
                 String reason = String.format("Stage %s skipped for job %s", stageName, jobId);
@@ -73,10 +86,10 @@ public abstract class AbstractStageExecutor {
                 return StageResult.skipped(reason);
             }
             
-            // 3. Execute stage logic
+            // 4. Execute stage logic
             StageResult result = doExecute(context);
             
-            // 4. Post-process
+            // 5. Post-process
             postProcess(context, result);
             
             log.info("Stage execution completed: jobId={}, stage={}, success={}", 
@@ -84,6 +97,10 @@ public abstract class AbstractStageExecutor {
             
             return result;
             
+        } catch (FiJobContext.StopRequestedException e) {
+            // 协作式停止：这是正常的停止流程，不应该记录为错误
+            log.info("Stage stopped by user request: jobId={}, stage={}", jobId, stageName);
+            return StageResult.skipped("Job stopped by user request");
         } catch (SecretpadException e) {
             log.error("Stage execution failed with SecretpadException: jobId={}, stage={}, error={}", 
                 jobId, stageName, e.getMessage(), e);
@@ -159,8 +176,18 @@ public abstract class AbstractStageExecutor {
      * @return stage execution result
      */
     protected StageResult handleException(FiJobContext context, Exception exception) {
+        String jobId = context.getJobId();
         String errorMessage = String.format("Stage %s failed: %s", 
             getStageName(), exception.getMessage());
+        
+        // CRITICAL: 检查任务是否已被停止（防止停止后仍更新为 FAILED）
+        // 重新从数据库加载最新状态
+        FiProjectJobDO currentJob = fiProjectJobRepository.findByJobId(jobId).orElse(null);
+        if (currentJob != null && currentJob.isTerminalState()) {
+            log.info("Job already in terminal state, skip FAILED update: jobId={}, status={}", 
+                    jobId, currentJob.getStatus());
+            return StageResult.skipped("Job already in terminal state: " + currentJob.getStatus());
+        }
         
         // Update job status to FAILED
         updateJobStatus(context.getJob(), "FAILED", errorMessage);

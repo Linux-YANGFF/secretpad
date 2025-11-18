@@ -59,8 +59,14 @@ public class PsiStageExecutor extends AbstractStageExecutor {
         
         log.info("Executing PSI stage for job: {}", jobId);
         
+        // 检查点1: 在开始执行前检查停止信号
+        context.checkStopSignal();
+        
         if (kusciaJobManager.exists(jobId)) {
             log.info("PSI job already exists in Kuscia, attempting to restart: jobId={}", jobId);
+            
+            // 检查点2: 在重启前检查停止信号
+            context.checkStopSignal();
             
             boolean restartSuccessful = kusciaJobManager.restart(jobId);
             
@@ -70,6 +76,9 @@ public class PsiStageExecutor extends AbstractStageExecutor {
             }
         } else {
             log.info("Creating new PSI job in Kuscia: jobId={}", jobId);
+            
+            // 检查点3: 在创建Kuscia作业前检查停止信号
+            context.checkStopSignal();
             
             Job.CreateJobRequest createRequest = fiKusciaJobConverter.convert(job);
             kusciaJobManager.create(createRequest);

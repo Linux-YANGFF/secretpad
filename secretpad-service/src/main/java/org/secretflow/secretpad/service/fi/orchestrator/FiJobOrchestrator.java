@@ -218,6 +218,16 @@ public class FiJobOrchestrator {
         FiJobStateMachine.ExecutionStage currentStage = startStage;
         
         while (currentStage != null) {
+            // 检查点1: 在每个阶段开始前检查任务是否已被停止
+            FiProjectJobDO currentJob = fiProjectJobRepository.findByJobId(context.getJobId()).orElse(null);
+            if (currentJob != null && currentJob.isTerminalState()) {
+                log.info("Job reached terminal state during stage chain: jobId={}, status={}", 
+                        context.getJobId(), currentJob.getStatus());
+                // 设置停止标志，通知正在执行的阶段
+                context.requestStop();
+                break;
+            }
+            
             // Get executor for current stage
             AbstractStageExecutor executor = getExecutor(currentStage);
             if (executor == null) {
@@ -251,7 +261,12 @@ public class FiJobOrchestrator {
             
             // Reload context for next stage
             if (currentStage != null) {
-                context = loadContext(context.getJobId());
+                FiJobContext newContext = loadContext(context.getJobId());
+                // 保持停止标志状态
+                if (context.isStopRequested()) {
+                    newContext.requestStop();
+                }
+                context = newContext;
             }
         }
     }
@@ -443,15 +458,24 @@ public class FiJobOrchestrator {
     @org.springframework.scheduling.annotation.Async
     public void onFiJobStatusChange(FiProjectJobDO.StatusChangeEvent event) {
         String toStatus = event.getToStatus();
+        String fromStatus = event.getFromStatus();
         String jobId = event.getJobId();
         
         log.info("FiJobOrchestrator received status change event: jobId={}, fromStatus={}, toStatus={}", 
-                jobId, event.getFromStatus(), toStatus);
+                jobId, fromStatus, toStatus);
         
-        // 终态检查：如果任务已经完成，不再处理
+        // CRITICAL: 优先检查终态，如果任务变更为终态（STOPPED/FAILED/SUCCEED等），立即返回
+        // 这避免了停止请求和继续执行之间的竞态条件
+        if (isTerminalStatus(toStatus)) {
+            log.info("Job reached terminal status, skip orchestration: jobId={}, status={}", 
+                    jobId, toStatus);
+            return;
+        }
+        
+        // 双重检查：从数据库再次验证任务状态（防止事件延迟）
         FiProjectJobDO job = fiProjectJobRepository.findByJobId(jobId).orElse(null);
-        if (job != null && job.isFinished()) {
-            log.debug("Job already finished, skip status change processing: jobId={}, status={}", 
+        if (job != null && job.isTerminalState()) {
+            log.info("Job already in terminal state (from DB), skip orchestration: jobId={}, status={}", 
                     jobId, job.getStatus());
             return;
         }
@@ -477,6 +501,19 @@ public class FiJobOrchestrator {
                     jobId, toStatus, e.getMessage(), e);
             handleResumeFailure(jobId, "Uncaught exception: " + e.getMessage());
         }
+    }
+    
+    /**
+     * 检查状态是否为终态
+     * 
+     * @param status 任务状态
+     * @return true 如果是终态, false 否则
+     */
+    private boolean isTerminalStatus(String status) {
+        return "STOPPED".equals(status) || 
+               "FAILED".equals(status) || 
+               "SUCCEED".equals(status) || 
+               "CANCELED".equals(status);
     }
 }
 
