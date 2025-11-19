@@ -32,24 +32,23 @@ public class DeploymentModeUtils {
      * 
      * @param platformType current platform type
      * @param requestNodeId requesting node ID
-     * @param initiatorNodeId job initiator node ID
+     * @param jobOwnerId job initiator node ID
      * @return true if has permission, false otherwise
      */
     public static boolean hasJobOperationPermission(PlatformTypeEnum platformType, 
                                                    String requestNodeId, 
-                                                   String initiatorNodeId) {
+                                                   String jobOwnerId) {
         // P2P mode: only initiator can operate
         if (PlatformTypeEnum.AUTONOMY.equals(platformType)) {
-            return requestNodeId.equals(initiatorNodeId);
+            return requestNodeId.equals(jobOwnerId);
         }
         
         // Center and Edge mode: center node can operate all jobs
-        if (PlatformTypeEnum.CENTER.equals(platformType) || PlatformTypeEnum.EDGE.equals(platformType)) {
+        if (PlatformTypeEnum.CENTER.equals(platformType) && requestNodeId.equals(jobOwnerId)) {
             return true; // Center node has permission to operate all jobs
         }
         
-        // Default case: only initiator can operate
-        return requestNodeId.equals(initiatorNodeId);
+        return false;
     }
 
     /**

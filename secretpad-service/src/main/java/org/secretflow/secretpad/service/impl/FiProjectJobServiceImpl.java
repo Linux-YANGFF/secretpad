@@ -1,5 +1,6 @@
 package org.secretflow.secretpad.service.impl;
 
+import lombok.extern.slf4j.Slf4j;
 import org.secretflow.secretpad.service.constant.DatatableConstants;
 import org.secretflow.secretpad.common.errorcode.*;
 import org.secretflow.secretpad.common.exception.SecretpadException;
@@ -70,6 +71,7 @@ import java.io.InputStream;
  * @date 2025/04/20
  */
 @Service
+@Slf4j
 public class FiProjectJobServiceImpl implements FiProjectJobService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FiProjectJobServiceImpl.class);
@@ -1389,11 +1391,11 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
     /**
      * 根据部署模式判断是否有任务操作权限
      * @param requestNodeId 请求节点ID
-     * @param initiatorNodeId 发起方节点ID
+     * @param jobOwnerId 发起方节点ID
      * @return 是否有权限
      */
-    private boolean hasJobOperationPermission(final String requestNodeId, final String initiatorNodeId) {
-        return DeploymentModeUtils.hasJobOperationPermission(PlatformTypeEnum.valueOf(platformType), requestNodeId, initiatorNodeId);
+    private boolean hasJobOperationPermission(final String requestNodeId, final String jobOwnerId) {
+        return DeploymentModeUtils.hasJobOperationPermission(PlatformTypeEnum.valueOf(platformType), requestNodeId, jobOwnerId);
     }
 
     /**
@@ -1640,12 +1642,10 @@ public class FiProjectJobServiceImpl implements FiProjectJobService {
      * @param job FI job data object
      */
     private void checkOperationPermission(final String requestNodeId, final FiProjectJobDO job) {
-        final String initiatorNodeId = job.getInitiatorNodeIdFromParties();
-        
-        // Check permission based on deployment mode
-        if (!hasJobOperationPermission(requestNodeId, initiatorNodeId) && !requestNodeId.equals("kuscia-system")) {
+        final String jobOwnerId = job.getOwnerId();
+        if (!hasJobOperationPermission(requestNodeId, jobOwnerId) && !requestNodeId.equals("kuscia-system")) {
             LOGGER.warn("Node [{}] has no permission to stop job [{}], initiator [{}], platform type [{}]", 
-                    requestNodeId, job.getJobId(), initiatorNodeId, platformType);
+                    requestNodeId, job.getJobId(), jobOwnerId, platformType);
             throw SecretpadException.of(JobErrorCode.JOB_NODE_NOT_AUTHORIZED, "No permission to operate this job");
         }
     }
